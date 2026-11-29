@@ -6,7 +6,12 @@ import TrackManKit
 /// Pick sessions, then a club and a topic, then read the report.
 struct DeepDiveFlow: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var selected: Set<String> = []
+    @State private var selected: Set<String>
+
+    /// Opens with these sessions already ticked (for example, one day's).
+    init(preselected: Set<String> = []) {
+        _selected = State(initialValue: preselected)
+    }
 
     var body: some View {
         NavigationStack {

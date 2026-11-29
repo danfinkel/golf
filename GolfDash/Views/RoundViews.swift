@@ -384,6 +384,7 @@ struct DayDetailView: View {
     @Query private var activities: [StoredActivity]
     @Query private var rounds: [StoredRound]
     @Query private var shots: [StoredShot]
+    @State private var showDeepDive = false
 
     init(day: Date) {
         let start = Calendar.current.startOfDay(for: day)
@@ -462,6 +463,16 @@ struct DayDetailView: View {
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(day.formatted(.dateTime.weekday(.wide).month().day()))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !shots.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Analyze") { showDeepDive = true }
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $showDeepDive) {
+            DeepDiveFlow(preselected: Set(sessions.filter(\.shotsFetched).map(\.id)))
+        }
     }
 }
 

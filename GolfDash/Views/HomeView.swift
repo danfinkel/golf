@@ -83,6 +83,15 @@ struct HomeView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    MonthCalendarCard(month: $month, activities: samples, roundDates: rounds.map(\.date))
+                    if let latest = rounds.last {
+                        NavigationLink {
+                            RoundDetailView(round: latest)
+                        } label: {
+                            LatestRoundCard(round: latest)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Button {
                         showDeepDive = true
                     } label: {
@@ -105,15 +114,6 @@ struct HomeView: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    MonthCalendarCard(month: $month, activities: samples, roundDates: rounds.map(\.date))
-                    if let latest = rounds.last {
-                        NavigationLink {
-                            RoundDetailView(round: latest)
-                        } label: {
-                            LatestRoundCard(round: latest)
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
                 .padding()
             }
