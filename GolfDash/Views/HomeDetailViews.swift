@@ -87,10 +87,11 @@ struct HandicapDetailView: View {
     @State private var range: HcpRange = .all
 
     enum HcpRange: String, CaseIterable, Identifiable {
-        case sixMonths = "6M", year = "1Y", all = "All"
+        case month = "1M", sixMonths = "6M", year = "1Y", all = "All"
         var id: String { rawValue }
         var start: Date? {
             switch self {
+            case .month: return Calendar.current.date(byAdding: .month, value: -1, to: Date())
             case .sixMonths: return Calendar.current.date(byAdding: .month, value: -6, to: Date())
             case .year: return Calendar.current.date(byAdding: .year, value: -1, to: Date())
             case .all: return nil
