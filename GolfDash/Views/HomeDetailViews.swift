@@ -112,7 +112,7 @@ struct HandicapDetailView: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     StatTile(label: "TrackMan handicap", value: (sync.handicap ?? history.last?.value).map(Format.handicap) ?? "–",
                              detail: "Current")
-                    StatTile(label: "Change", value: change ?? "–", detail: shown.first.map { "Since \($0.date.formatted(.dateTime.month().day().year()))" })
+                    StatTile(label: "Change", value: change ?? "–", detail: changeDetail)
                     StatTile(label: "Lowest", value: shown.map(\.value).min().map(Format.handicap) ?? "–", detail: "In this range")
                     StatTile(label: "Rounds counted", value: "\(shown.count)", detail: "Handicap updates")
                 }
@@ -182,8 +182,17 @@ struct HandicapDetailView: View {
         .navigationTitle("Handicap")
     }
 
+    private var changeDetail: String? {
+        guard let start = range.start ?? shown.first?.date else { return nil }
+        return "Since \(start.formatted(.dateTime.month().day().year()))"
+    }
+
     private var change: String? {
-        guard let first = shown.first?.previous ?? shown.first?.value, let last = shown.last?.value, !shown.isEmpty else { return nil }
+        // Baseline: the handicap just before the range starts, or the first
+        // value in it. Not `previous` on the first record: for a new player
+        // TrackMan sets that to its 54.0 starting placeholder.
+        let before = range.start.flatMap { start in history.last { $0.date < start }?.value }
+        guard let first = before ?? shown.first?.value, let last = shown.last?.value, !shown.isEmpty else { return nil }
         let delta = last - first
         if abs(delta) < 0.05 { return "No change" }
         return (delta > 0 ? "+" : "−") + abs(delta).formatted(.number.precision(.fractionLength(1)))
