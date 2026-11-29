@@ -122,6 +122,26 @@ public enum Queries {
     }
     """)
 
+    /// The same history without paging arguments, for servers that reject them.
+    public static let handicapHistoryAll = GraphQLOperation(name: "HandicapHistoryAll", query: """
+    query HandicapHistoryAll {
+      me {
+        hcp {
+          playerHistory {
+            items {
+              id
+              createdAt
+              hcpNew
+              hcpOld
+              scoreDifferential
+              isInAvg
+            }
+          }
+        }
+      }
+    }
+    """)
+
     /// Every stroke of one practice session, by the activity's node id.
     public static let sessionStrokes = GraphQLOperation(name: "SessionStrokes", query: """
     query SessionStrokes($id: ID!) {

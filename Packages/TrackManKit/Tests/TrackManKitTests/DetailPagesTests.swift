@@ -58,4 +58,21 @@ final class DetailPagesTests: XCTestCase {
         let body = try JSONSerialization.jsonObject(with: transport.recorded[0].httpBody!) as! [String: Any]
         XCTAssertEqual(body["operationName"] as? String, "HandicapHistory")
     }
+
+    func testHandicapHistoryFallsBackWithoutPagingArguments() async throws {
+        let rejected = #"{"errors":[{"message":"Unknown argument skip"}]}"#
+        let ok = #"{"data":{"me":{"hcp":{"playerHistory":{"items":[{"id":"h1","createdAt":"2026-11-20T10:00:00Z","hcpNew":14.2}]}}}}}"#
+        let transport = StubTransport([(200, rejected), (200, ok), (200, rejected)])
+        let provider = TokenProvider(
+            refresher: PortalSessionClient(transport: transport, cookies: { [] }),
+            store: InMemoryTokenStore(TokenSet(accessToken: "AT", expiresAt: .distantFuture))
+        )
+        let api = TrackManAPI(client: GraphQLClient(transport: transport, tokens: provider))
+        let first = try await api.handicapHistory(skip: 0, take: 50)
+        XCTAssertEqual(first.map(\.id), ["h1"])
+        let body = try JSONSerialization.jsonObject(with: transport.recorded[1].httpBody!) as! [String: Any]
+        XCTAssertEqual(body["operationName"] as? String, "HandicapHistoryAll")
+        let later = try await api.handicapHistory(skip: 50, take: 50)
+        XCTAssertTrue(later.isEmpty)
+    }
 }

@@ -17,6 +17,9 @@ final class SyncService: ObservableObject {
     /// Bump when the shot query gains fields, so old sessions refetch.
     static let shotFieldsVersion = 3
 
+    /// Why the handicap history did not load, shown on the Handicap screen.
+    @Published private(set) var handicapIssue: String?
+
     private static let lastSyncedKey = "lastSynced"
     private static let handicapKey = "trackmanHandicap"
 
@@ -49,7 +52,15 @@ final class SyncService: ObservableObject {
                 UserDefaults.standard.set(hcp, forKey: Self.handicapKey)
             }
             // History is a bonus too.
-            try? await syncHandicapHistory(api: api, context: context)
+            do {
+                try await syncHandicapHistory(api: api, context: context)
+                try context.save()
+                handicapIssue = nil
+            } catch let error as AuthError {
+                throw error
+            } catch {
+                handicapIssue = error.localizedDescription
+            }
             try await fetchShots(api: api, context: context)
 
             let now = Date()
@@ -81,7 +92,8 @@ final class SyncService: ObservableObject {
             try await api.handicapHistory(skip: skip, take: take)
         }
         for record in records where !known.contains(record.id) {
-            guard let date = record.date, let value = record.hcpNew else { continue }
+            // Some records carry only the old value; skip ones with neither.
+            guard let date = record.date, let value = record.hcpNew ?? record.hcpOld else { continue }
             context.insert(StoredHandicap(record: record, date: date, value: value))
         }
     }

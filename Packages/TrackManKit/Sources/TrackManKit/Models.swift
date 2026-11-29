@@ -271,9 +271,17 @@ public struct TrackManAPI: Sendable {
     }
 
     /// One page of handicap history, newest first.
+    /// If TrackMan rejects the paging arguments, the first page falls back
+    /// to the unpaged query and later pages come back empty.
     public func handicapHistory(skip: Int, take: Int) async throws -> [HandicapRecord] {
-        try await client.execute(Queries.handicapHistory, variables: ["skip": skip, "take": take], as: HandicapHistoryResponse.self)
-            .me.hcp?.playerHistory?.items ?? []
+        do {
+            return try await client.execute(Queries.handicapHistory, variables: ["skip": skip, "take": take], as: HandicapHistoryResponse.self)
+                .me.hcp?.playerHistory?.items ?? []
+        } catch APIError.graphQL(_) {
+            guard skip == 0 else { return [] }
+            return try await client.execute(Queries.handicapHistoryAll, variables: [:], as: HandicapHistoryResponse.self)
+                .me.hcp?.playerHistory?.items ?? []
+        }
     }
 
     /// The shots of one practice session; empty for activities without shots.

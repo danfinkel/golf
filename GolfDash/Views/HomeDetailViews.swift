@@ -84,7 +84,7 @@ struct HandicapDetailView: View {
     @ObservedObject var sync: SyncService
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
-    @State private var range: HcpRange = .year
+    @State private var range: HcpRange = .all
 
     enum HcpRange: String, CaseIterable, Identifiable {
         case sixMonths = "6M", year = "1Y", all = "All"
@@ -121,7 +121,12 @@ struct HandicapDetailView: View {
                     }
                     .pickerStyle(.segmented)
                     if shown.count < 2 {
-                        EmptyChartText("Not enough handicap history in this range yet.")
+                        EmptyChartText(history.isEmpty
+                            ? "No handicap history downloaded yet. Pull to refresh on Home."
+                            : "Not enough handicap history in this range. Try All.")
+                        if history.isEmpty, let issue = sync.handicapIssue {
+                            Text("TrackMan said: \(issue)").font(.caption).foregroundStyle(.secondary)
+                        }
                     } else {
                         Chart(shown) { entry in
                             LineMark(x: .value("Date", entry.date), y: .value("Handicap", entry.value))
