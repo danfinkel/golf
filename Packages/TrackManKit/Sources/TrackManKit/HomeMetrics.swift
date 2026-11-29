@@ -76,3 +76,50 @@ public enum HomeMetrics {
         return count
     }
 }
+
+public struct MonthSwings: Sendable, Equatable, Identifiable {
+    public let month: Date
+    public let swings: Int
+    public let practiceDays: Int
+    public var id: Date { month }
+}
+
+extension HomeMetrics {
+    /// Full swings and practice days per local month for the `months`
+    /// months ending with `now`'s month, oldest first, zero months included.
+    public static func monthlySwings(_ activities: [ActivitySample], endingAt now: Date, months: Int = 12, calendar: Calendar = .current) -> [MonthSwings] {
+        guard months > 0, let current = calendar.dateInterval(of: .month, for: now)?.start,
+              let first = calendar.date(byAdding: .month, value: -(months - 1), to: current) else { return [] }
+        var swings: [Date: Int] = [:]
+        var days: [Date: Set<Date>] = [:]
+        for activity in activities where activity.date >= first {
+            guard Metrics.isFullSwing(typename: activity.typename, kind: activity.kind),
+                  let strokes = activity.strokeCount, strokes > 0,
+                  let month = calendar.dateInterval(of: .month, for: activity.date)?.start else { continue }
+            swings[month, default: 0] += strokes
+            days[month, default: []].insert(calendar.startOfDay(for: activity.date))
+        }
+        return (0..<months).compactMap { offset in
+            guard let month = calendar.date(byAdding: .month, value: offset, to: first) else { return nil }
+            return MonthSwings(month: month, swings: swings[month] ?? 0, practiceDays: days[month]?.count ?? 0)
+        }
+    }
+
+    /// The longest run of consecutive active days ever.
+    public static func longestStreak(activeDays: Set<Date>, calendar: Calendar = .current) -> Int {
+        var best = 0
+        for day in activeDays {
+            // Count only from the first day of each run.
+            if let previous = calendar.date(byAdding: .day, value: -1, to: day), activeDays.contains(previous) { continue }
+            var length = 0
+            var cursor = day
+            while activeDays.contains(cursor) {
+                length += 1
+                guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+                cursor = next
+            }
+            best = max(best, length)
+        }
+        return best
+    }
+}

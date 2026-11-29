@@ -44,6 +44,25 @@ public enum Queries {
             grossScore
             putts
             greenInRegulation
+            shots {
+              shotNumber
+              club
+              launchLie
+              finalLie
+              shotResult
+              total
+              measurement {
+                clubSpeed
+                ballSpeed
+                launchAngle
+                spinRate
+                carry
+                total
+                carrySide
+                curve
+                distanceFromPin
+              }
+            }
           }
         }
       }
@@ -83,6 +102,26 @@ public enum Queries {
     }
     """)
 
+    /// Handicap records, newest first: one per round that counted.
+    public static let handicapHistory = GraphQLOperation(name: "HandicapHistory", query: """
+    query HandicapHistory($skip: Int, $take: Int) {
+      me {
+        hcp {
+          playerHistory(skip: $skip, take: $take) {
+            items {
+              id
+              createdAt
+              hcpNew
+              hcpOld
+              scoreDifferential
+              isInAvg
+            }
+          }
+        }
+      }
+    }
+    """)
+
     /// Every stroke of one practice session, by the activity's node id.
     public static let sessionStrokes = GraphQLOperation(name: "SessionStrokes", query: """
     query SessionStrokes($id: ID!) {
@@ -109,6 +148,10 @@ public enum Queries {
               launchDirection
               spinAxis
               totalSide
+              dynamicLoft
+              curve
+              impactOffset
+              impactHeight
             }
           }
         }

@@ -10,7 +10,7 @@ struct GolfDashApp: App {
             RootView()
                 .environmentObject(session)
         }
-        .modelContainer(for: [StoredRound.self, StoredActivity.self, StoredShot.self])
+        .modelContainer(for: [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self])
     }
 }
 

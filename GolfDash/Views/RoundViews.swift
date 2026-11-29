@@ -2,11 +2,22 @@ import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// The Rounds tab: every finished round, newest first.
+/// The Rounds tab.
 struct RoundsView: View {
     @EnvironmentObject private var session: AppSession
     @Environment(\.modelContext) private var context
     @ObservedObject var sync: SyncService
+
+    var body: some View {
+        NavigationStack {
+            RoundsListView()
+                .refreshable { await sync.sync(session: session, context: context) }
+        }
+    }
+}
+
+/// Every finished round, newest first, with scoring averages on top.
+struct RoundsListView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
 
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
@@ -27,7 +38,6 @@ struct RoundsView: View {
     }
 
     var body: some View {
-        NavigationStack {
             List {
                 Section {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -62,8 +72,6 @@ struct RoundsView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.ground.ignoresSafeArea())
             .navigationTitle("Rounds")
-            .refreshable { await sync.sync(session: session, context: context) }
-        }
     }
 
     private func average(_ scores: [Int]) -> String? {
@@ -125,6 +133,7 @@ struct RoundDetailView: View {
                 }
                 ScoringMixCard(round: round)
                 ScorecardView(holes: round.holes)
+                HoleListCard(holes: round.holes, courseName: round.courseName)
             }
             .padding()
         }
@@ -168,6 +177,48 @@ struct RoundDetailView: View {
     private func perHole(_ value: Int?) -> String? {
         guard let value, let holes = round.holesPlayed, holes > 0 else { return nil }
         return (Double(value) / Double(holes)).formatted(.number.precision(.fractionLength(1)))
+    }
+}
+
+/// Every hole as a tappable row, opening that hole's shots.
+struct HoleListCard: View {
+    let holes: [Scorecard.Hole]
+    let courseName: String?
+
+    private var sorted: [Scorecard.Hole] { holes.sorted { ($0.holeNumber ?? 0) < ($1.holeNumber ?? 0) } }
+
+    var body: some View {
+        if !holes.isEmpty {
+            DashboardCard(title: "Holes", subtitle: "Tap a hole to see its shots", headline: nil, showsChevron: false) {
+                VStack(spacing: 0) {
+                    ForEach(Array(sorted.enumerated()), id: \.offset) { index, hole in
+                        NavigationLink {
+                            HoleDetailView(hole: hole, courseName: courseName)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text("\(hole.holeNumber ?? index + 1)")
+                                    .font(.subheadline.weight(.bold)).monospacedDigit()
+                                    .frame(width: 26, alignment: .leading)
+                                Text("Par \(hole.par.map { "\($0)" } ?? "–")").font(.subheadline).foregroundStyle(.secondary)
+                                if let yards = hole.distance.map({ Int(Units.yards(fromMeters: $0).rounded()) }) {
+                                    Text("\(yards) yd").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text("\(hole.shots?.count ?? 0) shots").font(.caption).foregroundStyle(.tertiary)
+                                Text(hole.grossScore.map { "\($0)" } ?? "–")
+                                    .font(Theme.score(.title3)).foregroundStyle(Theme.ink)
+                                    .frame(width: 28, alignment: .trailing)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if index < sorted.count - 1 { Divider() }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -411,5 +462,120 @@ struct DayDetailView: View {
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(day.formatted(.dateTime.weekday(.wide).month().day()))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// One hole: the result and every shot TrackMan recorded on it.
+struct HoleDetailView: View {
+    let hole: Scorecard.Hole
+    let courseName: String?
+
+    private var shots: [Scorecard.HoleShot] {
+        (hole.shots ?? []).sorted { ($0.shotNumber ?? 0) < ($1.shotNumber ?? 0) }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    StatTile(label: "Score", value: hole.grossScore.map { "\($0)" } ?? "–", detail: resultLabel)
+                    StatTile(label: "Par", value: hole.par.map { "\($0)" } ?? "–",
+                             detail: [hole.distance.map { "\(Int(Units.yards(fromMeters: $0).rounded())) yd" },
+                                      hole.strokeIndex.map { "Hcp \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                    StatTile(label: "Putts", value: hole.putts.map { "\($0)" } ?? "–", detail: nil)
+                    StatTile(label: "Green in reg", value: hole.greenInRegulation.map { $0 ? "Yes" : "No" } ?? "–", detail: nil)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                if shots.isEmpty {
+                    Text("TrackMan has no shot data for this hole.").foregroundStyle(.secondary)
+                }
+                ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
+                    HoleShotRow(number: shot.shotNumber ?? index + 1, shot: shot)
+                }
+            } header: {
+                Text("Shots")
+            } footer: {
+                if !shots.isEmpty {
+                    Text("Distances in yards; the last column is how far from the pin each shot finished.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle("Hole \(hole.holeNumber ?? 0)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var resultLabel: String? {
+        switch RoundMetrics.result(score: hole.grossScore, par: hole.par) {
+        case .eagleOrBetter: return "Eagle or better"
+        case .birdie: return "Birdie"
+        case .par: return "Par"
+        case .bogey: return "Bogey"
+        case .doubleOrWorse: return "Double or worse"
+        case .none: return nil
+        }
+    }
+}
+
+struct HoleShotRow: View {
+    let number: Int
+    let shot: Scorecard.HoleShot
+
+    private var distance: Double? { shot.measurement?.total ?? shot.total ?? shot.measurement?.carry }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(number)")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Theme.pine))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shot.club.map(ClubMetrics.label) ?? "Shot").foregroundStyle(Theme.ink)
+                Text(lies).font(.footnote).foregroundStyle(.secondary)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.tertiary) }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(distance.map { "\(Int(Units.yards(fromMeters: $0).rounded())) yd" } ?? "–")
+                    .font(Theme.score(.title3)).foregroundStyle(Theme.ink)
+                if let pin = shot.measurement?.distanceFromPin {
+                    Text(Self.pinDistance(meters: pin)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var lies: String {
+        let from = shot.launchLie.map(Metrics.kindLabel)
+        let to = shot.finalLie.map(Metrics.kindLabel)
+        switch (from, to) {
+        case let (f?, t?): return "\(f) to \(t)"
+        case let (f?, nil): return "From \(f.lowercased())"
+        case let (nil, t?): return "To \(t.lowercased())"
+        default: return shot.shotResult.map(Metrics.kindLabel) ?? ""
+        }
+    }
+
+    private var detail: String? {
+        guard let m = shot.measurement else { return nil }
+        var parts: [String] = []
+        if let speed = m.ballSpeed { parts.append("\(Int((speed * Units.mphPerMetersPerSecond).rounded())) mph ball") }
+        if let carry = m.carry, carry > 0 { parts.append("\(Int(Units.yards(fromMeters: carry).rounded())) yd carry") }
+        if let side = m.carrySide, abs(side) >= 0.5 {
+            parts.append("\(Int(Units.yards(fromMeters: abs(side)).rounded())) yd \(side > 0 ? "right" : "left")")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Feet once the ball is close, yards otherwise.
+    static func pinDistance(meters: Double) -> String {
+        let yards = Units.yards(fromMeters: meters)
+        if yards < 20 { return "\(Int((yards * 3).rounded())) ft from pin" }
+        return "\(Int(yards.rounded())) yd from pin"
     }
 }

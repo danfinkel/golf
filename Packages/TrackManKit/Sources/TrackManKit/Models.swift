@@ -28,9 +28,10 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
         public let grossScore: Int?
         public let putts: Int?
         public let greenInRegulation: Bool?
+        public let shots: [HoleShot]?
 
         public init(holeNumber: Int?, par: Int?, strokeIndex: Int? = nil, distance: Double? = nil,
-                    grossScore: Int?, putts: Int? = nil, greenInRegulation: Bool? = nil) {
+                    grossScore: Int?, putts: Int? = nil, greenInRegulation: Bool? = nil, shots: [HoleShot]? = nil) {
             self.holeNumber = holeNumber
             self.par = par
             self.strokeIndex = strokeIndex
@@ -38,6 +39,54 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
             self.grossScore = grossScore
             self.putts = putts
             self.greenInRegulation = greenInRegulation
+            self.shots = shots
+        }
+    }
+
+    /// One shot on a course hole. Distances are meters, speeds m/s.
+    public struct HoleShot: Codable, Sendable, Equatable {
+        public let shotNumber: Int?
+        public let club: String?
+        public let launchLie: String?
+        public let finalLie: String?
+        public let shotResult: String?
+        public let total: Double?
+        public let measurement: Measurement?
+
+        public struct Measurement: Codable, Sendable, Equatable {
+            public let clubSpeed: Double?
+            public let ballSpeed: Double?
+            public let launchAngle: Double?
+            public let spinRate: Double?
+            public let carry: Double?
+            public let total: Double?
+            public let carrySide: Double?
+            public let curve: Double?
+            public let distanceFromPin: Double?
+
+            public init(clubSpeed: Double? = nil, ballSpeed: Double? = nil, launchAngle: Double? = nil, spinRate: Double? = nil,
+                        carry: Double? = nil, total: Double? = nil, carrySide: Double? = nil, curve: Double? = nil, distanceFromPin: Double? = nil) {
+                self.clubSpeed = clubSpeed
+                self.ballSpeed = ballSpeed
+                self.launchAngle = launchAngle
+                self.spinRate = spinRate
+                self.carry = carry
+                self.total = total
+                self.carrySide = carrySide
+                self.curve = curve
+                self.distanceFromPin = distanceFromPin
+            }
+        }
+
+        public init(shotNumber: Int?, club: String?, launchLie: String? = nil, finalLie: String? = nil,
+                    shotResult: String? = nil, total: Double? = nil, measurement: Measurement? = nil) {
+            self.shotNumber = shotNumber
+            self.club = club
+            self.launchLie = launchLie
+            self.finalLie = finalLie
+            self.shotResult = shotResult
+            self.total = total
+            self.measurement = measurement
         }
     }
 
@@ -135,6 +184,34 @@ public struct Stroke: Decodable, Sendable, Equatable {
     public var date: Date? { TrackManDate.parse(time) }
 }
 
+/// One entry of the player's handicap history.
+public struct HandicapRecord: Decodable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let createdAt: String?
+    public let hcpNew: Double?
+    public let hcpOld: Double?
+    public let scoreDifferential: Double?
+    public let isInAvg: Bool?
+
+    public init(id: String, createdAt: String?, hcpNew: Double?, hcpOld: Double? = nil, scoreDifferential: Double? = nil, isInAvg: Bool? = nil) {
+        self.id = id
+        self.createdAt = createdAt
+        self.hcpNew = hcpNew
+        self.hcpOld = hcpOld
+        self.scoreDifferential = scoreDifferential
+        self.isInAvg = isInAvg
+    }
+
+    public var date: Date? { TrackManDate.parse(createdAt) }
+}
+
+struct HandicapHistoryResponse: Decodable {
+    let me: Me
+    struct Me: Decodable { let hcp: Hcp? }
+    struct Hcp: Decodable { let playerHistory: Page? }
+    struct Page: Decodable { let items: [HandicapRecord]? }
+}
+
 struct HandicapResponse: Decodable {
     let me: Me
     struct Me: Decodable { let hcp: Hcp? }
@@ -191,6 +268,12 @@ public struct TrackManAPI: Sendable {
     /// The player's TrackMan handicap, or nil if none is set.
     public func handicap() async throws -> Double? {
         try await client.execute(Queries.handicap, variables: [:], as: HandicapResponse.self).me.hcp?.currentHcp
+    }
+
+    /// One page of handicap history, newest first.
+    public func handicapHistory(skip: Int, take: Int) async throws -> [HandicapRecord] {
+        try await client.execute(Queries.handicapHistory, variables: ["skip": skip, "take": take], as: HandicapHistoryResponse.self)
+            .me.hcp?.playerHistory?.items ?? []
     }
 
     /// The shots of one practice session; empty for activities without shots.

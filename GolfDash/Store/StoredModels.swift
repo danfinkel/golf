@@ -34,6 +34,9 @@ final class StoredRound {
     var triplesOrWorse: Int?
     /// The scorecard's holes as JSON; nil until a sync has fetched them.
     var holesData: Data?
+    /// Bumped when the hole query gains fields (2 added each hole's shots).
+    var holesVersion: Int = 0
+    static let currentHolesVersion = 2
 
     init(id: String, date: Date) {
         self.id = id
@@ -68,6 +71,7 @@ final class StoredRound {
         doubleBogeys = card.stat?.doubleBogeys
         triplesOrWorse = card.stat?.tripleBogeysOrWorse
         holesData = try? JSONEncoder().encode(card.holes ?? [])
+        holesVersion = Self.currentHolesVersion
     }
 
     var holes: [Scorecard.Hole] {
@@ -192,5 +196,24 @@ final class StoredShot {
         ShotSample(date: date, club: club, clubSpeed: clubSpeed, ballSpeed: ballSpeed, smashFactor: smashFactor,
                    launchAngle: launchAngle, attackAngle: attackAngle, spinRate: spinRate,
                    carry: carry, total: total, carrySide: carrySide)
+    }
+}
+
+/// One entry of the TrackMan handicap history: the handicap after a round
+/// that counted toward it.
+@Model
+final class StoredHandicap {
+    @Attribute(.unique) var id: String
+    var date: Date
+    var value: Double
+    var previous: Double?
+    var scoreDifferential: Double?
+
+    init(record: HandicapRecord, date: Date, value: Double) {
+        id = record.id
+        self.date = date
+        self.value = value
+        previous = record.hcpOld
+        scoreDifferential = record.scoreDifferential
     }
 }

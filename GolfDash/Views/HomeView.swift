@@ -33,17 +33,22 @@ struct HomeView: View {
         return HomeMetrics.streak(activeDays: days, today: Date())
     }
 
+    private var roundsThisMonth: Int {
+        guard let month = thisMonth else { return 0 }
+        return rounds.filter { month.contains($0.date) && $0.date < month.end }.count
+    }
+
     /// The most recent round that recorded a course handicap.
     private var handicapRound: StoredRound? { rounds.last { $0.courseHandicap != nil } }
 
     @ViewBuilder private var handicapTile: some View {
         if let hcp = sync.handicap {
-            StatTile(label: "Handicap", value: Format.handicap(hcp), detail: "TrackMan handicap")
+            StatTile(label: "Handicap", value: Format.handicap(hcp), detail: "TrackMan handicap", linked: true)
         } else if let round = handicapRound, let course = round.courseHandicap {
             StatTile(label: "Handicap", value: Format.handicap(course),
-                     detail: "Course hcp, \(round.date.formatted(.dateTime.month().day()))")
+                     detail: "Course hcp, \(round.date.formatted(.dateTime.month().day()))", linked: true)
         } else {
-            StatTile(label: "Handicap", value: "–", detail: "Not set in TrackMan")
+            StatTile(label: "Handicap", value: "–", detail: "Not set in TrackMan", linked: true)
         }
     }
 
@@ -53,14 +58,31 @@ struct HomeView: View {
                 VStack(spacing: 14) {
                     SyncStatusView(sync: sync)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        StatTile(label: "Swings this month", value: monthSwings.formatted(),
-                                 detail: "\(practiceDaysThisMonth) practice \(practiceDaysThisMonth == 1 ? "day" : "days")")
-                        StatTile(label: "All-time swings", value: HomeMetrics.totalSwings(samples).formatted(),
-                                 detail: "\(activities.filter { ($0.strokeCount ?? 0) > 0 }.count) sessions")
-                        handicapTile
-                        StatTile(label: "Streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
-                                 detail: "Days in a row on TrackMan")
+                        NavigationLink {
+                            PracticeDetailView()
+                        } label: {
+                            StatTile(label: "Swings this month", value: monthSwings.formatted(),
+                                     detail: "\(practiceDaysThisMonth) practice \(practiceDaysThisMonth == 1 ? "day" : "days")", linked: true)
+                        }
+                        NavigationLink {
+                            HandicapDetailView(sync: sync)
+                        } label: {
+                            handicapTile
+                        }
+                        NavigationLink {
+                            PracticeDetailView()
+                        } label: {
+                            StatTile(label: "Streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
+                                     detail: "Days in a row on TrackMan", linked: true)
+                        }
+                        NavigationLink {
+                            RoundsListView()
+                        } label: {
+                            StatTile(label: "Rounds this month", value: "\(roundsThisMonth)",
+                                     detail: "\(rounds.count) all time", linked: true)
+                        }
                     }
+                    .buttonStyle(.plain)
                     Button {
                         showDeepDive = true
                     } label: {
@@ -92,12 +114,6 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    NavigationLink {
-                        SwingsDetailView(days: swings)
-                    } label: {
-                        SwingsCard(days: swings)
-                    }
-                    .buttonStyle(.plain)
                 }
                 .padding()
             }

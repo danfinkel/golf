@@ -15,7 +15,7 @@ final class SyncService: ObservableObject {
     @Published private(set) var handicap: Double? = UserDefaults.standard.object(forKey: SyncService.handicapKey) as? Double
 
     /// Bump when the shot query gains fields, so old sessions refetch.
-    static let shotFieldsVersion = 2
+    static let shotFieldsVersion = 3
 
     private static let lastSyncedKey = "lastSynced"
     private static let handicapKey = "trackmanHandicap"
@@ -32,7 +32,7 @@ final class SyncService: ObservableObject {
             let api = session.api
 
             // Rounds stored before scorecards were synced need one full pass.
-            let missingHoles = try context.fetch(FetchDescriptor<StoredRound>()).contains { $0.holesData == nil }
+            let missingHoles = try context.fetch(FetchDescriptor<StoredRound>()).contains { $0.holesData == nil || $0.holesVersion < StoredRound.currentHolesVersion }
             let cards = try await Paging.fetchNew(knownIDs: knownRounds, fullResync: fullResync || missingHoles) { skip, take in
                 try await api.scorecards(skip: skip, take: take)
             }
@@ -48,6 +48,8 @@ final class SyncService: ObservableObject {
                 handicap = hcp
                 UserDefaults.standard.set(hcp, forKey: Self.handicapKey)
             }
+            // History is a bonus too.
+            try? await syncHandicapHistory(api: api, context: context)
             try await fetchShots(api: api, context: context)
 
             let now = Date()
@@ -63,11 +65,25 @@ final class SyncService: ObservableObject {
         try? context.delete(model: StoredRound.self)
         try? context.delete(model: StoredActivity.self)
         try? context.delete(model: StoredShot.self)
+        try? context.delete(model: StoredHandicap.self)
         try? context.save()
         lastSynced = nil
         handicap = nil
         UserDefaults.standard.removeObject(forKey: Self.lastSyncedKey)
         UserDefaults.standard.removeObject(forKey: Self.handicapKey)
+    }
+
+    /// Stores TrackMan's handicap history; new entries only, unless the
+    /// local copy is empty.
+    private func syncHandicapHistory(api: TrackManAPI, context: ModelContext) async throws {
+        let known = Set(try context.fetch(FetchDescriptor<StoredHandicap>()).map(\.id))
+        let records = try await Paging.fetchNew(knownIDs: known, fullResync: false) { skip, take in
+            try await api.handicapHistory(skip: skip, take: take)
+        }
+        for record in records where !known.contains(record.id) {
+            guard let date = record.date, let value = record.hcpNew else { continue }
+            context.insert(StoredHandicap(record: record, date: date, value: value))
+        }
     }
 
     /// Downloads shots for practice sessions not fetched yet, newest first,

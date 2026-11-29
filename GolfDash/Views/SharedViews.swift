@@ -84,14 +84,22 @@ struct StatTile: View {
     let label: String
     let value: String
     var detail: String? = nil
+    /// Shows a chevron when the tile opens a detail page.
+    var linked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .tracking(0.6)
-                .foregroundStyle(.secondary)
+            HStack {
+                Text(label)
+                    .font(.caption.weight(.semibold))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                if linked {
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+            }
             Text(value)
                 .font(Theme.score(.title))
                 .foregroundStyle(Theme.pine)
