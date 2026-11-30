@@ -17,6 +17,8 @@ struct MainTabView: View {
                 .tabItem { Label("Driver", systemImage: "figure.golf") }
             RoundsView(sync: sync)
                 .tabItem { Label("Rounds", systemImage: "flag.fill") }
+            BagView(sync: sync)
+                .tabItem { Label("Bag", systemImage: "bag.fill") }
         }
         .tint(Theme.pine)
         .task {
