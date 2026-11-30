@@ -1,0 +1,607 @@
+import SwiftData
+import SwiftUI
+import TrackManKit
+
+/// The Rounds tab.
+struct RoundsView: View {
+    @EnvironmentObject private var session: AppSession
+    @Environment(\.modelContext) private var context
+    @ObservedObject var sync: SyncService
+
+    var body: some View {
+        NavigationStack {
+            RoundsListView()
+                .refreshable { await sync.sync(session: session, context: context) }
+        }
+    }
+}
+
+/// Every finished round, newest first, with scoring averages on top.
+struct RoundsListView: View {
+    @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
+
+    private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
+    private var eighteens: [Int] { rounds.filter { $0.holesPlayed == 18 }.compactMap(\.grossScore) }
+    private var nines: [Int] { rounds.filter { $0.holesPlayed == 9 }.compactMap(\.grossScore) }
+
+    private struct MonthGroup: Identifiable {
+        let month: Date
+        let rounds: [StoredRound]
+        var id: Date { month }
+    }
+
+    /// Rounds grouped by month, newest month first.
+    private var months: [MonthGroup] {
+        let calendar = Calendar.current
+        let grouped = Dictionary(grouping: rounds) { calendar.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
+        return grouped.keys.sorted(by: >).map { MonthGroup(month: $0, rounds: grouped[$0] ?? []) }
+    }
+
+    var body: some View {
+            List {
+                Section {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        StatTile(label: "Rounds", value: "\(rounds.count)",
+                                 detail: "\(eighteens.count) of 18, \(nines.count) of 9")
+                        StatTile(label: "Best score", value: eighteens.min().map { "\($0)" } ?? "–",
+                                 detail: nines.min().map { "Best 9: \($0)" } ?? "18 holes")
+                        StatTile(label: "18-hole average", value: average(eighteens) ?? "–",
+                                 detail: eighteens.isEmpty ? "No 18-hole rounds" : "\(eighteens.count) rounds")
+                        StatTile(label: "9-hole average", value: average(nines) ?? "–",
+                                 detail: nines.isEmpty ? "No 9-hole rounds" : "\(nines.count) rounds")
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
+                if !rounds.isEmpty {
+                    Section {
+                        NavigationLink {
+                            StrokesDetailView()
+                        } label: {
+                            StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes)), showsChevron: false)
+                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    }
+                }
+                if rounds.isEmpty {
+                    Text("No finished rounds yet. Rounds count when TrackMan marks them complete or when you play a full 9 or 18.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(months) { group in
+                    Section(group.month.formatted(.dateTime.month(.wide).year())) {
+                        ForEach(group.rounds) { round in
+                            NavigationLink {
+                                RoundDetailView(round: round)
+                            } label: {
+                                RoundRow(round: round)
+                            }
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.ground.ignoresSafeArea())
+            .navigationTitle("Rounds")
+    }
+
+    private func average(_ scores: [Int]) -> String? {
+        guard !scores.isEmpty else { return nil }
+        return (Double(scores.reduce(0, +)) / Double(scores.count)).formatted(.number.precision(.fractionLength(1)))
+    }
+}
+
+struct RoundRow: View {
+    let round: StoredRound
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(round.courseName ?? "Course round").foregroundStyle(Theme.ink)
+                Text([round.date.formatted(.dateTime.weekday().month().day()), round.holesPlayed.map { "\($0) holes" }, round.teeName.map { "\($0) tees" }]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(round.grossScore.map { "\($0)" } ?? "–").font(Theme.score(.title2)).foregroundStyle(Theme.pine)
+                if let toPar = round.toParLabel {
+                    Text(toPar).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// One round: the score, the key stats and the scorecard.
+struct RoundDetailView: View {
+    let round: StoredRound
+
+    private var fairways: String? {
+        guard let hit = round.fairwaysHit else { return nil }
+        let total = hit + (round.fairwaysLeft ?? 0) + (round.fairwaysRight ?? 0)
+        return total > 0 ? "\(hit) of \(total)" : nil
+    }
+
+    private var greens: String? {
+        guard let gir = round.greensInRegulation, let holes = round.holesPlayed, holes > 0 else { return nil }
+        return "\(gir) of \(holes)"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                header
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    StatTile(label: "Putts", value: round.putts.map { "\($0)" } ?? "–",
+                             detail: perHole(round.putts).map { "\($0) per hole" })
+                    StatTile(label: "Fairways", value: fairways ?? "–",
+                             detail: fairwayMisses)
+                    StatTile(label: "Greens in reg", value: greens ?? "–", detail: nil)
+                    StatTile(label: "Drive", value: Format.yards(round.driveAverageMeters.map(Units.yards(fromMeters:))) ?? "–",
+                             detail: Format.yards(round.driveMaxMeters.map(Units.yards(fromMeters:))).map { "Longest \($0)" })
+                }
+                ScoringMixCard(round: round)
+                ScorecardView(holes: round.holes)
+                let strokes = StrokesGained.analyze([round.holes])
+                if strokes.holes > 0 {
+                    StrokesGainedCard(report: strokes, perRound: true)
+                }
+                HoleListCard(holes: round.holes, courseName: round.courseName)
+            }
+            .padding()
+        }
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle(round.courseName ?? "Round")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(round.courseName ?? "Course round").font(Theme.display(.title2)).foregroundStyle(Theme.ink)
+                Text([round.date.formatted(.dateTime.weekday(.wide).month().day().year()),
+                      round.teeName.map { "\($0) tees" },
+                      round.holesPlayed.map { "\($0) holes" }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if let hcp = round.courseHandicap {
+                    Text("Course handicap \(Format.handicap(hcp))\(round.netScore.map { " · net \($0)" } ?? "")")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(round.grossScore.map { "\($0)" } ?? "–").font(Theme.score(.largeTitle)).foregroundStyle(Theme.pine)
+                if let toPar = round.toParLabel {
+                    Text(toPar).font(Theme.score(.title3)).foregroundStyle(Theme.ink)
+                }
+            }
+        }
+        .padding()
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var fairwayMisses: String? {
+        guard let left = round.fairwaysLeft, let right = round.fairwaysRight, left + right > 0 else { return nil }
+        return "Missed \(left) left, \(right) right"
+    }
+
+    private func perHole(_ value: Int?) -> String? {
+        guard let value, let holes = round.holesPlayed, holes > 0 else { return nil }
+        return (Double(value) / Double(holes)).formatted(.number.precision(.fractionLength(1)))
+    }
+}
+
+/// Every hole as a tappable row, opening that hole's shots.
+struct HoleListCard: View {
+    let holes: [Scorecard.Hole]
+    let courseName: String?
+
+    private var sorted: [Scorecard.Hole] { holes.sorted { ($0.holeNumber ?? 0) < ($1.holeNumber ?? 0) } }
+
+    var body: some View {
+        if !holes.isEmpty {
+            DashboardCard(title: "Holes", subtitle: "Tap a hole to see its shots", headline: nil, showsChevron: false) {
+                VStack(spacing: 0) {
+                    ForEach(Array(sorted.enumerated()), id: \.offset) { index, hole in
+                        NavigationLink {
+                            HoleDetailView(hole: hole, courseName: courseName)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text("\(hole.holeNumber ?? index + 1)")
+                                    .font(.subheadline.weight(.bold)).monospacedDigit()
+                                    .frame(width: 26, alignment: .leading)
+                                Text("Par \(hole.par.map { "\($0)" } ?? "–")").font(.subheadline).foregroundStyle(.secondary)
+                                if let yards = hole.distance.map({ Int(Units.yards(fromMeters: $0).rounded()) }) {
+                                    Text("\(yards) yd").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text("\(hole.shots?.count ?? 0) shots").font(.caption).foregroundStyle(.tertiary)
+                                Text(hole.grossScore.map { "\($0)" } ?? "–")
+                                    .font(Theme.score(.title3)).foregroundStyle(Theme.ink)
+                                    .frame(width: 28, alignment: .trailing)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if index < sorted.count - 1 { Divider() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Birdies, pars, bogeys and worse as one stacked bar.
+struct ScoringMixCard: View {
+    let round: StoredRound
+
+    private struct Part: Identifiable {
+        let label: String
+        let count: Int
+        let color: Color
+        var id: String { label }
+    }
+
+    private var parts: [Part] {
+        [
+            Part(label: "Eagle+", count: round.eagles ?? 0, color: Theme.flag),
+            Part(label: "Birdie", count: round.birdies ?? 0, color: Theme.flag.opacity(0.7)),
+            Part(label: "Par", count: round.pars ?? 0, color: Theme.pine),
+            Part(label: "Bogey", count: round.bogeys ?? 0, color: Theme.fairway),
+            Part(label: "Double", count: round.doubleBogeys ?? 0, color: Theme.ink.opacity(0.45)),
+            Part(label: "Triple+", count: round.triplesOrWorse ?? 0, color: Theme.ink.opacity(0.7)),
+        ].filter { $0.count > 0 }
+    }
+
+    var body: some View {
+        let total = parts.map(\.count).reduce(0, +)
+        if total > 0 {
+            DashboardCard(title: "Scoring", subtitle: "Holes by result", headline: nil, showsChevron: false) {
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        ForEach(parts) { part in
+                            part.color.frame(width: max(0, geo.size.width * Double(part.count) / Double(total) - 2))
+                        }
+                    }
+                }
+                .frame(height: 14)
+                .clipShape(Capsule())
+                HStack {
+                    ForEach(parts) { part in
+                        VStack(spacing: 0) {
+                            Text("\(part.count)").font(Theme.score(.title3)).foregroundStyle(Theme.ink)
+                            Text(part.label).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A printed-style scorecard, one block per nine. Birdies are circled and
+/// bogeys boxed, as on a paper card.
+struct ScorecardView: View {
+    let holes: [Scorecard.Hole]
+
+    var body: some View {
+        let nines = RoundMetrics.nines(holes)
+        DashboardCard(title: "Scorecard", subtitle: nines.isEmpty ? "Pull to refresh to load hole scores." : "Circles are under par, boxes over", headline: nil, showsChevron: false) {
+            ForEach(Array(nines.enumerated()), id: \.offset) { index, nine in
+                NineGrid(holes: nine, totalLabel: nines.count == 2 ? (index == 0 ? "Out" : "In") : "Tot")
+            }
+            if nines.count == 2 {
+                HStack {
+                    Text("Total").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("Par \(RoundMetrics.total(holes, \.par) ?? 0)").foregroundStyle(.secondary)
+                    Text("\(RoundMetrics.total(holes, \.grossScore) ?? 0)").font(Theme.score(.title3)).foregroundStyle(Theme.pine)
+                }
+            }
+        }
+    }
+
+    private struct NineGrid: View {
+        let holes: [Scorecard.Hole]
+        let totalLabel: String
+
+        var body: some View {
+            Grid(horizontalSpacing: 0, verticalSpacing: 6) {
+                GridRow {
+                    rowLabel("Hole")
+                    ForEach(holes.indices, id: \.self) { i in cell(holes[i].holeNumber.map { "\($0)" }, bold: true) }
+                    cell(totalLabel, bold: true)
+                }
+                GridRow {
+                    rowLabel("Yds")
+                    ForEach(holes.indices, id: \.self) { i in
+                        cell(holes[i].distance.map { "\(Int(Units.yards(fromMeters: $0).rounded()))" }, small: true)
+                    }
+                    cell(nil)
+                }
+                GridRow {
+                    rowLabel("Par")
+                    ForEach(holes.indices, id: \.self) { i in cell(holes[i].par.map { "\($0)" }) }
+                    cell(RoundMetrics.total(holes, \.par).map { "\($0)" })
+                }
+                Divider().gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    rowLabel("Score")
+                    ForEach(holes.indices, id: \.self) { i in ScoreMark(hole: holes[i]) }
+                    cell(RoundMetrics.total(holes, \.grossScore).map { "\($0)" }, bold: true)
+                }
+                GridRow {
+                    rowLabel("Putts")
+                    ForEach(holes.indices, id: \.self) { i in cell(holes[i].putts.map { "\($0)" }, small: true) }
+                    cell(RoundMetrics.total(holes, \.putts).map { "\($0)" }, small: true)
+                }
+            }
+            .padding(.vertical, 6)
+        }
+
+        private func rowLabel(_ text: String) -> some View {
+            Text(text).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 38, alignment: .leading)
+        }
+
+        private func cell(_ text: String?, bold: Bool = false, small: Bool = false) -> some View {
+            Text(text ?? "")
+                .font(small ? .caption2 : (bold ? .footnote.weight(.bold) : .footnote))
+                .monospacedDigit()
+                .foregroundStyle(small ? Color.secondary : Theme.ink)
+                .frame(maxWidth: .infinity)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    private struct ScoreMark: View {
+        let hole: Scorecard.Hole
+
+        var body: some View {
+            let result = RoundMetrics.result(score: hole.grossScore, par: hole.par)
+            Text(hole.grossScore.map { "\($0)" } ?? "–")
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.ink)
+                .frame(width: 24, height: 24)
+                .overlay {
+                    switch result {
+                    case .eagleOrBetter:
+                        Circle().strokeBorder(Theme.flag, lineWidth: 1.5).padding(-3)
+                            .overlay(Circle().strokeBorder(Theme.flag, lineWidth: 1.5))
+                    case .birdie:
+                        Circle().strokeBorder(Theme.flag, lineWidth: 1.5)
+                    case .bogey:
+                        Rectangle().strokeBorder(Theme.ink.opacity(0.5), lineWidth: 1)
+                    case .doubleOrWorse:
+                        Rectangle().strokeBorder(Theme.ink.opacity(0.5), lineWidth: 1).padding(-3)
+                            .overlay(Rectangle().strokeBorder(Theme.ink.opacity(0.5), lineWidth: 1))
+                    case .par, .none:
+                        EmptyView()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// Everything logged on one day: rounds, practice sessions, and shots by club.
+struct DayDetailView: View {
+    let day: Date
+    @Query private var activities: [StoredActivity]
+    @Query private var rounds: [StoredRound]
+    @Query private var shots: [StoredShot]
+    @State private var showDeepDive = false
+
+    init(day: Date) {
+        let start = Calendar.current.startOfDay(for: day)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
+        self.day = start
+        _activities = Query(filter: #Predicate<StoredActivity> { $0.date >= start && $0.date < end }, sort: \StoredActivity.date)
+        _rounds = Query(filter: #Predicate<StoredRound> { $0.date >= start && $0.date < end }, sort: \StoredRound.date)
+        _shots = Query(filter: #Predicate<StoredShot> { $0.date >= start && $0.date < end }, sort: \StoredShot.date)
+    }
+
+    private var sessions: [StoredActivity] { activities.filter { ($0.strokeCount ?? 0) > 0 } }
+    private var finishedRounds: [StoredRound] { rounds.filter(\.isFinished) }
+    private var swings: Int { HomeMetrics.totalSwings(activities.map(\.sample)) }
+    private var clubs: [ClubLine] { ClubMetrics.lines(shots.map(\.sample)) }
+
+    var body: some View {
+        List {
+            Section {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    StatTile(label: "Swings", value: swings.formatted(), detail: "Putting not counted")
+                    StatTile(label: "Sessions", value: "\(sessions.count)",
+                             detail: finishedRounds.isEmpty ? "No rounds" : "\(finishedRounds.count) \(finishedRounds.count == 1 ? "round" : "rounds")")
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            if !finishedRounds.isEmpty {
+                Section("Rounds") {
+                    ForEach(finishedRounds) { round in
+                        NavigationLink {
+                            RoundDetailView(round: round)
+                        } label: {
+                            RoundRow(round: round)
+                        }
+                    }
+                }
+            }
+            if !sessions.isEmpty {
+                Section("Practice sessions") {
+                    ForEach(sessions) { session in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(Metrics.kindLabel(session.kind ?? session.typename))
+                                Text(session.date, format: .dateTime.hour().minute())
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(session.strokeCount ?? 0) shots").monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            if !clubs.isEmpty {
+                Section {
+                    ForEach(clubs) { line in
+                        HStack {
+                            Text(ClubMetrics.label(line.club))
+                            Spacer()
+                            Text("\(line.shots)").monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+                            Text(Format.yards(line.carryYards) ?? "–").monospacedDigit().frame(width: 64, alignment: .trailing)
+                            Text(Format.mph(line.ballSpeedMph) ?? "–").monospacedDigit().foregroundStyle(.secondary).frame(width: 68, alignment: .trailing)
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("Clubs")
+                        Spacer()
+                        Text("Shots · Carry · Ball speed")
+                    }
+                } footer: {
+                    Text("Averages from practice shots that day.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle(day.formatted(.dateTime.weekday(.wide).month().day()))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !shots.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Analyze") { showDeepDive = true }
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $showDeepDive) {
+            DeepDiveFlow(preselected: Set(sessions.filter(\.shotsFetched).map(\.id)))
+        }
+    }
+}
+
+/// One hole: the result and every shot TrackMan recorded on it.
+struct HoleDetailView: View {
+    let hole: Scorecard.Hole
+    let courseName: String?
+
+    private var shots: [Scorecard.HoleShot] {
+        (hole.shots ?? []).sorted { ($0.shotNumber ?? 0) < ($1.shotNumber ?? 0) }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    StatTile(label: "Score", value: hole.grossScore.map { "\($0)" } ?? "–", detail: resultLabel)
+                    StatTile(label: "Par", value: hole.par.map { "\($0)" } ?? "–",
+                             detail: [hole.distance.map { "\(Int(Units.yards(fromMeters: $0).rounded())) yd" },
+                                      hole.strokeIndex.map { "Hcp \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                    StatTile(label: "Putts", value: hole.putts.map { "\($0)" } ?? "–", detail: nil)
+                    StatTile(label: "Green in reg", value: hole.greenInRegulation.map { $0 ? "Yes" : "No" } ?? "–", detail: nil)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                if shots.isEmpty {
+                    Text("TrackMan has no shot data for this hole.").foregroundStyle(.secondary)
+                }
+                ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
+                    HoleShotRow(number: shot.shotNumber ?? index + 1, shot: shot)
+                }
+            } header: {
+                Text("Shots")
+            } footer: {
+                if !shots.isEmpty {
+                    Text("Distances in yards; the last column is how far from the pin each shot finished.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle("Hole \(hole.holeNumber ?? 0)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var resultLabel: String? {
+        switch RoundMetrics.result(score: hole.grossScore, par: hole.par) {
+        case .eagleOrBetter: return "Eagle or better"
+        case .birdie: return "Birdie"
+        case .par: return "Par"
+        case .bogey: return "Bogey"
+        case .doubleOrWorse: return "Double or worse"
+        case .none: return nil
+        }
+    }
+}
+
+struct HoleShotRow: View {
+    let number: Int
+    let shot: Scorecard.HoleShot
+
+    private var distance: Double? { shot.measurement?.total ?? shot.total ?? shot.measurement?.carry }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(number)")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Theme.pine))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shot.club.map(ClubMetrics.label) ?? "Shot").foregroundStyle(Theme.ink)
+                Text(lies).font(.footnote).foregroundStyle(.secondary)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.tertiary) }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(distance.map { "\(Int(Units.yards(fromMeters: $0).rounded())) yd" } ?? "–")
+                    .font(Theme.score(.title3)).foregroundStyle(Theme.ink)
+                if let pin = shot.measurement?.distanceFromPin {
+                    Text(Self.pinDistance(meters: pin)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var lies: String {
+        let from = shot.launchLie.map(Metrics.kindLabel)
+        let to = shot.finalLie.map(Metrics.kindLabel)
+        switch (from, to) {
+        case let (f?, t?): return "\(f) to \(t)"
+        case let (f?, nil): return "From \(f.lowercased())"
+        case let (nil, t?): return "To \(t.lowercased())"
+        default: return shot.shotResult.map(Metrics.kindLabel) ?? ""
+        }
+    }
+
+    private var detail: String? {
+        guard let m = shot.measurement else { return nil }
+        var parts: [String] = []
+        if let speed = m.ballSpeed { parts.append("\(Int((speed * Units.mphPerMetersPerSecond).rounded())) mph ball") }
+        if let carry = m.carry, carry > 0 { parts.append("\(Int(Units.yards(fromMeters: carry).rounded())) yd carry") }
+        if let side = m.carrySide, abs(side) >= 0.5 {
+            parts.append("\(Int(Units.yards(fromMeters: abs(side)).rounded())) yd \(side > 0 ? "right" : "left")")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Feet once the ball is close, yards otherwise.
+    static func pinDistance(meters: Double) -> String {
+        let yards = Units.yards(fromMeters: meters)
+        if yards < 20 { return "\(Int((yards * 3).rounded())) ft from pin" }
+        return "\(Int(yards.rounded())) yd from pin"
+    }
+}

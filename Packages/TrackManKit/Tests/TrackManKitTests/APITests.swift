@@ -64,6 +64,31 @@ final class APITests: XCTestCase {
         XCTAssertEqual(sent[2].value(forHTTPHeaderField: "Authorization"), "Bearer AT2")
     }
 
+    func testUnauthenticatedGraphQLErrorRenewsTokenAndRetries() async throws {
+        let denied = #"{"data":{"me":null},"errors":[{"message":"The current user is not authorized to access this resource.","path":["me"],"extensions":{"code":"AUTH_NOT_AUTHENTICATED"}}]}"#
+        let ok = #"{"data":{"me":{"scorecards":[]}}}"#
+        let (api, transport) = makeAPI([
+            (200, denied),
+            (200, #"{"accessToken":"AT2","expires":3600,"isAuthenticated":true}"#),
+            (200, ok),
+        ], tokens: valid)
+
+        _ = try await api.scorecards(skip: 0, take: 50)
+
+        XCTAssertEqual(transport.recorded.count, 3)
+        XCTAssertEqual(transport.recorded[2].value(forHTTPHeaderField: "Authorization"), "Bearer AT2")
+    }
+
+    func testPartialDataWithErrorReportsTheError() async {
+        let (api, _) = makeAPI([(200, #"{"data":{"me":null},"errors":[{"message":"Field broke"}]}"#)], tokens: valid)
+        do {
+            _ = try await api.scorecards(skip: 0, take: 50)
+            XCTFail("expected error")
+        } catch {
+            XCTAssertEqual(error as? APIError, .graphQL(["Field broke"]))
+        }
+    }
+
     func testGraphQLErrorsSurface() async {
         let (api, _) = makeAPI([(200, #"{"data":null,"errors":[{"message":"Not authorized"}]}"#)], tokens: valid)
         do {
