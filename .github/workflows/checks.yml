@@ -39,3 +39,29 @@ jobs:
       - name: Swift tests
         working-directory: Packages/TrackManKit
         run: swift test
+
+  app:
+    name: Build the iOS app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode (FoundationModels needs the iOS 26 SDK)
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build for the simulator
+        run: |
+          xcodebuild build \
+            -project GolfDash.xcodeproj \
+            -target GolfDash \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            | tail -200
+          exit ${PIPESTATUS[0]}

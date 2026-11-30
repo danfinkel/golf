@@ -19,6 +19,8 @@ struct MainTabView: View {
                 .tabItem { Label("Rounds", systemImage: "flag.fill") }
             BagView(sync: sync)
                 .tabItem { Label("Bag", systemImage: "bag.fill") }
+            SocialTab()
+                .tabItem { Label("Feed", systemImage: "person.2.fill") }
         }
         .tint(Theme.pine)
         .task {

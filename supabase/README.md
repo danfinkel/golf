@@ -58,3 +58,42 @@ psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
 schemas. Never run it against the real project. The RLS test itself can run
 against the real database (`psql "$DB_URL" -f supabase/tests/rls_test.sql`);
 it leaves nothing behind.
+
+## Sign-in setup
+
+The app reads its Supabase and Google settings from `Config/Social.xcconfig`.
+All of those values are public by design.
+
+### Emailed code (debug builds only, works today)
+
+1. In Supabase, open Authentication, then Emails, then the **Magic Link** template.
+2. Replace the body with something like:
+   `<p>Your Trackmania code is <strong>{{ .Token }}</strong></p>`
+3. Save. The app's debug build shows an "Email me a code" form on the Feed tab.
+
+Supabase's built-in email service only sends a few emails an hour, and only
+to members of the Supabase project's team. That's fine for testing on your
+own account. Real users need Google or Apple.
+
+### Google
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project
+   and configure the OAuth consent screen (External, app name Trackmania).
+2. Under Credentials, create an **OAuth client ID** of type **iOS** with bundle id
+   `com.danfinkel.golfdash`. Note its client id and its "iOS URL scheme"
+   (the reversed id that starts with `com.googleusercontent.apps.`).
+3. Create a second OAuth client ID of type **Web application**. Note its client
+   id and secret.
+4. In Supabase, open Authentication, then Sign In / Providers, then **Google**. Turn it on,
+   paste the **Web** client id and secret, add the **iOS** client id to
+   "Authorized Client IDs" (comma-separated after the web one), and turn on
+   **Skip nonce checks** (the iOS Google SDK doesn't pass a nonce Supabase can check).
+5. Put the iOS client id and reversed id into `Config/Social.xcconfig`
+   (`GOOGLE_IOS_CLIENT_ID`, `GOOGLE_REVERSED_CLIENT_ID`), then run `xcodegen generate`.
+
+### Apple (after joining the Apple Developer Program)
+
+1. Add the Sign in with Apple capability to `com.danfinkel.golfdash`.
+2. In Supabase, turn on the **Apple** provider and add `com.danfinkel.golfdash`
+   as an authorized client id.
+3. Set `SIGN_IN_WITH_APPLE_ENABLED = YES` in `Config/Social.xcconfig`.

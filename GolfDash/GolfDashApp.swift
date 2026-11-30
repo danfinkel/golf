@@ -4,11 +4,15 @@ import SwiftUI
 @main
 struct GolfDashApp: App {
     @StateObject private var session = AppSession()
+    @StateObject private var social = SocialSession()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(session)
+                .environmentObject(social)
+                .onOpenURL { social.handle(url: $0) }
+                .task { social.start() }
         }
         .modelContainer(for: [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self])
     }
