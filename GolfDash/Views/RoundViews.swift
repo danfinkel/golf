@@ -53,6 +53,17 @@ struct RoundsListView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
+                if !rounds.isEmpty {
+                    Section {
+                        NavigationLink {
+                            StrokesDetailView()
+                        } label: {
+                            StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes)), showsChevron: false)
+                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    }
+                }
                 if rounds.isEmpty {
                     Text("No finished rounds yet. Rounds count when TrackMan marks them complete or when you play a full 9 or 18.")
                         .foregroundStyle(.secondary)
@@ -133,6 +144,10 @@ struct RoundDetailView: View {
                 }
                 ScoringMixCard(round: round)
                 ScorecardView(holes: round.holes)
+                let strokes = StrokesGained.analyze([round.holes])
+                if strokes.holes > 0 {
+                    StrokesGainedCard(report: strokes, perRound: true)
+                }
                 HoleListCard(holes: round.holes, courseName: round.courseName)
             }
             .padding()

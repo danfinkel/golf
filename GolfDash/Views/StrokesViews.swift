@@ -1,0 +1,211 @@
+import Charts
+import SwiftData
+import SwiftUI
+import TrackManKit
+
+private func signed(_ value: Double) -> String {
+    let text = abs(value).formatted(.number.precision(.fractionLength(1)))
+    return value >= 0 ? "+\(text)" : "−\(text)"
+}
+
+/// Strokes gained by part of the game as bars either side of zero.
+struct StrokesGainedCard: View {
+    let report: StrokesReport
+    /// One round shows its own totals; many rounds show a per-18 average.
+    var perRound = false
+    var showsChevron = false
+
+    private struct Bar: Identifiable {
+        let id: String
+        let title: String
+        let value: Double
+    }
+
+    private var bars: [Bar] {
+        var result = report.categories.filter { $0.shots > 0 }.map {
+            Bar(id: $0.category.rawValue, title: $0.category.title, value: perRound ? $0.strokes : $0.per18)
+        }
+        let other = perRound ? report.otherPer18 * Double(report.holes) / 18 : report.otherPer18
+        if abs(other) >= 0.25 { result.append(Bar(id: "other", title: "Penalties", value: other)) }
+        return result
+    }
+
+    var body: some View {
+        DashboardCard(
+            title: "Where you lose strokes",
+            subtitle: perRound ? "Strokes gained this round, vs a tour baseline" : "Strokes gained per 18 holes, vs a tour baseline",
+            headline: report.weakest?.category.title,
+            showsChevron: showsChevron
+        ) {
+            if report.holes == 0 {
+                EmptyChartText("Needs rounds with shot tracking, so each shot has a lie and a distance to the pin.")
+            } else {
+                Chart(bars) { bar in
+                    BarMark(x: .value("Strokes", bar.value), y: .value("Part", bar.title), height: .ratio(0.6))
+                        .foregroundStyle(bar.id == report.weakest?.category.rawValue ? Theme.flag : Theme.fairway)
+                        .cornerRadius(4)
+                        .annotation(position: bar.value < 0 ? .leading : .trailing, spacing: 4) {
+                            Text(signed(bar.value)).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                        }
+                }
+                .chartXScale(domain: .automatic(includesZero: true))
+                .chartXAxis {
+                    AxisMarks { _ in
+                        AxisGridLine()
+                        AxisValueLabel()
+                    }
+                }
+                .frame(height: CGFloat(bars.count) * 36 + 24)
+                Text(caption)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var caption: String {
+        let holes = "\(report.holes) holes with tracked shots"
+        let total = perRound ? report.totalPer18 * Double(report.holes) / 18 : report.totalPer18
+        return "\(holes). \(signed(total)) in total. A tour pro scores 0, so bars are usually negative: the longest bar is where the most strokes go."
+    }
+}
+
+/// The full breakdown across rounds: strokes gained plus approach
+/// proximity, putting by length, scrambling and par-type scoring.
+struct StrokesDetailView: View {
+    @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
+    @State private var range: RoundRange = .all
+
+    enum RoundRange: String, CaseIterable, Identifiable {
+        case last5 = "Last 5", last10 = "Last 10", ninety = "90 days", all = "All"
+        var id: String { rawValue }
+    }
+
+    private var rounds: [StoredRound] {
+        let finished = allRounds.filter(\.isFinished)
+        switch range {
+        case .last5: return Array(finished.prefix(5))
+        case .last10: return Array(finished.prefix(10))
+        case .ninety:
+            let start = Calendar.current.date(byAdding: .day, value: -90, to: Date()) ?? .distantPast
+            return finished.filter { $0.date >= start }
+        case .all: return finished
+        }
+    }
+
+    var body: some View {
+        let report = StrokesGained.analyze(rounds.map(\.holes))
+        ScrollView {
+            VStack(spacing: 14) {
+                Picker("Rounds", selection: $range) {
+                    ForEach(RoundRange.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                StrokesGainedCard(report: report)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    StatTile(label: "Biggest leak", value: report.weakest?.category.title ?? "–",
+                             detail: report.weakest.map { "\(signed($0.per18)) per 18" })
+                    StatTile(label: "Best part", value: report.strongest?.category.title ?? "–",
+                             detail: report.strongest.map { "\(signed($0.per18)) per 18" })
+                    StatTile(label: "Scrambling", value: Format.percent(report.scrambleShare) ?? "–",
+                             detail: report.scrambleChances > 0 ? "\(report.scrambles) of \(report.scrambleChances) missed greens saved" : "Par or better after a missed green")
+                    StatTile(label: "3-putts", value: Format.percent(report.threePuttShare) ?? "–",
+                             detail: report.puttingHoles > 0 ? "\(report.threePutts) in \(report.puttingHoles) holes" : nil)
+                }
+                ProximityCard(bands: report.proximity)
+                PuttingBandsCard(bands: report.putting)
+                ParTypeCard(scores: report.parTypes)
+                Text("The baseline is an approximation of PGA Tour averages from Mark Broadie's strokes gained tables. Driving is tee shots on par 4s and 5s; approach is everything over \(Int(StrokeCategory.shortGameYards)) yards; short game is off the green inside that. Penalties are strokes the shots don't account for. \(report.rounds) rounds analysed.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding()
+        }
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle("Strokes")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ProximityCard: View {
+    let bands: [ProximityBand]
+
+    var body: some View {
+        DashboardCard(title: "Approach proximity", subtitle: "Median distance to the pin after the shot", headline: nil, showsChevron: false) {
+            if bands.isEmpty {
+                EmptyChartText("No tracked approach shots yet.")
+            } else {
+                Chart(bands) { band in
+                    BarMark(x: .value("Feet", band.medianFeet), y: .value("From", band.label), height: .ratio(0.6))
+                        .foregroundStyle(Theme.fairway)
+                        .cornerRadius(4)
+                        .annotation(position: .trailing, spacing: 4) {
+                            Text("\(Int(band.medianFeet.rounded())) ft · \(Format.percent(band.greenShare) ?? "") greens")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                }
+                .chartXAxisLabel("feet from the pin")
+                .frame(height: CGFloat(bands.count) * 36 + 30)
+            }
+        }
+    }
+}
+
+private struct PuttingBandsCard: View {
+    let bands: [PuttBand]
+
+    var body: some View {
+        DashboardCard(title: "Putting by first-putt length", subtitle: "Average putts, one-putts and three-putts", headline: nil, showsChevron: false) {
+            if bands.isEmpty {
+                EmptyChartText("Needs holes where TrackMan knows where the ball finished on the green.")
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(bands) { band in
+                        HStack {
+                            Text(band.label).font(.subheadline).foregroundStyle(Theme.ink)
+                            Spacer()
+                            Text(band.averagePutts.formatted(.number.precision(.fractionLength(2))))
+                                .font(Theme.score(.body)).foregroundStyle(Theme.pine)
+                                .frame(width: 44, alignment: .trailing)
+                            Text("1-putt \(Format.percent(band.oneShare) ?? "")")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .frame(width: 76, alignment: .trailing)
+                            Text("3-putt \(Format.percent(band.threeShare) ?? "")")
+                                .font(.caption).foregroundStyle(band.threeShare > 0.1 ? Theme.flag : .secondary)
+                                .frame(width: 76, alignment: .trailing)
+                        }
+                    }
+                    Text("\(bands.map(\.holes).reduce(0, +)) holes").font(.footnote).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
+private struct ParTypeCard: View {
+    let scores: [ParTypeScore]
+
+    var body: some View {
+        DashboardCard(title: "Scoring by par", subtitle: "Average over par on each type of hole", headline: nil, showsChevron: false) {
+            if scores.isEmpty {
+                EmptyChartText("No hole scores yet.")
+            } else {
+                HStack {
+                    ForEach(scores) { score in
+                        VStack(spacing: 2) {
+                            Text(signed(score.averageToPar).replacingOccurrences(of: "−", with: "-"))
+                                .font(Theme.score(.title2)).foregroundStyle(Theme.ink)
+                            Text("Par \(score.par)s").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text("\(score.holes) holes").font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+    }
+}
