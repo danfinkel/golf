@@ -1,8 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// The Feed tab. For now: sign in, pick a username, and see your profile.
-/// The feed itself arrives in the next step.
+/// The Feed tab: sign in, pick a username, then your feed.
 struct SocialTab: View {
     @EnvironmentObject private var social: SocialSession
 
@@ -21,7 +20,7 @@ struct SocialTab: View {
                 case .needsProfile(let email):
                     ProfileSetupView(email: email)
                 case .ready(let profile):
-                    SocialHomeView(profile: profile)
+                    FeedView(profile: profile)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -184,47 +183,6 @@ struct ProfileSetupView: View {
         .scrollContentBackground(.hidden)
         .onAppear {
             if username.isEmpty, let email { username = Username.suggestion(from: email) }
-        }
-    }
-}
-
-/// Placeholder until the feed lands: who you are signed in as.
-struct SocialHomeView: View {
-    @EnvironmentObject private var social: SocialSession
-    let profile: SocialProfile
-
-    var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(profile.displayName).font(.headline)
-                    Text("@\(profile.username)").foregroundStyle(.secondary)
-                }
-            }
-            Section {
-                LabeledContent("New followers", value: profile.approveFollowers ? "Need your approval" : "Anyone can follow")
-                LabeledContent("New posts", value: label(profile.defaultVisibility.rawValue))
-            } header: {
-                Text("Privacy")
-            }
-            Section {
-                Text("Your feed, sharing and friends are coming next.")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                Button("Sign out of the feed", role: .destructive) { Task { await social.signOut() } }
-            } footer: {
-                Text("This signs out of the social feed only. Your TrackMan dashboards stay signed in.")
-            }
-        }
-        .scrollContentBackground(.hidden)
-    }
-
-    private func label(_ raw: String) -> String {
-        switch raw {
-        case "only_me": return "Only me"
-        case "everyone": return "Everyone"
-        default: return "Followers"
         }
     }
 }

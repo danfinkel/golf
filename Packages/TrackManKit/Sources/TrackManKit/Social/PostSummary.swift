@@ -113,6 +113,11 @@ public struct RoundSummary: Codable, Sendable, Equatable {
         public var bogeys: Int?
         public var doubles: Int?
         public var triplesPlus: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case eagles, birdies, pars, bogeys, doubles
+            case triplesPlus = "triples_plus"
+        }
     }
 
     public struct Hole: Codable, Sendable, Equatable {
@@ -139,6 +144,19 @@ public struct RoundSummary: Codable, Sendable, Equatable {
     public var driveAvgM: Double?
     public var driveMaxM: Double?
     public var holes: [Hole]?
+
+    // Explicit snake_case keys, so the JSON is the same whatever encoder
+    // (ours or the Supabase SDK's) writes it.
+    enum CodingKeys: String, CodingKey {
+        case course, tee, par, gross, net, fairways, gir, putts, scoring, holes
+        case holesPlayed = "holes_played"
+        case toPar = "to_par"
+        case outScore = "out_score"
+        case inScore = "in_score"
+        case courseHandicap = "course_handicap"
+        case driveAvgM = "drive_avg_m"
+        case driveMaxM = "drive_max_m"
+    }
 }
 
 /// The card for a shared practice session.
@@ -151,6 +169,13 @@ public struct PracticeSummary: Codable, Sendable, Equatable {
         public var avgCarryM: Double?
         public var avgBallSpeedMps: Double?
         public var avgSmash: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case club, shots
+            case avgCarryM = "avg_carry_m"
+            case avgBallSpeedMps = "avg_ball_speed_mps"
+            case avgSmash = "avg_smash"
+        }
     }
 
     public var sessionKind: String?
@@ -158,6 +183,12 @@ public struct PracticeSummary: Codable, Sendable, Equatable {
     public var topBallSpeedMps: Double?
     /// Longest average carry first.
     public var clubs: [Club]
+
+    enum CodingKeys: String, CodingKey {
+        case shots, clubs
+        case sessionKind = "session_kind"
+        case topBallSpeedMps = "top_ball_speed_mps"
+    }
 }
 
 /// A row for the `posts` table, ready to upsert on (owner_id, source, source_id).
@@ -176,6 +207,19 @@ public struct NewPost<Summary: Codable & Sendable & Equatable>: Encodable, Senda
     public var shotCount: Int?
     public var summary: Summary
     public var summaryVersion: Int
+
+    enum CodingKeys: String, CodingKey {
+        case kind, source, visibility, caption, summary
+        case ownerId = "owner_id"
+        case sourceId = "source_id"
+        case playedAt = "played_at"
+        case courseName = "course_name"
+        case holesPlayed = "holes_played"
+        case grossScore = "gross_score"
+        case toPar = "to_par"
+        case shotCount = "shot_count"
+        case summaryVersion = "summary_version"
+    }
 }
 
 public enum PostSummaries {
@@ -253,19 +297,27 @@ public enum PostSummaries {
                        shotCount: summary.shots, summary: summary, summaryVersion: PracticeSummary.version)
     }
 
-    /// The encoder for posts: snake_case keys and ISO 8601 dates, as Postgres expects.
+    /// The encoder for posts: ISO 8601 dates. Keys are snake_case through
+    /// each type's CodingKeys, so no key strategy is needed.
     public static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
-        encoder.keyEncodingStrategy = .convertToSnakeCase
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
         return encoder
     }
 
+    /// Reads rows from Supabase. Postgres timestamps carry microseconds and
+    /// a "+00:00" offset, which TrackManDate already handles.
     public static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            guard let date = TrackManDate.parse(text) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unreadable date \(text)")
+            }
+            return date
+        }
         return decoder
     }
 

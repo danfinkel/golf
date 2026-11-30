@@ -135,3 +135,21 @@ final class PostSummaryTests: XCTestCase {
         XCTAssertEqual(try PostSummaries.decoder().decode(RoundSummary.self, from: data), summary)
     }
 }
+
+final class PostDecodingTests: XCTestCase {
+    func testDecoderReadsPostgresTimestamps() throws {
+        struct Row: Decodable { let at: Date }
+        let json = #"[{"at":"2026-11-30T02:49:40.123456+00:00"},{"at":"2026-11-20T15:00:00+00:00"}]"#
+        let rows = try PostSummaries.decoder().decode([Row].self, from: Data(json.utf8))
+        XCTAssertEqual(rows[1].at, utc("2026-11-20T15:00:00Z"))
+        XCTAssertEqual(rows[0].at.timeIntervalSince(utc("2026-11-30T02:49:40Z")), 0.123, accuracy: 0.001)
+    }
+
+    func testPlainEncoderStillWritesSnakeCase() throws {
+        // The Supabase SDK may encode with a plain JSONEncoder.
+        let summary = PostSummaries.practice(kind: nil, shots: [ShotSample(date: Date(), club: "Driver", ballSpeed: 60, carry: 200)])
+        let json = String(decoding: try JSONEncoder().encode(summary), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"top_ball_speed_mps\""))
+        XCTAssertTrue(json.contains("\"avg_carry_m\""))
+    }
+}
