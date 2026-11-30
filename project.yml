@@ -21,6 +21,10 @@ targets:
       - GolfDash
     dependencies:
       - package: TrackManKit
+      # On-device Apple Intelligence (iOS 26+). Weak so the app still
+      # launches on iOS 17 and 18, where the deep dive runs without it.
+      - sdk: FoundationModels.framework
+        weak: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.danfinkel.golfdash

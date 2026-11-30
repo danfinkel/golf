@@ -156,11 +156,23 @@ struct TopicPickerView: View {
             Section {
                 TextField("For example: why do my 7 irons go short?", text: $question, axis: .vertical)
                     .lineLimit(2...4)
-                    .disabled(true)
+                    .disabled(!OnDeviceAI.isAvailable)
+                NavigationLink {
+                    QuestionAnswerView(question: question.trimmingCharacters(in: .whitespacesAndNewlines),
+                                       shots: shots.map(\.record), club: club)
+                } label: {
+                    Label("Ask", systemImage: "sparkles")
+                }
+                .disabled(!OnDeviceAI.isAvailable || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: {
                 Text("Your own question")
             } footer: {
-                Text("Coming next: on-device AI will choose the analysis for questions you type.")
+                switch OnDeviceAI.status {
+                case .available:
+                    Text("Apple Intelligence picks the analyses and explains them, on your iPhone. The numbers and charts are computed from your shots.")
+                case .unavailable(let reason):
+                    Text(reason)
+                }
             }
         }
         .navigationTitle("Choose a study")
@@ -186,6 +198,9 @@ struct DeepDiveReportView: View {
                             StatTile(label: stat.label, value: stat.value, detail: stat.detail)
                         }
                     }
+                }
+                if !report.keyStats.isEmpty, OnDeviceAI.isAvailable {
+                    WriteupCard(report: report)
                 }
                 if !report.findings.isEmpty {
                     DashboardCard(title: "What the numbers say", subtitle: "Computed from your shots", headline: nil, showsChevron: false) {
@@ -316,6 +331,119 @@ struct DeepDiveChartView: View {
             .chartYScale(domain: -25...25)
             .chartXAxisLabel("heel · mm · toe")
             .frame(height: 200)
+        }
+    }
+}
+
+/// Apple Intelligence's take on a preset report, written from its facts.
+struct WriteupCard: View {
+    let report: DeepDiveReport
+    @State private var writeup: OnDeviceAI.Writeup?
+    @State private var error: String?
+
+    var body: some View {
+        DashboardCard(title: "Coach's read", subtitle: "Written on your iPhone by Apple Intelligence", headline: nil, showsChevron: false) {
+            if let writeup {
+                AIText(headline: writeup.headline, text: writeup.summary, tips: writeup.tips)
+            } else if let error {
+                Text(error).font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Reading your numbers…").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: report.facts) {
+            guard writeup == nil else { return }
+            do {
+                writeup = try await OnDeviceAI.writeup(for: report)
+            } catch {
+                self.error = "Couldn't write this up: \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+/// Headline, paragraph and tips from the model.
+struct AIText: View {
+    let headline: String
+    let text: String
+    let tips: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(headline).font(.headline).foregroundStyle(Theme.ink)
+            Text(text).foregroundStyle(Theme.ink)
+            if !tips.isEmpty {
+                Text("Practice").font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.6).foregroundStyle(.secondary)
+                ForEach(Array(tips.enumerated()), id: \.offset) { _, tip in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "figure.golf").foregroundStyle(Theme.pine).font(.footnote).padding(.top, 2)
+                        Text(tip).foregroundStyle(Theme.ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A typed question: the model calls the analysis tools, answers, and asks
+/// for charts that the app computes.
+struct QuestionAnswerView: View {
+    let question: String
+    let shots: [ShotRecord]
+    let club: String?
+    @State private var answer: OnDeviceAI.Answer?
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Text("\u{201C}\(question)\u{201D}")
+                    .font(Theme.display(.title3))
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(club.map(ClubMetrics.label) ?? "All clubs") · \(shots.count) shots")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let answer {
+                    DashboardCard(title: "Answer", subtitle: "Apple Intelligence, from your numbers", headline: nil, showsChevron: false) {
+                        AIText(headline: answer.headline, text: answer.explanation, tips: answer.tips)
+                    }
+                    ForEach(answer.charts) { chart in
+                        DashboardCard(title: chart.title, subtitle: "Computed from your shots", headline: nil, showsChevron: false) {
+                            DeepDiveChartView(chart: chart)
+                        }
+                    }
+                    Text("The model chose what to look at; every number it quotes came from the analysis tools. Check anything surprising against the preset studies.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if let error {
+                    DashboardCard(title: "Couldn't answer", subtitle: error, headline: nil, showsChevron: false) { EmptyView() }
+                } else {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Looking through your shots…").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 20)
+                }
+            }
+            .padding()
+        }
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle("Your question")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard answer == nil else { return }
+            do {
+                answer = try await OnDeviceAI.answer(question, shots: shots, club: club)
+            } catch {
+                self.error = error.localizedDescription
+            }
         }
     }
 }

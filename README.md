@@ -1,7 +1,7 @@
 # Trackmania
 
 A personal iPhone app that signs in to TrackMan and shows dashboards of your
-golf data, in three tabs along the bottom:
+golf data, in four tabs along the bottom:
 
 - **Home**: swings this month and all time, practice streak, TrackMan
   handicap, a month calendar of TrackMan days, the latest round, and swings
@@ -11,7 +11,21 @@ golf data, in three tabs along the bottom:
   (carry, ball and club speed, smash, launch, spin, dispersion) for 30 days,
   90 days or all time.
 - **Rounds**: every finished round by month; tap one for its summary and
-  scorecard.
+  scorecard. "Where you lose strokes" splits strokes gained into driving,
+  approach, short game and putting against an approximate tour baseline,
+  with approach proximity, putting by length, scrambling and par-type
+  scoring.
+- **Bag**: club gapping from practice: median carry and the middle half of
+  shots per club, gaps flagged as overlapping, tight or wide, and the least
+  consistent club.
+
+Home also has **Practice vs course** (range driver against driver tee shots
+in rounds, and monthly swings against scoring and handicap) and **Analyze
+sessions**, the deep dive. Preset studies (path, speed, strike, shape) are
+computed in code. On iOS 26 with Apple Intelligence, the on-device model
+writes a coach's read of each study and answers typed questions by calling
+the same analysis functions as tools (`GolfDash/AI`); it never makes up a
+number. Elsewhere the deep dive works without it.
 
 Tapping a day on the Home calendar shows that day's rounds, sessions and
 per-club averages. Only finished rounds count anywhere: completed in
@@ -83,7 +97,8 @@ URLs live in `Packages/TrackManKit/Sources/TrackManKit/TrackManConfig.swift`.
 | `Packages/TrackManKit` | Portal session and token renewal, Keychain, GraphQL client and queries, metrics. Unit tested. |
 | `GolfDash/Auth` | Session state and the TrackMan login sheet |
 | `GolfDash/Store` | SwiftData models and sync |
-| `GolfDash/Views` | Tab bar, Home, Driver, detail screens, settings |
+| `GolfDash/Views` | Tab bar, Home, Driver, Rounds, Bag, detail screens, settings |
+| `GolfDash/AI` | Apple Intelligence write-ups and questions (Foundation Models, iOS 26) |
 | `tools/find_handicap_field.py` | Lists TrackMan schema fields that look like a handicap |
 
 Never commit a TrackMan token; `.gitignore` excludes the POC's `token` file.
