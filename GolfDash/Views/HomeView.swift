@@ -11,6 +11,7 @@ struct HomeView: View {
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
     @Query(sort: \StoredActivity.date) private var activities: [StoredActivity]
+    @Query(filter: #Predicate<StoredShot> { $0.club == "Driver" }) private var drives: [StoredShot]
     @State private var showSettings = false
     @State private var month = Date()
     @State private var showDeepDive = false
@@ -92,6 +93,12 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    NavigationLink {
+                        PracticeVsCourseView()
+                    } label: {
+                        PracticeVsCourseCard(comparison: PracticeVsCourse.drive(practice: drives.map(\.record), course: rounds.flatMap(\.holes)))
+                    }
+                    .buttonStyle(.plain)
                     Button {
                         showDeepDive = true
                     } label: {
