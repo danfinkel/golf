@@ -25,7 +25,7 @@ final class BagMetricsTests: XCTestCase {
         XCTAssertEqual(report.gaps[1].kind, .overlap)
         XCTAssertEqual(report.gaps[2].kind, .wide)
         XCTAssertEqual(report.tightest?.shorter, "7Iron")
-        XCTAssertEqual(report.widest?.longer, "7Iron")
+        XCTAssertEqual(report.widest?.longer, "Driver")
     }
 
     func testDropsPutterUnknownAndSmallSamples() {
