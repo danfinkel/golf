@@ -1,0 +1,41 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  database:
+    name: Database migration and RLS tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the migration
+        run: |
+          createdb social_test
+          psql -d social_test -v ON_ERROR_STOP=1 -q -f supabase/tests/local/supabase_stub.sql
+          psql -d social_test -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261130000000_social.sql
+      - name: Row-level security tests
+        run: psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
+
+  trackmankit:
+    name: TrackManKit tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift tests
+        working-directory: Packages/TrackManKit
+        run: swift test
