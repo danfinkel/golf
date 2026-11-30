@@ -1,4 +1,4 @@
-# Training Strokes
+# Trackmania
 
 A personal iPhone app that signs in to TrackMan and shows dashboards of your
 golf data, in three tabs along the bottom:
@@ -24,7 +24,7 @@ no backend.
 
 The project, target and bundle id keep the working name `GolfDash`, so an
 installed copy updates in place and stays signed in. The home-screen name,
-icon and theme are Training Strokes: the icon source is
+icon and theme are Trackmania: the icon source is
 `design/app-icon.svg`, the colors are in `GolfDash/Assets.xcassets` (light
 and dark), and `GolfDash/Theme.swift` holds the fonts and the welcome-screen
 mark. The landing page is `site/index.html`.

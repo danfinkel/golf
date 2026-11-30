@@ -59,7 +59,7 @@ struct SplashView: View {
                 BallFlightMark()
                     .frame(width: 112, height: 112)
                     .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
-                Text("Training Strokes")
+                Text("Trackmania")
                     .font(Theme.display())
                     .foregroundStyle(.white)
                 Text("Know where your strokes go.")
