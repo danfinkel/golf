@@ -27,7 +27,9 @@ jobs:
         run: |
           createdb social_test
           psql -d social_test -v ON_ERROR_STOP=1 -q -f supabase/tests/local/supabase_stub.sql
-          psql -d social_test -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261130000000_social.sql
+          for f in supabase/migrations/*.sql; do
+            psql -d social_test -v ON_ERROR_STOP=1 -q -f "$f"
+          done
       - name: Row-level security tests
         run: psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
 

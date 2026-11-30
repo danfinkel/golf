@@ -64,6 +64,12 @@ final class SocialSession: ObservableObject {
         await loadProfile(for: session.user)
     }
 
+    /// Reads your profile again, e.g. after changing settings.
+    func reloadProfile() async {
+        guard let client, let user = try? await client.auth.session.user else { return }
+        await loadProfile(for: user)
+    }
+
     private func loadProfile(for user: User) async {
         guard let client else { return }
         do {

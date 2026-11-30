@@ -154,6 +154,8 @@ select pg_temp.ok((select count(*) from comments) = 1, 'carol cannot delete bob'
 select pg_temp.as_user('carol');
 insert into reports (post_id, reason) values ('00000000-0000-0000-0000-0000000000e1', 'spam');
 select pg_temp.ok((select count(*) from reports) = 0, 'reports cannot be read from the app');
+select pg_temp.ok(pg_temp.fails($q$insert into reports (reason) values ('no target')$q$),
+  'a report must name a post, comment or profile');
 
 -- Avatars: only under your own folder.
 insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-00000000000c/avatar.jpg');
@@ -165,6 +167,7 @@ select pg_temp.ok(pg_temp.fails($q$insert into storage.objects (bucket_id, name)
 select pg_temp.as_user('alice');
 insert into blocks (blocked_id) values ('00000000-0000-0000-0000-00000000000b');
 select pg_temp.ok((select count(*) from comments) = 0, 'alice no longer sees comments from bob');
+select pg_temp.ok(exists (select 1 from profiles where username = 'bob'), 'alice can still see bob''s profile to unblock him');
 select pg_temp.as_user('bob');
 select pg_temp.ok((select count(*) from follows) = 0, 'blocking removes the follow');
 select pg_temp.ok((select count(*) from posts) = 0, 'a blocked user sees none of alice''s posts, even Everyone');
@@ -178,6 +181,23 @@ reset role;
 set local role anon;
 select pg_temp.ok(pg_temp.fails('select 1 from posts'), 'signed-out requests cannot read posts');
 select pg_temp.ok(pg_temp.fails('select * from get_feed()'), 'signed-out requests cannot call the feed');
+
+-- Deleting an account removes everything it owns.
+reset role;
+set local role authenticated;
+select pg_temp.as_user('alice');
+select delete_my_account();
+reset role;
+select pg_temp.ok(not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a')
+  and not exists (select 1 from profiles where id = '00000000-0000-0000-0000-00000000000a')
+  and not exists (select 1 from posts where owner_id = '00000000-0000-0000-0000-00000000000a')
+  and not exists (select 1 from kudos where post_id = '00000000-0000-0000-0000-0000000000f1'),
+  'deleting an account removes the user, profile, posts and their kudos');
+select pg_temp.ok(exists (select 1 from profiles where id = '00000000-0000-0000-0000-00000000000b'),
+  'deleting one account leaves others alone');
+select pg_temp.ok((select count(*) from reports) = 1, 'reports outlive the post they named');
+set local role anon;
+select pg_temp.ok(pg_temp.fails('select delete_my_account()'), 'signed-out requests cannot delete accounts');
 
 reset role;
 do $$ begin raise notice 'ALL RLS TESTS PASSED'; end $$;

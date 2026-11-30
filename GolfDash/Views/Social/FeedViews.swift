@@ -10,6 +10,8 @@ struct FeedView: View {
     @State private var reachedEnd = false
     @State private var loadError: String?
     @State private var showAccount = false
+    @State private var requests: [GolferSummary] = []
+    @State private var reporting: FeedItem?
 
     var body: some View {
         List {
@@ -37,6 +39,8 @@ struct FeedView: View {
                         Button("Delete post", systemImage: "trash", role: .destructive) {
                             Task { await delete(item) }
                         }
+                    } else {
+                        Button("Report post", systemImage: "flag") { reporting = item }
                     }
                 }
             }
@@ -54,7 +58,31 @@ struct FeedView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    FindGolfersView()
+                } label: {
+                    Image(systemName: "person.badge.plus")
+                }
+                .accessibilityLabel("Find golfers")
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !requests.isEmpty {
+                    NavigationLink {
+                        FollowRequestsView(requests: $requests)
+                    } label: {
+                        Image(systemName: "person.crop.circle.badge.questionmark")
+                            .overlay(alignment: .topTrailing) {
+                                Text("\(requests.count)")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.white)
+                                    .padding(4)
+                                    .background(.red, in: Circle())
+                                    .offset(x: 8, y: -8)
+                            }
+                    }
+                    .accessibilityLabel("\(requests.count) follow requests")
+                }
                 Button { showAccount = true } label: { Image(systemName: "person.crop.circle") }
                     .accessibilityLabel("Your feed account")
             }
@@ -62,11 +90,15 @@ struct FeedView: View {
         .sheet(isPresented: $showAccount) {
             NavigationStack { SocialAccountView(profile: profile) }
         }
+        .sheet(item: $reporting) { item in
+            ReportSheet(target: .post(item.id), subject: "this post by @\(item.username)")
+        }
     }
 
     private func reload() async {
         loading = true
         defer { loading = false }
+        requests = (try? await social.followRequests()) ?? requests
         do {
             items = try await social.feedPage()
             reachedEnd = items.count < SocialSession.feedPageSize
@@ -279,6 +311,7 @@ struct PostDetailView: View {
     @State private var draft = ""
     @State private var sending = false
     @State private var errorMessage: String?
+    @State private var reportingComment: PostComment?
 
     var body: some View {
         List {
@@ -321,6 +354,10 @@ struct PostDetailView: View {
                         if comment.authorID == myID || item.ownerID == myID {
                             Button("Delete", role: .destructive) { Task { await delete(comment) } }
                         }
+                        if comment.authorID != myID {
+                            Button("Report") { reportingComment = comment }
+                                .tint(.orange)
+                        }
                     }
                 }
                 if let errorMessage {
@@ -333,6 +370,9 @@ struct PostDetailView: View {
         .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { composer }
+        .sheet(item: $reportingComment) { comment in
+            ReportSheet(target: .comment(comment.id), subject: "this comment")
+        }
         .task { await loadComments() }
         .refreshable { await loadComments() }
     }
@@ -387,11 +427,16 @@ struct PostDetailView: View {
     }
 }
 
-/// Who you're signed in as, your privacy defaults, and sign out.
+/// Who you're signed in as, privacy settings, blocked golfers, sign out and delete.
 struct SocialAccountView: View {
     @EnvironmentObject private var social: SocialSession
     @Environment(\.dismiss) private var dismiss
     let profile: SocialProfile
+    @State private var approveFollowers = true
+    @State private var defaultVisibility: PostVisibility = .followers
+    @State private var blocked: [GolferSummary] = []
+    @State private var confirmDelete = false
+    @State private var errorMessage: String?
 
     var body: some View {
         List {
@@ -404,25 +449,86 @@ struct SocialAccountView: View {
                     }
                 }
             }
-            Section("Privacy") {
-                LabeledContent("New followers", value: profile.approveFollowers ? "Need your approval" : "Anyone can follow")
-                LabeledContent("New posts", value: profile.defaultVisibility.label)
+            Section {
+                Toggle("Approve new followers", isOn: $approveFollowers)
+                Picker("New posts visible to", selection: $defaultVisibility) {
+                    ForEach(PostVisibility.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            } header: {
+                Text("Privacy")
+            } footer: {
+                Text("Approving followers means only people you accept see your Followers posts. You can still pick who sees each post when you share it.")
+            }
+            if !blocked.isEmpty {
+                Section("Blocked") {
+                    ForEach(blocked) { golfer in
+                        HStack {
+                            GolferRow(golfer: golfer)
+                            Spacer()
+                            Button("Unblock") { Task { await unblock(golfer) } }.buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+            if let errorMessage {
+                Section { Text(errorMessage).foregroundStyle(.red) }
             }
             Section {
-                Button("Sign out of the feed", role: .destructive) {
+                Button("Sign out of the feed") {
                     Task {
                         await social.signOut()
                         dismiss()
                     }
                 }
+                Button("Delete feed account", role: .destructive) { confirmDelete = true }
             } footer: {
-                Text("This signs out of the social feed only. Your TrackMan dashboards stay signed in.")
+                Text("Signing out or deleting affects the social feed only. Your TrackMan dashboards and data on this phone stay as they are.")
             }
         }
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { Task { await saveAndClose() } } }
+        }
+        .confirmationDialog("Delete your feed account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete account", role: .destructive) { Task { await deleteAccount() } }
+        } message: {
+            Text("This permanently deletes your profile, posts, kudos, comments and follows. It can't be undone.")
+        }
+        .onAppear {
+            approveFollowers = profile.approveFollowers
+            defaultVisibility = profile.defaultVisibility
+        }
+        .task { blocked = (try? await social.blockedGolfers()) ?? [] }
+    }
+
+    private func saveAndClose() async {
+        if approveFollowers != profile.approveFollowers || defaultVisibility != profile.defaultVisibility {
+            do {
+                try await social.updatePrivacy(approveFollowers: approveFollowers, defaultVisibility: defaultVisibility)
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+        dismiss()
+    }
+
+    private func unblock(_ golfer: GolferSummary) async {
+        do {
+            try await social.unblock(golfer.id)
+            blocked.removeAll { $0.id == golfer.id }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func deleteAccount() async {
+        do {
+            try await social.deleteAccount()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }
