@@ -40,7 +40,8 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(gains[.putting]!, 1.87 - 2, accuracy: 0.001)
         XCTAssertEqual(report.otherPer18, 0, accuracy: 0.001)
         XCTAssertEqual(report.putting.first?.label, "20–40 ft")
-        XCTAssertEqual(report.proximity.first?.label, "100–150 yd")
+        // The approach starts exactly 150 yd out, the lower edge of the 150–200 band.
+        XCTAssertEqual(report.proximity.first?.label, "150–200 yd")
     }
 
     /// Putts tracked as shots, ending in the cup, plus a chip from 30 yards.
