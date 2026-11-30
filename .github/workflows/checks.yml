@@ -59,8 +59,8 @@ jobs:
         run: |
           xcodebuild build \
             -project GolfDash.xcodeproj \
-            -target GolfDash \
-            -sdk iphonesimulator \
+            -scheme GolfDash \
+            -destination 'generic/platform=iOS Simulator' \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             | tail -200
