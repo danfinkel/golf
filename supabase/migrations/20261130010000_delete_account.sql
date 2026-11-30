@@ -1,7 +1,9 @@
 -- Lets a signed-in user delete their own account from inside the app, as
 -- the App Store requires. Deleting the auth user cascades to the profile,
 -- posts, kudos, comments, follows and blocks. Reports they filed keep
--- nothing that points back to them.
+-- nothing that points back to them. Supabase doesn't allow deleting
+-- storage files with SQL, so once avatars can be uploaded the app must
+-- remove the user's avatars/<id>/ files through the Storage API first.
 
 create function public.delete_my_account() returns void
 language plpgsql security definer set search_path = '' as $$
@@ -11,7 +13,6 @@ begin
   if me is null then
     raise exception 'not signed in';
   end if;
-  delete from storage.objects where bucket_id = 'avatars' and (storage.foldername(name))[1] = me::text;
   delete from auth.users where id = me;
 end $$;
 
