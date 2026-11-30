@@ -1,8 +1,10 @@
 import XCTest
 @testable import TrackManKit
 
+/// Meters per yard, so test distances can be written in yards.
+private let m = 1 / Units.yardsPerMeter
+
 final class PracticeVsCourseTests: XCTestCase {
-    private let m = 1 / Units.yardsPerMeter
 
     func testPearson() {
         XCTAssertEqual(PracticeVsCourse.pearson([1, 2, 3, 4], [2, 4, 6, 8])!, 1, accuracy: 1e-9)
