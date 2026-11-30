@@ -143,27 +143,23 @@ final class SocialSession: ObservableObject {
         }
     }
 
-    // MARK: Email code (debug builds)
+    // MARK: Email and password (debug builds)
 
-    func sendEmailCode(to email: String) async -> Bool {
-        guard let client else { return false }
-        errorMessage = nil
-        do {
-            try await client.auth.signInWithOTP(email: email.trimmingCharacters(in: .whitespaces))
-            return true
-        } catch {
-            errorMessage = Self.describe(error)
-            return false
-        }
-    }
-
-    func verifyEmailCode(_ code: String, email: String) async {
+    /// Signs in, or creates the account first when `create` is true. Needs
+    /// "Confirm email" turned off in Supabase while there is no custom SMTP.
+    func signInWithPassword(email rawEmail: String, password: String, create: Bool) async {
         guard let client else { return }
         errorMessage = nil
+        let email = rawEmail.trimmingCharacters(in: .whitespaces)
         do {
-            try await client.auth.verifyOTP(email: email.trimmingCharacters(in: .whitespaces),
-                                            token: code.trimmingCharacters(in: .whitespaces),
-                                            type: .email)
+            if create {
+                let response = try await client.auth.signUp(email: email, password: password)
+                if response.session == nil {
+                    errorMessage = "Account created, but Supabase wants the email confirmed first. Turn off Confirm email under Sign In / Providers, then sign in."
+                }
+            } else {
+                _ = try await client.auth.signIn(email: email, password: password)
+            }
         } catch {
             errorMessage = Self.describe(error)
         }

@@ -19,9 +19,9 @@ enum SocialConfig {
 
     static var appleSignInEnabled: Bool { string("SignInWithAppleEnabled")?.uppercased() == "YES" }
 
-    /// The emailed six-digit code is a developer convenience until Google
+    /// Email and password sign-in is a developer convenience until Google
     /// and Apple are set up; release builds never show it.
-    static var emailCodeEnabled: Bool {
+    static var emailPasswordEnabled: Bool {
         #if DEBUG
         return true
         #else

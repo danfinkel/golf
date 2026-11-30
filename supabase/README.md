@@ -64,16 +64,18 @@ it leaves nothing behind.
 The app reads its Supabase and Google settings from `Config/Social.xcconfig`.
 All of those values are public by design.
 
-### Emailed code (debug builds only, works today)
+### Email and password (debug builds only, works today)
 
-1. In Supabase, open Authentication, then Emails, then the **Magic Link** template.
-2. Replace the body with something like:
-   `<p>Your Trackmania code is <strong>{{ .Token }}</strong></p>`
-3. Save. The app's debug build shows an "Email me a code" form on the Feed tab.
+Supabase only lets you edit email templates with a custom SMTP server, so
+debug builds use email and password instead of an emailed code:
 
-Supabase's built-in email service only sends a few emails an hour, and only
-to members of the Supabase project's team. That's fine for testing on your
-own account. Real users need Google or Apple.
+1. In Supabase, open Authentication, then Sign In / Providers, then **Email**.
+2. Turn off **Confirm email** and save.
+3. The app's debug build shows email and password fields on the Feed tab.
+   "Create account" signs you straight in.
+
+Turn **Confirm email** back on (with custom SMTP) before real users arrive.
+Release builds never show this form; real users use Google or Apple.
 
 ### Google
 

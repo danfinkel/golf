@@ -36,8 +36,7 @@ struct SocialSignInView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var busy = false
     @State private var email = ""
-    @State private var code = ""
-    @State private var codeSent = false
+    @State private var password = ""
 
     var body: some View {
         ScrollView {
@@ -76,11 +75,11 @@ struct SocialSignInView: View {
                 }
                 .disabled(busy)
 
-                if SocialConfig.emailCodeEnabled {
-                    emailCodeForm
+                if SocialConfig.emailPasswordEnabled {
+                    emailPasswordForm
                 }
 
-                if !SocialConfig.appleSignInEnabled && SocialConfig.googleClientID == nil && !SocialConfig.emailCodeEnabled {
+                if !SocialConfig.appleSignInEnabled && SocialConfig.googleClientID == nil && !SocialConfig.emailPasswordEnabled {
                     Text("Sign-in isn't set up in this build yet.")
                         .foregroundStyle(.secondary)
                 }
@@ -96,34 +95,31 @@ struct SocialSignInView: View {
         }
     }
 
-    private var emailCodeForm: some View {
+    private var emailPasswordForm: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Email code (debug builds only)")
+            Text("Email and password (debug builds only)")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
             TextField("you@example.com", text: $email)
-                .textContentType(.emailAddress)
+                .textContentType(.username)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .textFieldStyle(.roundedBorder)
-            if codeSent {
-                TextField("6-digit code", text: $code)
-                    .textContentType(.oneTimeCode)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                Button("Verify code") {
-                    run { await social.verifyEmailCode(code, email: email) }
+            SecureField("Password (8+ characters)", text: $password)
+                .textContentType(.password)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Sign in") {
+                    run { await social.signInWithPassword(email: email, password: password, create: false) }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Create account") {
+                    run { await social.signInWithPassword(email: email, password: password, create: true) }
                 }
                 .buttonStyle(.bordered)
-                .disabled(code.count < 6)
-            } else {
-                Button("Email me a code") {
-                    run { codeSent = await social.sendEmailCode(to: email) }
-                }
-                .buttonStyle(.bordered)
-                .disabled(!email.contains("@"))
             }
+            .disabled(!email.contains("@") || password.count < 8)
         }
         .padding(16)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
