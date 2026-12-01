@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import TrackManKit
 
 struct SettingsView: View {
     @EnvironmentObject private var session: AppSession
