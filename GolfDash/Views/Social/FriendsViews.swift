@@ -43,7 +43,7 @@ struct GolferRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Avatar(name: golfer.displayName)
+            Avatar(name: golfer.displayName, seed: golfer.username)
             VStack(alignment: .leading, spacing: 2) {
                 Text(golfer.displayName).font(.subheadline.weight(.semibold))
                 Text("@\(golfer.username)").font(.caption).foregroundStyle(.secondary)
@@ -68,7 +68,7 @@ struct GolferProfileView: View {
         List {
             Section {
                 VStack(spacing: 10) {
-                    Avatar(name: golfer.displayName, size: 72)
+                    Avatar(name: golfer.displayName, seed: golfer.username, size: 72)
                     Text(golfer.displayName).font(Theme.display(.title2))
                     Text("@\(golfer.username)").foregroundStyle(.secondary)
                     if let stats {

@@ -369,7 +369,7 @@ struct ScorecardView: View {
         }
     }
 
-    private struct ScoreMark: View {
+    struct ScoreMark: View {
         let hole: Scorecard.Hole
 
         var body: some View {
