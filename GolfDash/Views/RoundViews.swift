@@ -155,6 +155,13 @@ struct RoundDetailView: View {
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(round.courseName ?? "Round")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if round.isFinished {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareToFeedButton(subject: .round(round))
+                }
+            }
+        }
     }
 
     private var header: some View {
@@ -362,7 +369,7 @@ struct ScorecardView: View {
         }
     }
 
-    private struct ScoreMark: View {
+    struct ScoreMark: View {
         let hole: Scorecard.Hole
 
         var body: some View {
@@ -448,6 +455,12 @@ struct DayDetailView: View {
                             }
                             Spacer()
                             Text("\(session.strokeCount ?? 0) shots").monospacedDigit().foregroundStyle(.secondary)
+                            let sessionShots = shots.filter { $0.activityID == session.id }.map(\.sample)
+                            if !sessionShots.isEmpty {
+                                ShareToFeedButton(subject: .session(session, shots: sessionShots))
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.borderless)
+                            }
                         }
                     }
                 }

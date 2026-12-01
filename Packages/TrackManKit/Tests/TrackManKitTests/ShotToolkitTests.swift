@@ -3,10 +3,15 @@ import XCTest
 
 final class ShotToolkitTests: XCTestCase {
     private func toolkit() -> ShotToolkit {
-        let shots = (0..<10).map { i in
-            ShotRecord(sessionID: i < 5 ? "a" : "b", date: Date(timeIntervalSince1970: Double(i) * 86_400),
-                       club: i % 2 == 0 ? "7Iron" : "Driver",
-                       values: [.clubPath: Double(i) - 5, .carrySide: (Double(i) - 5) * 2, .carry: 140 + Double(i)])
+        let shots: [ShotRecord] = (0..<10).map { (i: Int) -> ShotRecord in
+            let x = Double(i)
+            let session = i < 5 ? "a" : "b"
+            let club = i % 2 == 0 ? "7Iron" : "Driver"
+            let path: Double = x - 5
+            let side: Double = path * 2
+            let carry: Double = 140 + x
+            let values: [ShotMetric: Double] = [.clubPath: path, .carrySide: side, .carry: carry]
+            return ShotRecord(sessionID: session, date: Date(timeIntervalSince1970: x * 86_400), club: club, values: values)
         }
         return ShotToolkit(shots: shots)
     }

@@ -5,6 +5,7 @@ import SwiftUI
 /// other apps) slot in here later.
 struct MainTabView: View {
     @EnvironmentObject private var session: AppSession
+    @EnvironmentObject private var social: SocialSession
     @Environment(\.modelContext) private var context
     @StateObject private var sync = SyncService()
     @Query private var rounds: [StoredRound]
@@ -19,8 +20,13 @@ struct MainTabView: View {
                 .tabItem { Label("Rounds", systemImage: "flag.fill") }
             BagView(sync: sync)
                 .tabItem { Label("Bag", systemImage: "bag.fill") }
+            SocialTab()
+                .tabItem { Label("Feed", systemImage: "person.2.fill") }
         }
         .tint(Theme.pine)
+        // Auto-share runs after each sync, and once the feed account loads.
+        .onChange(of: sync.lastSynced) { Task { await social.autoShare(context: context) } }
+        .onChange(of: social.profile?.id) { Task { await social.autoShare(context: context) } }
         .task {
             let stale = sync.lastSynced.map { Date().timeIntervalSince($0) > 15 * 60 } ?? true
             if stale || rounds.isEmpty {

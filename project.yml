@@ -8,6 +8,12 @@ options:
 packages:
   TrackManKit:
     path: Packages/TrackManKit
+  Supabase:
+    url: https://github.com/supabase/supabase-swift
+    from: 2.0.0
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: 8.0.0
 
 settings:
   base:
@@ -19,8 +25,28 @@ targets:
     platform: iOS
     sources:
       - GolfDash
+    # A shared scheme, so xcodebuild resolves Swift packages the way Xcode does.
+    scheme: {}
+    configFiles:
+      Debug: Config/Social.xcconfig
+      Release: Config/Social.xcconfig
+    info:
+      path: GolfDash/Info.plist
+      properties:
+        SupabaseURL: $(SUPABASE_URL)
+        SupabasePublishableKey: $(SUPABASE_PUBLISHABLE_KEY)
+        GIDClientID: $(GOOGLE_IOS_CLIENT_ID)
+        SignInWithAppleEnabled: $(SIGN_IN_WITH_APPLE_ENABLED)
+        CFBundleURLTypes:
+          - CFBundleURLName: GoogleSignIn
+            CFBundleURLSchemes:
+              - $(GOOGLE_REVERSED_CLIENT_ID)
     dependencies:
       - package: TrackManKit
+      - package: Supabase
+        product: Supabase
+      - package: GoogleSignIn
+        product: GoogleSignIn
       # On-device Apple Intelligence (iOS 26+). Weak so the app still
       # launches on iOS 17 and 18, where the deep dive runs without it.
       - sdk: FoundationModels.framework
