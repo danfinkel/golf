@@ -115,8 +115,7 @@ struct HomeView: View {
                         }
                         .padding()
                         .background(
-                            LinearGradient(colors: [Color(red: 0.14, green: 0.40, blue: 0.25), Color(red: 0.06, green: 0.20, blue: 0.13)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            Theme.roundHeader,
                             in: RoundedRectangle(cornerRadius: 16)
                         )
                     }

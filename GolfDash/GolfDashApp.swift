@@ -11,6 +11,7 @@ struct GolfDashApp: App {
             RootView()
                 .environmentObject(session)
                 .environmentObject(social)
+                .themed()
                 .onOpenURL { social.handle(url: $0) }
                 .task { social.start() }
         }
@@ -54,11 +55,8 @@ struct RootView: View {
 struct SplashView: View {
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.14, green: 0.40, blue: 0.25), Color(red: 0.06, green: 0.20, blue: 0.13)],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Theme.headerVertical
+                .ignoresSafeArea()
             VStack(spacing: 18) {
                 BallFlightMark()
                     .frame(width: 112, height: 112)

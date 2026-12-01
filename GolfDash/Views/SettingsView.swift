@@ -19,6 +19,7 @@ struct SettingsView: View {
                     Text(session.displayName ?? "Signed in")
                 }
                 feedSection
+                appearanceSection
                 Section {
                     if let last = sync.lastSynced {
                         LabeledContent("Last synced") {
@@ -91,6 +92,23 @@ struct SettingsView: View {
         }
     }
 
+    private var appearanceSection: some View {
+        Section {
+            ForEach(AppTheme.allCases) { theme in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { ThemeStore.shared.theme = theme }
+                } label: {
+                    ThemeRow(theme: theme, selected: Theme.current == theme)
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("Theme")
+        } footer: {
+            Text("Changes the app's colors and fonts. Light and dark mode follow your phone.")
+        }
+    }
+
     private var autoShareFooter: String {
         guard autoShareRounds || autoShareSessions else {
             return "Post finished rounds and practice sessions to your feed as soon as they sync, without opening the share sheet."
@@ -114,5 +132,50 @@ struct SettingsView: View {
         } else {
             AutoShare.switchedOff()
         }
+    }
+}
+
+/// One theme in the picker: its colors, its name in its own font, and a check
+/// when it's the one in use.
+private struct ThemeRow: View {
+    let theme: AppTheme
+    let selected: Bool
+
+    var body: some View {
+        let palette = theme.palette
+        HStack(spacing: 14) {
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [palette.headerTop, palette.headerBottom],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 52, height: 40)
+                HStack(spacing: 3) {
+                    ForEach(Array([palette.pine, palette.fairway, palette.flag].enumerated()), id: \.offset) { _, color in
+                        Circle().fill(color).frame(width: 10, height: 10)
+                    }
+                }
+                .padding(5)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.15)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(theme.name)
+                    .font(theme.condensedHeadings
+                          ? Font.system(.headline, design: theme.design, weight: .bold).width(.condensed)
+                          : Font.system(.headline, design: theme.design, weight: .bold))
+                    .foregroundStyle(.primary)
+                Text(theme.blurb)
+                    .font(.system(.caption, design: theme.design))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Theme.pine)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

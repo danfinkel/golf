@@ -570,20 +570,6 @@ extension Date {
     }
 }
 
-extension Theme {
-    /// Practice posts: a range blue, so they read differently from rounds.
-    static let range = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.47, green: 0.66, blue: 0.90, alpha: 1)
-            : UIColor(red: 0.16, green: 0.38, blue: 0.64, alpha: 1)
-    })
-
-    /// The deep green behind a round's score, as on the app icon.
-    static let roundHeader = LinearGradient(
-        colors: [Color(red: 0.16, green: 0.43, blue: 0.27), Color(red: 0.06, green: 0.20, blue: 0.13)],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
-}
-
 /// A post with its scorecard and comments.
 struct PostDetailView: View {
     @EnvironmentObject private var social: SocialSession
