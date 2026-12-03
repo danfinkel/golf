@@ -310,9 +310,7 @@ private struct TargetEditor: View {
         if target.kind == .window {
             numberField("Plus or minus", value: $target.tolerance)
         }
-        MedianHint(club: club, metric: target.metric, current: target.value) { median in
-            target.value = median
-        }
+        MedianHint(club: club, metric: target.metric)
     }
 
     private func numberField(_ label: String, value: Binding<Double>) -> some View {
@@ -361,21 +359,16 @@ private struct DecimalField: View {
     }
 }
 
-/// "Your median with 7 Iron: 147 yd" from your last 100 shots, with a
-/// button to use it as the target.
+/// "Your median with 7 Iron is 147 yd", from your last 100 shots: a
+/// read-only reference for picking the target. It never changes the target.
 private struct MedianHint: View {
     let club: String
     let metric: ShotMetric
-    /// The target's value now; the button hides once it matches.
-    let current: Double
-    let onUse: (Double) -> Void
     @Query private var shots: [StoredShot]
 
-    init(club: String, metric: ShotMetric, current: Double, onUse: @escaping (Double) -> Void) {
+    init(club: String, metric: ShotMetric) {
         self.club = club
         self.metric = metric
-        self.current = current
-        self.onUse = onUse
         var descriptor = FetchDescriptor<StoredShot>(
             predicate: #Predicate<StoredShot> { $0.club == club },
             sortBy: [SortDescriptor(\StoredShot.date, order: .reverse)]
@@ -386,19 +379,8 @@ private struct MedianHint: View {
 
     var body: some View {
         if let stats = Analysis.stats(shots.map(\.record), metric) {
-            let median = (stats.median * pow(10, Double(metric.precision))).rounded() / pow(10, Double(metric.precision))
-            HStack {
-                Text("Your median with \(ClubMetrics.label(club)) is \(metric.format(stats.median)). Your typed value saves on its own.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Spacer()
-                if abs(current - median) > 1e-9 {
-                    // Borderless: in a Form, any other button style makes the
-                    // whole row tappable.
-                    Button("Aim at \(metric.format(median))") { onUse(median) }
-                        .buttonStyle(.borderless)
-                        .font(.footnote.weight(.semibold))
-                }
-            }
+            Text("For reference, your median with \(ClubMetrics.label(club)) is \(metric.format(stats.median)).")
+                .font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
