@@ -319,14 +319,45 @@ private struct TargetEditor: View {
         HStack {
             Text(label)
             Spacer()
-            TextField(label, value: value, format: .number)
-                .keyboardType(.numbersAndPunctuation)
-                .multilineTextAlignment(.trailing)
+            DecimalField(label: label, value: value)
                 .frame(maxWidth: 110)
             if !target.metric.unit.isEmpty {
                 Text(target.metric.unit).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// A number field that updates its value on every keystroke, so a typed
+/// number is never lost when the keyboard goes away without Return. Takes
+/// "-" and "." mid-typing; outside changes (the "Use" button) show up too.
+private struct DecimalField: View {
+    let label: String
+    @Binding var value: Double
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(label, text: $text)
+            .keyboardType(.numbersAndPunctuation)
+            .multilineTextAlignment(.trailing)
+            .focused($focused)
+            .onAppear { text = Self.format(value) }
+            .onChange(of: text) {
+                let cleaned = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+                if let parsed = Double(cleaned), parsed != value { value = parsed }
+            }
+            .onChange(of: value) {
+                // Only follow outside changes while the golfer isn't typing.
+                if !focused, Double(text.replacingOccurrences(of: ",", with: ".")) != value { text = Self.format(value) }
+            }
+            .onChange(of: focused) {
+                if !focused { text = Self.format(value) }
+            }
+    }
+
+    static func format(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
     }
 }
 
@@ -357,8 +388,11 @@ private struct MedianHint: View {
                 Text("Your median with \(ClubMetrics.label(club)): \(metric.format(stats.median))")
                     .font(.footnote).foregroundStyle(.secondary)
                 Spacer()
+                // Borderless: in a Form, any other button style makes the
+                // whole row tappable, and a tap near it (say, to put the
+                // keyboard away) overwrote the target with the median.
                 Button("Use") { onUse(median) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderless)
                     .controlSize(.small)
             }
         }
