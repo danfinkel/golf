@@ -88,7 +88,9 @@ enum AppTheme: String, CaseIterable, Identifiable {
         switch self {
         case .fairway:
             ThemePalette(
-                pine: .accentColor,
+                // The asset itself, not `.accentColor`, which follows the
+                // surrounding tint and can resolve to system blue.
+                pine: Color("AccentColor"),
                 ground: Color("Ground"),
                 card: Color("Card"),
                 fairway: Color("Fairway"),
@@ -176,6 +178,12 @@ final class ThemeStore {
 /// segmented pickers and the search field, and ignores SwiftUI's
 /// `fontDesign`. Without this they stay in the plain system font while the
 /// rest of the app uses the theme's, so this sets their fonts to match.
+///
+/// Every attribute set here also names its color. UIKit treats a font-only
+/// attribute set as a full override and colors the text its default system
+/// blue, ignoring SwiftUI's `.tint`, so buttons and the selected tab would
+/// otherwise lose the theme's accent. The windows take the accent as their
+/// tint too, for UIKit chrome SwiftUI's tint never reaches.
 @MainActor
 enum ThemeChrome {
     static func apply(_ theme: AppTheme) {
@@ -185,15 +193,19 @@ enum ThemeChrome {
         let tab = theme.uiFont(size: 10, weight: .medium)
         let segment = theme.uiFont(size: 13, weight: .medium)
         let segmentSelected = theme.uiFont(size: 13, weight: .semibold)
+        let accent = theme.uiAccent
 
         let nav = UINavigationBar.appearance()
         nav.largeTitleTextAttributes = [.font: largeTitle]
         nav.titleTextAttributes = [.font: title]
-        for state: UIControl.State in [.normal, .highlighted, .disabled, .focused] {
-            UIBarButtonItem.appearance().setTitleTextAttributes([.font: button], for: state)
+        nav.tintColor = accent
+        for state: UIControl.State in [.normal, .highlighted, .focused] {
+            UIBarButtonItem.appearance().setTitleTextAttributes([.font: button, .foregroundColor: accent], for: state)
         }
-        UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .normal)
-        UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .selected)
+        UIBarButtonItem.appearance().setTitleTextAttributes([.font: button, .foregroundColor: UIColor.systemGray], for: .disabled)
+        UITabBar.appearance().tintColor = accent
+        UITabBarItem.appearance().setTitleTextAttributes([.font: tab, .foregroundColor: UIColor.systemGray], for: .normal)
+        UITabBarItem.appearance().setTitleTextAttributes([.font: tab, .foregroundColor: accent], for: .selected)
         UISegmentedControl.appearance().setTitleTextAttributes([.font: segment], for: .normal)
         UISegmentedControl.appearance().setTitleTextAttributes([.font: segmentSelected], for: .selected)
         UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self]).font = button
@@ -203,15 +215,17 @@ enum ThemeChrome {
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows {
-                restyle(window, largeTitle: largeTitle, title: title, tab: tab,
+                window.tintColor = accent
+                restyle(window, accent: accent, largeTitle: largeTitle, title: title, tab: tab,
                         segment: segment, segmentSelected: segmentSelected)
             }
         }
     }
 
-    private static func restyle(_ view: UIView, largeTitle: UIFont, title: UIFont, tab: UIFont,
+    private static func restyle(_ view: UIView, accent: UIColor, largeTitle: UIFont, title: UIFont, tab: UIFont,
                                 segment: UIFont, segmentSelected: UIFont) {
         if let bar = view as? UINavigationBar {
+            bar.tintColor = accent
             bar.largeTitleTextAttributes = [.font: largeTitle]
             bar.titleTextAttributes = [.font: title]
             for appearance in [bar.standardAppearance, bar.scrollEdgeAppearance, bar.compactAppearance].compactMap({ $0 }) {
@@ -220,21 +234,28 @@ enum ThemeChrome {
             }
             bar.setNeedsLayout()
         } else if let bar = view as? UITabBar {
+            bar.tintColor = accent
             for item in bar.items ?? [] {
-                item.setTitleTextAttributes([.font: tab], for: .normal)
-                item.setTitleTextAttributes([.font: tab], for: .selected)
+                item.setTitleTextAttributes([.font: tab, .foregroundColor: UIColor.systemGray], for: .normal)
+                item.setTitleTextAttributes([.font: tab, .foregroundColor: accent], for: .selected)
             }
         } else if let control = view as? UISegmentedControl {
             control.setTitleTextAttributes([.font: segment], for: .normal)
             control.setTitleTextAttributes([.font: segmentSelected], for: .selected)
         }
         for subview in view.subviews {
-            restyle(subview, largeTitle: largeTitle, title: title, tab: tab, segment: segment, segmentSelected: segmentSelected)
+            restyle(subview, accent: accent, largeTitle: largeTitle, title: title, tab: tab, segment: segment, segmentSelected: segmentSelected)
         }
     }
 }
 
 extension AppTheme {
+    /// The theme's accent (`Theme.pine`) for UIKit, light and dark.
+    var uiAccent: UIColor {
+        if self == .fairway, let asset = UIColor(named: "AccentColor") { return asset }
+        return UIColor(palette.pine)
+    }
+
     /// The theme's family as UIKit names it; nil is the plain system font.
     var uiDesign: UIFontDescriptor.SystemDesign? {
         switch design {
