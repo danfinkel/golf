@@ -60,9 +60,11 @@ struct ShotSnapshot: Identifiable {
                                  curve: m?.curve, maxHeight: m?.maxHeight, total: m?.total ?? shot.total)
         strike = nil
         // Club numbers come with the round when TrackMan serves them.
-        let club: [ShotMetric: Double] = [ShotMetric: Double?]([.clubPath: m?.clubPath, .faceAngle: m?.faceAngle,
-                                                                .faceToPath: m?.faceToPath, .attackAngle: m?.attackAngle])
-            .compactMapValues { $0 }
+        var club: [ShotMetric: Double] = [:]
+        club[.clubPath] = m?.clubPath
+        club[.faceAngle] = m?.faceAngle
+        club[.faceToPath] = m?.faceToPath
+        club[.attackAngle] = m?.attackAngle
         clubStats = Self.clubMetrics.map { metric in
             Stat(label: metric.label, value: club[metric].map { Self.format(metric, metric.display($0)) } ?? "–")
         }
