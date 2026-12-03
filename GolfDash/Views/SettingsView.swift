@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(AutoShare.roundsKey) private var autoShareRounds = false
     @AppStorage(AutoShare.sessionsKey) private var autoShareSessions = false
     @AppStorage(AutoShare.visibilityKey) private var autoShareVisibility = ""
+    @AppStorage(LocalActivityFeed.showKey) private var showUnshared = true
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var sync: SyncService
@@ -70,6 +71,13 @@ struct SettingsView: View {
     @ViewBuilder private var feedSection: some View {
         if let profile = social.profile {
             Section {
+                Toggle("Show my unshared activity", isOn: $showUnshared)
+            } header: {
+                Text("Feed")
+            } footer: {
+                Text("Your finished rounds and practice sessions appear in your feed even before you share them, marked Only you. Tap Share on one to post it.")
+            }
+            Section {
                 Toggle("Share new rounds", isOn: $autoShareRounds)
                 Toggle("Share new practice sessions", isOn: $autoShareSessions)
                 if autoShareRounds || autoShareSessions {
@@ -80,7 +88,7 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Feed")
+                Text("Auto-share")
             } footer: {
                 Text(autoShareFooter)
             }

@@ -1,48 +1,73 @@
+import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// Your posts and those of people you follow, newest round first.
+/// Your posts and those of people you follow, newest round first, with
+/// your own rounds and practice sessions that you haven't shared yet mixed
+/// in by date. Only you see those until you share them.
 struct FeedView: View {
     @EnvironmentObject private var social: SocialSession
+    @Environment(\.modelContext) private var context
+    @AppStorage(LocalActivityFeed.showKey) private var showUnshared = true
     let profile: SocialProfile
     @State private var items: [FeedItem] = []
+    @State private var unshared: [LocalActivity] = []
     @State private var loading = false
     @State private var reachedEnd = false
     @State private var loadError: String?
     @State private var showAccount = false
     @State private var requests: [GolferSummary] = []
     @State private var reporting: FeedItem?
+    @State private var sharing: LocalActivity?
+
+    /// A post from the server, or your own activity that isn't posted yet.
+    private enum Entry: Identifiable {
+        case post(UUID)
+        case local(LocalActivity)
+
+        var id: String {
+            switch self {
+            case .post(let id): return "post:\(id)"
+            case .local(let activity): return activity.id
+            }
+        }
+    }
+
+    /// Posts and unshared activity, newest first. Unshared activity older
+    /// than the last loaded post waits for the next page, so it doesn't
+    /// jump ahead of posts that haven't loaded yet.
+    private var entries: [Entry] {
+        let cutoff = reachedEnd ? Date.distantPast : (items.last?.playedAt ?? .distantPast)
+        let locals = showUnshared ? unshared.filter { $0.date >= cutoff } : []
+        var merged: [(Date, Entry)] = items.map { ($0.playedAt, .post($0.id)) }
+        merged += locals.map { ($0.date, .local($0)) }
+        return merged.sorted { $0.0 > $1.0 }.map { $0.1 }
+    }
 
     var body: some View {
         List {
-            if items.isEmpty && !loading {
+            if entries.isEmpty && !loading {
                 ContentUnavailableView {
                     Label("No posts yet", systemImage: "flag.checkered")
                 } description: {
-                    Text(loadError ?? "Share a round from the Rounds tab, or a practice session from a day on the Home calendar, and it shows up here.")
+                    Text(loadError ?? "Your finished rounds and practice sessions show up here once they sync, along with posts from golfers you follow.")
                 }
                 .listRowBackground(Color.clear)
             }
-            ForEach($items) { $item in
-                ZStack {
-                    NavigationLink(value: item.id) { EmptyView() }.opacity(0)
-                    PostCard(item: $item, isMine: item.ownerID == profile.id)
+            ForEach(entries) { entry in
+                Group {
+                    switch entry {
+                    case .post(let id):
+                        if let index = items.firstIndex(where: { $0.id == id }) {
+                            postRow($items[index])
+                        }
+                    case .local(let activity):
+                        UnsharedActivityCard(activity: activity) { sharing = activity }
+                    }
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .onAppear {
-                    if item.id == items.last?.id { Task { await loadMore() } }
-                }
-                .contextMenu {
-                    if item.ownerID == profile.id {
-                        Button("Delete post", systemImage: "trash", role: .destructive) {
-                            Task { await delete(item) }
-                        }
-                    } else {
-                        Button("Report post", systemImage: "flag") { reporting = item }
-                    }
-                }
             }
             if loading {
                 ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
@@ -52,6 +77,7 @@ struct FeedView: View {
         .scrollContentBackground(.hidden)
         .refreshable { await reload() }
         .task { if items.isEmpty { await reload() } }
+        .onAppear { refreshUnshared() }
         .navigationDestination(for: UUID.self) { id in
             if let index = items.firstIndex(where: { $0.id == id }) {
                 PostDetailView(item: $items[index], myID: profile.id)
@@ -93,6 +119,33 @@ struct FeedView: View {
         .sheet(item: $reporting) { item in
             ReportSheet(target: .post(item.id), subject: "this post by @\(item.username)")
         }
+        .sheet(item: $sharing, onDismiss: { Task { await reload() } }) { activity in
+            ShareToFeedSheet(subject: activity.subject)
+        }
+    }
+
+    private func postRow(_ item: Binding<FeedItem>) -> some View {
+        let post = item.wrappedValue
+        return ZStack {
+            NavigationLink(value: post.id) { EmptyView() }.opacity(0)
+            PostCard(item: item, isMine: post.ownerID == profile.id)
+        }
+        .onAppear {
+            if post.id == items.last?.id { Task { await loadMore() } }
+        }
+        .contextMenu {
+            if post.ownerID == profile.id {
+                Button("Delete post", systemImage: "trash", role: .destructive) {
+                    Task { await delete(post) }
+                }
+            } else {
+                Button("Report post", systemImage: "flag") { reporting = post }
+            }
+        }
+    }
+
+    private func refreshUnshared() {
+        unshared = LocalActivityFeed.unshared(context: context, posted: items, myID: profile.id)
     }
 
     private func reload() async {
@@ -106,6 +159,7 @@ struct FeedView: View {
         } catch {
             loadError = error.localizedDescription
         }
+        refreshUnshared()
     }
 
     private func loadMore() async {
@@ -116,6 +170,7 @@ struct FeedView: View {
             let known = Set(items.map(\.id))
             items += page.filter { !known.contains($0.id) }
             reachedEnd = page.count < SocialSession.feedPageSize
+            refreshUnshared()
         }
     }
 
@@ -123,6 +178,8 @@ struct FeedView: View {
         do {
             try await social.deletePost(item.id)
             items.removeAll { $0.id == item.id }
+            LocalActivityFeed.forgetPost(item.id, context: context)
+            refreshUnshared()
         } catch {
             loadError = error.localizedDescription
         }
@@ -195,6 +252,59 @@ struct PostCard: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityLabel("Visible to: \(item.visibility.label)")
         }
+    }
+}
+
+/// Your own round or practice session that isn't posted yet. It looks like
+/// one of your posts, with a dashed edge and a Share button in place of
+/// kudos and comments, because only you can see it.
+struct UnsharedActivityCard: View {
+    @EnvironmentObject private var social: SocialSession
+    let activity: LocalActivity
+    let share: () -> Void
+
+    private let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                Avatar(name: social.profile?.displayName ?? "You", seed: social.profile?.username, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("You")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text("\(activity.kindPhrase) · \(activity.date.feedLabel)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                PostKindBadge(body: activity.body)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            PostSummaryView(body: activity.body, compact: true)
+            Divider().padding(.horizontal, 14)
+            HStack(spacing: 12) {
+                Label("Only you can see this", systemImage: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(action: share) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
+                .tint(Theme.pine)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+        .background(Theme.card, in: shape)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .accessibilityElement(children: .contain)
+        .accessibilityHint("Not shared yet. Only you can see it.")
     }
 }
 
