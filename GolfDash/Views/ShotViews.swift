@@ -55,15 +55,21 @@ struct ShotSnapshot: Identifiable {
         title = shot.club.map(ClubMetrics.label) ?? "Shot \(number)"
         subtitle = hole.map { "Hole \($0) · Shot \(number)" } ?? "Shot \(number)"
         let m = shot.measurement
-        flight = BallFlightInput(ballSpeed: m?.ballSpeed, launchAngle: m?.launchAngle, spinRate: m?.spinRate,
-                                 carry: m?.carry, carrySide: m?.carrySide, curve: m?.curve,
-                                 total: m?.total ?? shot.total)
+        flight = BallFlightInput(ballSpeed: m?.ballSpeed, launchAngle: m?.launchAngle, launchDirection: m?.launchDirection,
+                                 spinRate: m?.spinRate, spinAxis: m?.spinAxis, carry: m?.carry, carrySide: m?.carrySide,
+                                 curve: m?.curve, maxHeight: m?.maxHeight, total: m?.total ?? shot.total)
         strike = nil
-        // TrackMan sends no club delivery numbers for shots on a course.
-        clubStats = Self.clubMetrics.map { Stat(label: $0.label, value: "–") }
+        // Club numbers come with the round when TrackMan serves them.
+        let club: [ShotMetric: Double] = [ShotMetric: Double?]([.clubPath: m?.clubPath, .faceAngle: m?.faceAngle,
+                                                                .faceToPath: m?.faceToPath, .attackAngle: m?.attackAngle])
+            .compactMapValues { $0 }
+        clubStats = Self.clubMetrics.map { metric in
+            Stat(label: metric.label, value: club[metric].map { Self.format(metric, metric.display($0)) } ?? "–")
+        }
         let pairs: [(ShotMetric, Double?)] = [
             (.carry, m?.carry), (.total, m?.total ?? shot.total), (.ballSpeed, m?.ballSpeed), (.clubSpeed, m?.clubSpeed),
-            (.launchAngle, m?.launchAngle), (.spinRate, m?.spinRate), (.carrySide, m?.carrySide), (.curve, m?.curve),
+            (.smashFactor, m?.smashFactor), (.launchAngle, m?.launchAngle), (.spinRate, m?.spinRate), (.spinAxis, m?.spinAxis),
+            (.maxHeight, m?.maxHeight), (.carrySide, m?.carrySide), (.dynamicLoft, m?.dynamicLoft), (.curve, m?.curve),
         ]
         stats = pairs.compactMap { (pair: (ShotMetric, Double?)) -> Stat? in
             let metric = pair.0
