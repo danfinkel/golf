@@ -56,6 +56,21 @@ struct RoundsListView: View {
                 if !rounds.isEmpty {
                     Section {
                         NavigationLink {
+                            RoundTrendsView()
+                        } label: {
+                            DashboardCard(title: "Trends and insights",
+                                          subtitle: "Handicap, fairways, greens and putts across rounds, for any time frame",
+                                          headline: nil, showsChevron: false) {
+                                Label("What's moving your handicap", systemImage: "chart.line.uptrend.xyaxis")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.pine)
+                            }
+                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    }
+                    Section {
+                        NavigationLink {
                             StrokesDetailView()
                         } label: {
                             StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes)), showsChevron: false)
@@ -526,6 +541,13 @@ struct HoleDetailView: View {
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+            }
+            if let layout = HoleMap.layout(for: hole) {
+                Section {
+                    HoleMapCard(layout: layout)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
             }
             Section {
                 if shots.isEmpty {
