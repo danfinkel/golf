@@ -310,7 +310,7 @@ private struct TargetEditor: View {
         if target.kind == .window {
             numberField("Plus or minus", value: $target.tolerance)
         }
-        MedianHint(club: club, metric: target.metric) { median in
+        MedianHint(club: club, metric: target.metric, current: target.value) { median in
             target.value = median
         }
     }
@@ -366,12 +366,15 @@ private struct DecimalField: View {
 private struct MedianHint: View {
     let club: String
     let metric: ShotMetric
+    /// The target's value now; the button hides once it matches.
+    let current: Double
     let onUse: (Double) -> Void
     @Query private var shots: [StoredShot]
 
-    init(club: String, metric: ShotMetric, onUse: @escaping (Double) -> Void) {
+    init(club: String, metric: ShotMetric, current: Double, onUse: @escaping (Double) -> Void) {
         self.club = club
         self.metric = metric
+        self.current = current
         self.onUse = onUse
         var descriptor = FetchDescriptor<StoredShot>(
             predicate: #Predicate<StoredShot> { $0.club == club },
@@ -385,15 +388,16 @@ private struct MedianHint: View {
         if let stats = Analysis.stats(shots.map(\.record), metric) {
             let median = (stats.median * pow(10, Double(metric.precision))).rounded() / pow(10, Double(metric.precision))
             HStack {
-                Text("Your median with \(ClubMetrics.label(club)): \(metric.format(stats.median))")
+                Text("Your median with \(ClubMetrics.label(club)) is \(metric.format(stats.median)). Your typed value saves on its own.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Spacer()
-                // Borderless: in a Form, any other button style makes the
-                // whole row tappable, and a tap near it (say, to put the
-                // keyboard away) overwrote the target with the median.
-                Button("Use") { onUse(median) }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
+                if abs(current - median) > 1e-9 {
+                    // Borderless: in a Form, any other button style makes the
+                    // whole row tappable.
+                    Button("Aim at \(metric.format(median))") { onUse(median) }
+                        .buttonStyle(.borderless)
+                        .font(.footnote.weight(.semibold))
+                }
             }
         }
     }
