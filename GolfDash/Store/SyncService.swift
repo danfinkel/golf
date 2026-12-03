@@ -20,6 +20,12 @@ final class SyncService: ObservableObject {
     /// Why the handicap history did not load, shown on the Handicap screen.
     @Published private(set) var handicapIssue: String?
 
+    /// What happened to club data on course shots in the last round
+    /// download, shown in Settings: how many shots had it, or why TrackMan
+    /// refused the fields.
+    @Published private(set) var courseClubData: String? = UserDefaults.standard.string(forKey: SyncService.courseClubDataKey)
+
+    private static let courseClubDataKey = "courseClubData"
     private static let lastSyncedKey = "lastSynced"
     private static let handicapKey = "trackmanHandicap"
 
@@ -27,8 +33,14 @@ final class SyncService: ObservableObject {
         guard !isSyncing else { return }
         isSyncing = true
         lastError = nil
-        defer { isSyncing = false }
+        // Run in a task of its own: SwiftUI cancels a pull-to-refresh or
+        // .task when the view updates or goes away, which used to abort long
+        // syncs with "cancelled" and throw away the rounds fetched so far.
+        await Task { await run(session: session, context: context, fullResync: fullResync) }.value
+        isSyncing = false
+    }
 
+    private func run(session: AppSession, context: ModelContext, fullResync: Bool) async {
         do {
             let knownRounds = Set(try context.fetch(FetchDescriptor<StoredRound>()).map(\.id))
             let knownActivities = Set(try context.fetch(FetchDescriptor<StoredActivity>()).map(\.id))
@@ -36,9 +48,13 @@ final class SyncService: ObservableObject {
 
             // Rounds stored before scorecards were synced need one full pass.
             let missingHoles = try context.fetch(FetchDescriptor<StoredRound>()).contains { $0.holesData == nil || $0.holesVersion < StoredRound.currentHolesVersion }
-            let cards = try await Paging.fetchNew(knownIDs: knownRounds, fullResync: fullResync || missingHoles) { skip, take in
-                try await api.scorecards(skip: skip, take: take)
+            var clubRejection: String?
+            let cards = try await Paging.fetchNew(knownIDs: knownRounds, fullResync: fullResync || missingHoles) { (skip: Int, take: Int) async throws -> [Scorecard] in
+                let page = try await api.scorecardsReportingClubFields(skip: skip, take: take)
+                if let reason = page.clubFieldsRejection { clubRejection = reason }
+                return page.cards
             }
+            recordCourseClubData(cards: cards, rejection: clubRejection)
             let activities = try await Paging.fetchNew(knownIDs: knownActivities, fullResync: fullResync) { skip, take in
                 try await api.activities(skip: skip, take: take)
             }
@@ -70,6 +86,22 @@ final class SyncService: ObservableObject {
             lastError = error.localizedDescription
             await session.handle(error)
         }
+    }
+
+    private func recordCourseClubData(cards: [Scorecard], rejection: String?) {
+        let shots = cards.flatMap { $0.holes ?? [] }.flatMap { $0.shots ?? [] }
+        guard !shots.isEmpty || rejection != nil else { return }
+        let withClub = shots.filter { $0.measurement?.clubPath != nil || $0.measurement?.faceAngle != nil }.count
+        let status: String
+        if let rejection {
+            status = "TrackMan refused the club fields: \(rejection)"
+        } else if withClub == 0 {
+            status = "TrackMan accepted the request but sent no club data for \(shots.count) course shots."
+        } else {
+            status = "Club data on \(withClub) of \(shots.count) course shots."
+        }
+        courseClubData = status
+        UserDefaults.standard.set(status, forKey: Self.courseClubDataKey)
     }
 
     func clearCache(context: ModelContext) {

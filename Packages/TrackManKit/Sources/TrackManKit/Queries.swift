@@ -2,7 +2,22 @@ import Foundation
 
 /// Queries ported from the Python POC (trackman_scraper.py, course_play.py).
 public enum Queries {
-    public static let courseRounds = GraphQLOperation(name: "CourseRounds", query: """
+    /// Course rounds with every hole and shot. Shot measurements ask for
+    /// club delivery too; if TrackMan rejects those fields, `TrackManAPI`
+    /// falls back to `courseRoundsBasic`.
+    public static let courseRounds = GraphQLOperation(name: "CourseRounds", query: courseRoundsQuery(measurement: shotMeasurementFields + clubDeliveryFields))
+
+    /// The same rounds without club delivery numbers on shots.
+    public static let courseRoundsBasic = GraphQLOperation(name: "CourseRounds", query: courseRoundsQuery(measurement: shotMeasurementFields))
+
+    static let shotMeasurementFields = ["clubSpeed", "ballSpeed", "launchAngle", "spinRate", "carry", "total", "carrySide", "curve", "distanceFromPin"]
+    static let clubDeliveryFields = ["clubPath", "faceAngle", "faceToPath", "attackAngle", "dynamicLoft", "smashFactor",
+                                     "launchDirection", "spinAxis", "maxHeight"]
+
+    static func courseRoundsQuery(measurement fields: [String]) -> String {
+        // Indented to sit under `measurement {` once the literal strips its 4 spaces.
+        let measurement = fields.map { "            " + $0 }.joined(separator: "\n")
+        return """
     query CourseRounds($skip: Int, $take: Int) {
       me {
         scorecards(skip: $skip, take: $take) {
@@ -52,22 +67,15 @@ public enum Queries {
               shotResult
               total
               measurement {
-                clubSpeed
-                ballSpeed
-                launchAngle
-                spinRate
-                carry
-                total
-                carrySide
-                curve
-                distanceFromPin
+    \(measurement)
               }
             }
           }
         }
       }
     }
-    """)
+    """
+    }
 
     public static let activities = GraphQLOperation(name: "Activities", query: """
     query Activities($skip: Int, $take: Int) {

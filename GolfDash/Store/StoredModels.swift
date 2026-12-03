@@ -36,7 +36,7 @@ final class StoredRound {
     var holesData: Data?
     /// Bumped when the hole query gains fields (2 added each hole's shots).
     var holesVersion: Int = 0
-    static let currentHolesVersion = 2
+    static let currentHolesVersion = 3
     /// The social post made from this round, once shared.
     var sharedPostID: String?
 

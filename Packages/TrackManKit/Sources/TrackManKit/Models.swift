@@ -63,9 +63,23 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
             public let carrySide: Double?
             public let curve: Double?
             public let distanceFromPin: Double?
+            // Club delivery and extra ball data. Nil when TrackMan didn't
+            // measure them or rejected the fields (see `Queries.courseRounds`).
+            public let clubPath: Double?
+            public let faceAngle: Double?
+            public let faceToPath: Double?
+            public let attackAngle: Double?
+            public let dynamicLoft: Double?
+            public let smashFactor: Double?
+            public let launchDirection: Double?
+            public let spinAxis: Double?
+            public let maxHeight: Double?
 
             public init(clubSpeed: Double? = nil, ballSpeed: Double? = nil, launchAngle: Double? = nil, spinRate: Double? = nil,
-                        carry: Double? = nil, total: Double? = nil, carrySide: Double? = nil, curve: Double? = nil, distanceFromPin: Double? = nil) {
+                        carry: Double? = nil, total: Double? = nil, carrySide: Double? = nil, curve: Double? = nil, distanceFromPin: Double? = nil,
+                        clubPath: Double? = nil, faceAngle: Double? = nil, faceToPath: Double? = nil, attackAngle: Double? = nil,
+                        dynamicLoft: Double? = nil, smashFactor: Double? = nil, launchDirection: Double? = nil,
+                        spinAxis: Double? = nil, maxHeight: Double? = nil) {
                 self.clubSpeed = clubSpeed
                 self.ballSpeed = ballSpeed
                 self.launchAngle = launchAngle
@@ -75,6 +89,15 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
                 self.carrySide = carrySide
                 self.curve = curve
                 self.distanceFromPin = distanceFromPin
+                self.clubPath = clubPath
+                self.faceAngle = faceAngle
+                self.faceToPath = faceToPath
+                self.attackAngle = attackAngle
+                self.dynamicLoft = dynamicLoft
+                self.smashFactor = smashFactor
+                self.launchDirection = launchDirection
+                self.spinAxis = spinAxis
+                self.maxHeight = maxHeight
             }
         }
 
@@ -255,9 +278,50 @@ public struct TrackManAPI: Sendable {
 
     public init(client: GraphQLClient) { self.client = client }
 
+    /// Rounds with shot-level club data when TrackMan serves it. If the
+    /// richer query is rejected (an unknown field fails the whole query),
+    /// asks again without the club fields so rounds still sync.
     public func scorecards(skip: Int, take: Int) async throws -> [Scorecard] {
-        try await client.execute(Queries.courseRounds, variables: ["skip": skip, "take": take], as: CourseRoundsResponse.self)
-            .me.scorecards.items
+        try await scorecardsReportingClubFields(skip: skip, take: take).cards
+    }
+
+    /// The same, also saying why TrackMan rejected the club fields, if it did.
+    public func scorecardsReportingClubFields(skip: Int, take: Int) async throws -> (cards: [Scorecard], clubFieldsRejection: String?) {
+        let variables: [String: any Sendable] = ["skip": skip, "take": take]
+        do {
+            let cards = try await client.execute(Queries.courseRounds, variables: variables, as: CourseRoundsResponse.self)
+                .me.scorecards.items
+            return (cards, nil)
+        } catch let error as APIError where Self.isRejectedQuery(error) {
+            // If the plain query fails too, the problem wasn't the club
+            // fields: report the first error, which is the real one.
+            let cards: [Scorecard]
+            do {
+                cards = try await client.execute(Queries.courseRoundsBasic, variables: variables, as: CourseRoundsResponse.self)
+                    .me.scorecards.items
+            } catch is APIError {
+                throw error
+            }
+            return (cards, Self.describe(error))
+        }
+    }
+
+    static func describe(_ error: APIError) -> String {
+        switch error {
+        case .graphQL(let messages): return messages.joined(separator: "; ")
+        case .http(let status, let body): return "HTTP \(status): \(body)"
+        case .emptyData: return "empty response"
+        }
+    }
+
+    /// A query TrackMan refused to run: a GraphQL error, or HTTP 400, which
+    /// some GraphQL servers use for validation errors.
+    static func isRejectedQuery(_ error: APIError) -> Bool {
+        switch error {
+        case .graphQL: return true
+        case .http(let status, _): return status == 400
+        case .emptyData: return false
+        }
     }
 
     public func activities(skip: Int, take: Int) async throws -> [Activity] {

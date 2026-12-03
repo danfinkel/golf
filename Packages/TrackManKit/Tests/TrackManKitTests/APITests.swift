@@ -39,6 +39,42 @@ final class APITests: XCTestCase {
         XCTAssertEqual(rounds.map(\.id), ["r1", "r2"])
     }
 
+    func testScorecardShotsDecodeClubData() async throws {
+        let json = #"{"data":{"me":{"scorecards":[{"id":"r1","holes":[{"holeNumber":1,"par":4,"grossScore":4,"shots":[{"shotNumber":1,"club":"Driver","measurement":{"ballSpeed":70.1,"carry":220.5,"clubPath":2.3,"faceAngle":-1.1,"faceToPath":-3.4,"attackAngle":1.5,"spinAxis":-4.0}}]}]}]}}}"#
+        let (api, transport) = makeAPI([(200, json)], tokens: valid)
+        let rounds = try await api.scorecards(skip: 0, take: 50)
+        let m = try XCTUnwrap(rounds[0].holes?[0].shots?[0].measurement)
+        XCTAssertEqual(m.clubPath, 2.3)
+        XCTAssertEqual(m.faceAngle, -1.1)
+        XCTAssertEqual(m.faceToPath, -3.4)
+        XCTAssertEqual(m.attackAngle, 1.5)
+        XCTAssertEqual(m.spinAxis, -4.0)
+        XCTAssertNil(m.maxHeight)
+        let body = try JSONSerialization.jsonObject(with: transport.recorded[0].httpBody!) as! [String: Any]
+        XCTAssertTrue((body["query"] as? String ?? "").contains("faceAngle"))
+    }
+
+    func testScorecardsFallBackWhenClubFieldsAreRejected() async throws {
+        let rejected = #"{"errors":[{"message":"The field `clubPath` does not exist on the type `Measurement`."}]}"#
+        let ok = #"{"data":{"me":{"scorecards":[{"id":"r1"}]}}}"#
+        let (api, transport) = makeAPI([(200, rejected), (200, ok)], tokens: valid)
+        let rounds = try await api.scorecards(skip: 0, take: 50)
+        XCTAssertEqual(rounds.map(\.id), ["r1"])
+        XCTAssertEqual(transport.recorded.count, 2)
+        let retry = try JSONSerialization.jsonObject(with: transport.recorded[1].httpBody!) as! [String: Any]
+        let query = retry["query"] as? String ?? ""
+        XCTAssertFalse(query.contains("clubPath"))
+        XCTAssertTrue(query.contains("distanceFromPin"))
+    }
+
+    func testScorecardsFallBackOnHTTP400() async throws {
+        let ok = #"{"data":{"me":{"scorecards":[]}}}"#
+        let (api, transport) = makeAPI([(400, #"{"errors":[{"message":"bad field"}]}"#), (200, ok)], tokens: valid)
+        let rounds = try await api.scorecards(skip: 0, take: 50)
+        XCTAssertTrue(rounds.isEmpty)
+        XCTAssertEqual(transport.recorded.count, 2)
+    }
+
     func testActivitiesDecode() async throws {
         let json = #"{"data":{"me":{"activities":{"totalCount":2,"pageInfo":{"hasNextPage":false},"items":[{"__typename":"VirtualRangeSessionActivity","id":"a1","kind":"VIRTUAL_RANGE","time":"2026-11-17T12:48:31.5359259Z","strokeCount":67},{"__typename":"CoursePlayActivity","id":"a2","kind":"COURSE_PLAY","time":"2026-11-18T10:00:00Z"}]}}}}"#
         let (api, _) = makeAPI([(200, json)], tokens: valid)

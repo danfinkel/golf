@@ -27,6 +27,12 @@ struct SettingsView: View {
                             Text(last, format: .dateTime.month().day().hour().minute())
                         }
                     }
+                    if let club = sync.courseClubData {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Course shot club data")
+                            Text(club).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     Button {
                         Task { await sync.sync(session: session, context: context, fullResync: true) }
                     } label: {
