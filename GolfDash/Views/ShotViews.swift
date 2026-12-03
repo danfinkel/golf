@@ -12,7 +12,13 @@ struct ShotSnapshot: Identifiable {
     let subtitle: String
     let flight: BallFlightInput
     let strike: FaceStrike?
+    /// Club path, face angle, face to path and attack angle. Always four
+    /// entries, with "–" where TrackMan has no value.
+    let clubStats: [Stat]
     let stats: [Stat]
+
+    /// The club numbers, read for a right-hander.
+    static let clubMetrics: [ShotMetric] = [.clubPath, .faceAngle, .faceToPath, .attackAngle]
 
     struct Stat: Identifiable {
         let label: String
@@ -32,9 +38,11 @@ struct ShotSnapshot: Identifiable {
         let record = shot.record
         flight = BallFlightInput(record: record)
         strike = FaceStrike(impactOffset: shot.impactOffset, impactHeight: shot.impactHeight)
+        clubStats = Self.clubMetrics.map { metric in
+            Stat(label: metric.label, value: record.value(metric).map { Self.format(metric, $0) } ?? "–")
+        }
         let shown: [ShotMetric] = [.carry, .total, .ballSpeed, .clubSpeed, .smashFactor, .launchAngle,
-                                   .spinRate, .spinAxis, .maxHeight, .carrySide, .attackAngle, .clubPath,
-                                   .faceAngle, .faceToPath, .dynamicLoft, .curve]
+                                   .spinRate, .spinAxis, .maxHeight, .carrySide, .dynamicLoft, .curve]
         stats = shown.compactMap { (metric: ShotMetric) -> Stat? in
             guard let value = record.value(metric) else { return nil }
             return Stat(label: metric.label, value: Self.format(metric, value))
@@ -51,6 +59,8 @@ struct ShotSnapshot: Identifiable {
                                  carry: m?.carry, carrySide: m?.carrySide, curve: m?.curve,
                                  total: m?.total ?? shot.total)
         strike = nil
+        // TrackMan sends no club delivery numbers for shots on a course.
+        clubStats = Self.clubMetrics.map { Stat(label: $0.label, value: "–") }
         let pairs: [(ShotMetric, Double?)] = [
             (.carry, m?.carry), (.total, m?.total ?? shot.total), (.ballSpeed, m?.ballSpeed), (.clubSpeed, m?.clubSpeed),
             (.launchAngle, m?.launchAngle), (.spinRate, m?.spinRate), (.carrySide, m?.carrySide), (.curve, m?.curve),
@@ -68,10 +78,29 @@ struct ShotSnapshot: Identifiable {
         case .carrySide, .totalSide, .curve:
             let yards = Int(abs(value).rounded())
             return yards == 0 ? "On line" : "\(yards) yd \(value > 0 ? "R" : "L")"
+        case .clubPath:
+            return angle(value, positive: "in-to-out", negative: "out-to-in")
+        case .faceAngle:
+            return angle(value, positive: "open", negative: "closed")
+        case .faceToPath:
+            return angle(value, positive: "open", negative: "closed")
+        case .attackAngle:
+            return angle(value, positive: "up", negative: "down")
         default:
             return metric.format(value)
         }
     }
+}
+
+extension ShotSnapshot {
+    /// "2.1° in-to-out"; zero reads as "0.0° square".
+    fileprivate static func angle(_ value: Double, positive: String, negative: String) -> String {
+        let magnitude = abs(value).formatted(.number.precision(.fractionLength(1)))
+        if magnitude == "0.0" { return "0.0° square" }
+        return "\(magnitude)° \(value > 0 ? positive : negative)"
+    }
+
+    var hasClubData: Bool { clubStats.contains { $0.value != "–" } }
 }
 
 /// A shot's own page: the flight replayed, the strike on the face, and the numbers.
@@ -92,6 +121,23 @@ struct ShotDetailView: View {
                 } else {
                     DashboardCard(title: "Ball flight", subtitle: "TrackMan didn't measure enough of this shot to fly it.", headline: nil, showsChevron: false) {
                         EmptyView()
+                    }
+                }
+                DashboardCard(title: "Club at impact",
+                              subtitle: snapshot.hasClubData ? "Path and face, for a right-hander" : "TrackMan didn't measure club data on this shot",
+                              headline: nil, showsChevron: false) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 12) {
+                        ForEach(snapshot.clubStats) { stat in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(stat.label)
+                                    .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.6)
+                                    .foregroundStyle(.secondary)
+                                Text(stat.value)
+                                    .font(Theme.score(.title3)).foregroundStyle(Theme.pine)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
                 if let strike = snapshot.strike {
@@ -300,7 +346,8 @@ struct BallFlightCanvas: View {
     private func drawLabels(_ context: inout GraphicsContext, projection: Projection) {
         func yards(_ meters: Double) -> String { "\(Int(Units.yards(fromMeters: meters).rounded()))" }
         func tag(_ text: String, at point: CGPoint, anchor: UnitPoint) {
-            let label = Text(text).font(.caption.weight(.bold)).foregroundColor(Theme.ink)
+            // Fixed dark text on a white chip: Theme.ink turns light in dark mode.
+            let label = Text(text).font(.caption.weight(.bold)).foregroundColor(Color(white: 0.12))
             let resolved = context.resolve(label)
             let size = resolved.measure(in: CGSize(width: 200, height: 40))
             let origin = CGPoint(x: point.x - size.width * anchor.x - 5, y: point.y - size.height * anchor.y - 2)

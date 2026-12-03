@@ -59,7 +59,7 @@ struct StrokesGainedCard: View {
         ) {
             if report.holes == 0 {
                 EmptyChartText(report.holesWithShots > 0
-                    ? "Couldn't follow the ball from tee to cup on any of the \(report.holesWithShots) holes with tracked shots: TrackMan is missing a lie or a distance to the pin on at least one shot of each."
+                    ? "Couldn't follow the ball from tee to cup on any of the \(report.holesWithShots) holes with tracked shots. \(skipSummary)"
                     : "Needs rounds with shot tracking, so each shot has a lie and a distance to the pin.")
             } else {
                 Chart(bars) { bar in
@@ -91,7 +91,19 @@ struct StrokesGainedCard: View {
             ? "\(report.holes) of \(report.holesWithShots) holes with tracked shots could be followed tee to cup"
             : "\(report.holes) holes with tracked shots"
         let total = showsTotals ? report.totalPer18 * Double(report.holes) / 18 : report.totalPer18
-        return "\(holes). \(signed(total)) in total. A tour pro scores 0, so bars are usually negative: the longest bar is where the most strokes go."
+        let skippedText = skipped > 0 ? " \(skipSummary)" : ""
+        return "\(holes). \(signed(total)) in total. A tour pro scores 0, so bars are usually negative: the longest bar is where the most strokes go.\(skippedText)"
+    }
+
+    /// Why holes were left out, in plain words, so a data problem can be
+    /// reported rather than guessed at.
+    private var skipSummary: String {
+        let reasons = report.skipped.prefix(3).map { "\($0.holes) because \($0.reason.explanation)" }
+        var text = reasons.isEmpty ? "" : "Left out: " + reasons.joined(separator: "; ") + "."
+        if !report.unknownLies.isEmpty {
+            text += " Lie names not recognized: " + report.unknownLies.prefix(5).joined(separator: ", ") + "."
+        }
+        return text
     }
 }
 

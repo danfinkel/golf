@@ -74,12 +74,8 @@ public enum HoleMap {
         let length = Units.yards(fromMeters: lengthMeters)
         let pin = HolePoint(x: 0, y: length)
 
-        // Same reading of distanceFromPin as strokes gained: if the first
-        // shot reports the whole hole length, every value is the shot's
-        // start, so a shot's finish is the next shot's value.
-        let reported = shots.map { $0.measurement?.distanceFromPin }
-        let startsAtTee = shots.count > 1 && reported[0].map { abs($0 - lengthMeters) / lengthMeters < 0.05 } == true
-        let finishes: [Double?] = startsAtTee ? Array(reported.dropFirst()) + [nil] : reported
+        // Same reading of distanceFromPin as strokes gained.
+        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters)
 
         var position = HolePoint(x: 0, y: 0)
         var startLie: Lie? = .tee
@@ -87,14 +83,14 @@ public enum HoleMap {
 
         for (index, shot) in shots.enumerated() {
             if index > 0, let lie = Lie(trackMan: shot.launchLie) { startLie = lie }
+            else if index > 0, StrokesGained.isPutter(shot.club) { startLie = .green }
             let isLast = index == shots.count - 1
-            let finalLie = shot.finalLie?.lowercased() ?? ""
+            let finalLie = shot.finalLie
             let toPinMeters = finishes[index]
             let travelled = (shot.measurement?.total ?? shot.total ?? shot.measurement?.carry).map(Units.yards(fromMeters:))
             let side = shot.measurement?.carrySide.map(Units.yards(fromMeters:))
-            let holed = (toPinMeters.map { $0 < 0.05 } ?? false)
-                || finalLie.contains("hole") || finalLie.contains("cup")
-                || (isLast && toPinMeters == nil && hole.grossScore == shots.count)
+            let holed = (toPinMeters.map { $0 < 0.1 } ?? false) || Lie.isHoled(finalLie)
+                || (isLast && hole.grossScore == shots.count)
 
             let end: HolePoint
             if holed {

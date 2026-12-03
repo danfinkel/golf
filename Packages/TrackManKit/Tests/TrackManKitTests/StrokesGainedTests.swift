@@ -131,4 +131,68 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(report.holes, 0)
         XCTAssertEqual(report.holesWithShots, 1)
     }
+
+    private func tracked(_ n: Int, club: String? = nil, from: String?, to: String?, pin: Double?, total: Double?) -> Scorecard.HoleShot {
+        Scorecard.HoleShot(shotNumber: n, club: club, launchLie: from, finalLie: to,
+                           measurement: .init(total: total.map { $0 * m }, distanceFromPin: pin.map { $0 * m }))
+    }
+
+    func testEnumStyleLieNames() {
+        XCTAssertEqual(Lie(trackMan: "LIGHT_ROUGH"), .rough)
+        XCTAssertEqual(Lie(trackMan: "FIRST_CUT"), .rough)
+        XCTAssertEqual(Lie(trackMan: "FAIRWAY"), .fairway)
+        XCTAssertEqual(Lie(trackMan: "GREEN_FRINGE"), .fringe)
+        XCTAssertEqual(Lie(trackMan: "OUT_OF_BOUNDS"), .penalty)
+        XCTAssertTrue(Lie.isHoled("IN_HOLE"))
+    }
+
+    /// Every stroke tracked, distanceFromPin given where each shot started,
+    /// and a tee 20% off the scorecard length: the travel distances show
+    /// which reading is right, and the last stroke is holed by the score.
+    func testStartConventionFoundFromTravel() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 4, putts: 2,
+                                  shots: [tracked(1, from: "Tee", to: "Fairway", pin: 330, total: 200),
+                                          tracked(2, from: "Fairway", to: "Green", pin: 130, total: 125),
+                                          tracked(3, from: "Green", to: "Green", pin: 5, total: 4.5),
+                                          tracked(4, from: "Green", to: "Green", pin: 0.5, total: 0.5)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1, "\(report.skipped)")
+        let shots = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.shots) })
+        XCTAssertEqual(shots[.putting], 2)
+        XCTAssertEqual(shots[.driving], 1)
+        XCTAssertEqual(shots[.approach], 1)
+    }
+
+    func testPinDistanceReadingsChosenByFit() {
+        // Finish convention: 400 -> 150 (250 travelled) -> 10 (140 travelled).
+        let finish = [tracked(1, from: nil, to: nil, pin: 150, total: 250), tracked(2, from: nil, to: nil, pin: 10, total: 140),
+                      tracked(3, from: nil, to: nil, pin: 0, total: 10)]
+        XCTAssertEqual(PinDistances.finishes(finish, holeMeters: 400 * m).map { $0.map { ($0 / m).rounded() } }, [150, 10, 0])
+        // Start convention for the same hole.
+        let start = [tracked(1, from: nil, to: nil, pin: 400, total: 250), tracked(2, from: nil, to: nil, pin: 150, total: 140),
+                     tracked(3, from: nil, to: nil, pin: 10, total: 10)]
+        XCTAssertEqual(PinDistances.finishes(start, holeMeters: 400 * m).map { $0.map { ($0 / m).rounded() } }, [150, 10, nil])
+    }
+
+    /// No lies at all: a putter means the green, and the hole is still read.
+    func testPutterStandsInForMissingLies() {
+        let hole = Scorecard.Hole(holeNumber: 5, par: 3, distance: 160 * m, grossScore: 3,
+                                  shots: [tracked(1, club: "7Iron", from: nil, to: nil, pin: 8, total: 155),
+                                          tracked(2, club: "Putter", from: nil, to: nil, pin: 1, total: 7),
+                                          tracked(3, club: "Putter", from: nil, to: nil, pin: 0, total: 1)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1, "\(report.skipped)")
+        XCTAssertEqual(report.categories.first { $0.category == .putting }?.shots, 2)
+    }
+
+    /// A hole that can't be followed says why.
+    func testSkipReasonIsReported() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 5,
+                                  shots: [tracked(1, from: "Tee", to: "Moon", pin: nil, total: nil),
+                                          tracked(2, from: "Moon", to: "Green", pin: 5, total: nil)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 0)
+        XCTAssertEqual(report.skipped.first?.reason, .missingDistance)
+        XCTAssertEqual(report.unknownLies, ["Moon"])
+    }
 }

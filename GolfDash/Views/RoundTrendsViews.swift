@@ -153,7 +153,7 @@ struct HandicapStoryCard: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else if rounds >= 4 {
-                Text("Needs 18 or more holes with tracked shots in each half to split by part of the game, so this reads fairways, greens and putts instead.")
+                Text("Splitting by part of the game needs \(RoundTrends.minimumHolesPerHalf) holes followed tee to cup in both the early and recent rounds; this time frame has \(story.trackedHoles.early) and \(story.trackedHoles.late). So this reads fairways, greens and putts instead.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
