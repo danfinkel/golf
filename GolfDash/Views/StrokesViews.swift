@@ -21,24 +21,46 @@ struct StrokesGainedCard: View {
         let value: Double
     }
 
+    /// Totals rather than a per-18 rate: for one round, and whenever fewer
+    /// than 18 holes could be followed, where scaling up one bad hole would
+    /// blow it out of proportion.
+    private var showsTotals: Bool { perRound || report.holes < 18 }
+
     private var bars: [Bar] {
         var result = report.categories.filter { $0.shots > 0 }.map {
-            Bar(id: $0.category.rawValue, title: $0.category.title, value: perRound ? $0.strokes : $0.per18)
+            Bar(id: $0.category.rawValue, title: $0.category.title, value: showsTotals ? $0.strokes : $0.per18)
         }
-        let other = perRound ? report.otherPer18 * Double(report.holes) / 18 : report.otherPer18
+        let other = showsTotals ? report.otherPer18 * Double(report.holes) / 18 : report.otherPer18
         if abs(other) >= 0.25 { result.append(Bar(id: "other", title: "Penalties", value: other)) }
         return result
+    }
+
+    /// The x range with room either side for the value labels, which would
+    /// otherwise be cut off at the ends of the longest bars.
+    private var domain: ClosedRange<Double> {
+        let low = min(bars.map(\.value).min() ?? 0, 0)
+        let high = max(bars.map(\.value).max() ?? 0, 0)
+        let pad = max((high - low) * 0.3, 0.5)
+        return (low < 0 ? low - pad : -0.1)...(high > 0 ? high + pad : 0.1)
+    }
+
+    private var subtitle: String {
+        if perRound { return "Strokes gained this round, vs a tour baseline" }
+        if showsTotals { return "Strokes gained over \(report.holes) holes, vs a tour baseline" }
+        return "Strokes gained per 18 holes, vs a tour baseline"
     }
 
     var body: some View {
         DashboardCard(
             title: "Where you lose strokes",
-            subtitle: perRound ? "Strokes gained this round, vs a tour baseline" : "Strokes gained per 18 holes, vs a tour baseline",
+            subtitle: subtitle,
             headline: report.weakest?.category.title,
             showsChevron: showsChevron
         ) {
             if report.holes == 0 {
-                EmptyChartText("Needs rounds with shot tracking, so each shot has a lie and a distance to the pin.")
+                EmptyChartText(report.holesWithShots > 0
+                    ? "Couldn't follow the ball from tee to cup on any of the \(report.holesWithShots) holes with tracked shots: TrackMan is missing a lie or a distance to the pin on at least one shot of each."
+                    : "Needs rounds with shot tracking, so each shot has a lie and a distance to the pin.")
             } else {
                 Chart(bars) { bar in
                     BarMark(x: .value("Strokes", bar.value), y: .value("Part", bar.title), height: .ratio(0.6))
@@ -48,7 +70,7 @@ struct StrokesGainedCard: View {
                             Text(signed(bar.value)).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                 }
-                .chartXScale(domain: .automatic(includesZero: true))
+                .chartXScale(domain: domain)
                 .chartXAxis {
                     AxisMarks { _ in
                         AxisGridLine()
@@ -64,8 +86,11 @@ struct StrokesGainedCard: View {
     }
 
     private var caption: String {
-        let holes = "\(report.holes) holes with tracked shots"
-        let total = perRound ? report.totalPer18 * Double(report.holes) / 18 : report.totalPer18
+        let skipped = report.holesWithShots - report.holes
+        let holes = skipped > 0
+            ? "\(report.holes) of \(report.holesWithShots) holes with tracked shots could be followed tee to cup"
+            : "\(report.holes) holes with tracked shots"
+        let total = showsTotals ? report.totalPer18 * Double(report.holes) / 18 : report.totalPer18
         return "\(holes). \(signed(total)) in total. A tour pro scores 0, so bars are usually negative: the longest bar is where the most strokes go."
     }
 }

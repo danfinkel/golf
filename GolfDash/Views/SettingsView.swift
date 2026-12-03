@@ -1,8 +1,14 @@
 import SwiftData
 import SwiftUI
+import TrackManKit
 
 struct SettingsView: View {
     @EnvironmentObject private var session: AppSession
+    @EnvironmentObject private var social: SocialSession
+    @AppStorage(AutoShare.roundsKey) private var autoShareRounds = false
+    @AppStorage(AutoShare.sessionsKey) private var autoShareSessions = false
+    @AppStorage(AutoShare.visibilityKey) private var autoShareVisibility = ""
+    @AppStorage(LocalActivityFeed.showKey) private var showUnshared = true
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var sync: SyncService
@@ -13,6 +19,8 @@ struct SettingsView: View {
                 Section("TrackMan account") {
                     Text(session.displayName ?? "Signed in")
                 }
+                feedSection
+                appearanceSection
                 Section {
                     if let last = sync.lastSynced {
                         LabeledContent("Last synced") {
@@ -48,6 +56,8 @@ struct SettingsView: View {
                     Text("Signing out removes your TrackMan tokens from the Keychain and deletes the cached data on this phone.")
                 }
             }
+            .onChange(of: autoShareRounds) { _, on in toggled(on) }
+            .onChange(of: autoShareSessions) { _, on in toggled(on) }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -56,5 +66,124 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var feedSection: some View {
+        if let profile = social.profile {
+            Section {
+                Toggle("Show my unshared activity", isOn: $showUnshared)
+            } header: {
+                Text("Feed")
+            } footer: {
+                Text("Your finished rounds and practice sessions appear in your feed even before you share them, marked Only you. Tap Share on one to post it.")
+            }
+            Section {
+                Toggle("Share new rounds", isOn: $autoShareRounds)
+                Toggle("Share new practice sessions", isOn: $autoShareSessions)
+                if autoShareRounds || autoShareSessions {
+                    Picker("Who can see them", selection: visibility(default: profile.defaultVisibility)) {
+                        ForEach(PostVisibility.allCases, id: \.self) { option in
+                            Label(option.label, systemImage: option.symbol).tag(option)
+                        }
+                    }
+                }
+            } header: {
+                Text("Auto-share")
+            } footer: {
+                Text(autoShareFooter)
+            }
+        } else {
+            Section("Feed") {
+                Text("Sign in on the Feed tab to share rounds and practice sessions automatically.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var appearanceSection: some View {
+        Section {
+            ForEach(AppTheme.allCases) { theme in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { ThemeStore.shared.theme = theme }
+                } label: {
+                    ThemeRow(theme: theme, selected: Theme.current == theme)
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("Theme")
+        } footer: {
+            Text("Changes the app's colors and fonts. Light and dark mode follow your phone.")
+        }
+    }
+
+    private var autoShareFooter: String {
+        guard autoShareRounds || autoShareSessions else {
+            return "Post finished rounds and practice sessions to your feed as soon as they sync, without opening the share sheet."
+        }
+        let since = AutoShare.since.map { $0.formatted(.dateTime.month(.wide).day()) } ?? "today"
+        return "Shares anything played from \(since) on, after it syncs. Your older history isn't posted. You can delete any post from the feed."
+    }
+
+    private func visibility(default fallback: PostVisibility) -> Binding<PostVisibility> {
+        Binding {
+            PostVisibility(rawValue: autoShareVisibility) ?? fallback
+        } set: {
+            autoShareVisibility = $0.rawValue
+        }
+    }
+
+    private func toggled(_ on: Bool) {
+        if on {
+            AutoShare.switchedOn()
+            Task { await social.autoShare(context: context) }
+        } else {
+            AutoShare.switchedOff()
+        }
+    }
+}
+
+/// One theme in the picker: its colors, its name in its own font, and a check
+/// when it's the one in use.
+private struct ThemeRow: View {
+    let theme: AppTheme
+    let selected: Bool
+
+    var body: some View {
+        let palette = theme.palette
+        HStack(spacing: 14) {
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [palette.headerTop, palette.headerBottom],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 52, height: 40)
+                HStack(spacing: 3) {
+                    ForEach(Array([palette.pine, palette.fairway, palette.flag].enumerated()), id: \.offset) { _, color in
+                        Circle().fill(color).frame(width: 10, height: 10)
+                    }
+                }
+                .padding(5)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.15)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(theme.name)
+                    .font(theme.condensedHeadings
+                          ? Font.system(.headline, design: theme.design, weight: .bold).width(.condensed)
+                          : Font.system(.headline, design: theme.design, weight: .bold))
+                    .foregroundStyle(.primary)
+                Text(theme.blurb)
+                    .font(.system(.caption, design: theme.design))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Theme.pine)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

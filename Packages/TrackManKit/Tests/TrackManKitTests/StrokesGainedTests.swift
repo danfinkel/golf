@@ -40,7 +40,8 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(gains[.putting]!, 1.87 - 2, accuracy: 0.001)
         XCTAssertEqual(report.otherPer18, 0, accuracy: 0.001)
         XCTAssertEqual(report.putting.first?.label, "20–40 ft")
-        XCTAssertEqual(report.proximity.first?.label, "100–150 yd")
+        // The approach starts exactly 150 yd out, the lower edge of the 150–200 band.
+        XCTAssertEqual(report.proximity.first?.label, "150–200 yd")
     }
 
     /// Putts tracked as shots, ending in the cup, plus a chip from 30 yards.
@@ -80,5 +81,54 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(report.holes, 0)
         XCTAssertEqual(report.threePutts, 1)
         XCTAssertEqual(report.parTypes.first?.averageToPar, 0)
+    }
+
+    /// Putts tracked until a conceded (gimme) putt: the score holds the last stroke.
+    func testGimmeAfterTrackedPutt() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 4, putts: 2,
+                                  greenInRegulation: true,
+                                  shots: [shot(1, from: "Tee", to: "Fairway", leftYards: 150),
+                                          shot(2, from: "Fairway", to: "Green", leftYards: 20.0 / 3),
+                                          shot(3, from: "Green", to: "Green", leftYards: 2.0 / 3)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1)
+        let gains = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.strokes) })
+        XCTAssertEqual(gains[.putting]!, 1.87 - 2, accuracy: 0.001)
+        XCTAssertEqual(report.otherPer18, 0, accuracy: 0.001)
+        XCTAssertEqual(report.putting.first?.label, "20–40 ft")
+    }
+
+    /// A shot with no final lie takes the next shot's launch lie.
+    func testMissingFinalLieUsesNextLaunchLie() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 4, putts: 2,
+                                  shots: [shot(1, from: "Tee", to: "", leftYards: 150),
+                                          shot(2, from: "Fairway", to: "Green", leftYards: 20.0 / 3)])
+        XCTAssertEqual(StrokesGained.analyze([[hole]]).holes, 1)
+    }
+
+    /// Water off the tee: the penalty stroke is charged to the drive and the
+    /// hole still adds up.
+    func testPenaltyStrokeAddsUp() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 4,
+                                  shots: [shot(1, from: "Tee", to: "Water", leftYards: 200),
+                                          shot(2, from: "Rough", to: "Green", leftYards: 20.0 / 3),
+                                          shot(3, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1)
+        let gains = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.strokes) })
+        XCTAssertEqual(gains[.driving]!, 3.99 - (3.42 + 1) - 1, accuracy: 0.001)
+        XCTAssertEqual(report.otherPer18, 0, accuracy: 0.001)
+    }
+
+    /// A holed-out list that is shorter than the score is missing shots; it
+    /// is left out instead of turning the gap into "penalties".
+    func testSkipsHolesWithMissingShots() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 6,
+                                  shots: [shot(1, from: "Tee", to: "Fairway", leftYards: 150),
+                                          shot(2, from: "Fairway", to: "Green", leftYards: 20.0 / 3),
+                                          shot(3, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 0)
+        XCTAssertEqual(report.holesWithShots, 1)
     }
 }

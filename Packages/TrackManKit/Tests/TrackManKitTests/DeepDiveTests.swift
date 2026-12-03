@@ -2,8 +2,9 @@ import XCTest
 @testable import TrackManKit
 
 final class AnalysisTests: XCTestCase {
-    private func shot(_ session: String = "s1", day: Int = 1, club: String = "Driver", _ values: [ShotMetric: Double]) -> ShotRecord {
-        ShotRecord(sessionID: session, date: utc("2026-11-\(String(format: "%02d", day))T12:00:00Z"), club: club, values: values)
+    private func shot(_ values: [ShotMetric: Double], session: String = "s1", day: Int = 1, club: String = "Driver") -> ShotRecord {
+        let stamp = "2026-11-" + String(format: "%02d", day) + "T12:00:00Z"
+        return ShotRecord(sessionID: session, date: utc(stamp), club: club, values: values)
     }
 
     func testDisplayConversion() {
@@ -15,7 +16,7 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testStatsAndPercentiles() throws {
-        let shots = [1.0, 2, 3, 4, 5].map { shot([.clubPath: $0]) }
+        let shots: [ShotRecord] = [1.0, 2, 3, 4, 5].map { (v: Double) in shot([.clubPath: v]) }
         let stats = try XCTUnwrap(Analysis.stats(shots, .clubPath))
         XCTAssertEqual(stats.count, 5)
         XCTAssertEqual(stats.mean, 3)
@@ -27,9 +28,9 @@ final class AnalysisTests: XCTestCase {
 
     func testBySessionOrdersByDate() {
         let shots = [
-            shot("late", day: 5, [.clubPath: 2]), shot("late", day: 5, [.clubPath: 4]),
-            shot("early", day: 1, [.clubPath: -1]),
-            shot("empty", day: 3, [.carry: 200]),
+            shot([.clubPath: 2], session: "late", day: 5), shot([.clubPath: 4], session: "late", day: 5),
+            shot([.clubPath: -1], session: "early", day: 1),
+            shot([.carry: 200], session: "empty", day: 3),
         ]
         let points = Analysis.bySession(shots, .clubPath)
         XCTAssertEqual(points.map(\.sessionID), ["early", "late"])
@@ -37,7 +38,11 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testRelationshipFindsPerfectLine() throws {
-        let shots = (0..<5).map { i in shot([.faceToPath: Double(i), .spinAxis: 2 * Double(i) + 1]) }
+        let shots: [ShotRecord] = (0..<5).map { (i: Int) -> ShotRecord in
+            let x = Double(i)
+            let y: Double = 2 * x + 1
+            return shot([.faceToPath: x, .spinAxis: y])
+        }
         let r = Analysis.relationship(shots, x: .faceToPath, y: .spinAxis)
         XCTAssertEqual(try XCTUnwrap(r.slope), 2, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(r.intercept), 1, accuracy: 1e-9)
@@ -46,7 +51,7 @@ final class AnalysisTests: XCTestCase {
     }
 
     func testBucketsAndHistogram() {
-        let shots = [-5.0, -1, 0, 1, 3, 6].map { shot([.clubPath: $0]) }
+        let shots: [ShotRecord] = [-5.0, -1, 0, 1, 3, 6].map { (v: Double) in shot([.clubPath: v]) }
         let buckets = Analysis.buckets(shots, .clubPath, edges: [-2, 2], labels: ["Out", "Neutral", "In"])
         XCTAssertEqual(buckets.map(\.count), [1, 3, 2])
         XCTAssertEqual(buckets[1].share, 0.5)

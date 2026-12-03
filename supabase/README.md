@@ -1,0 +1,101 @@
+# Supabase backend for the social feed
+
+The social feed (follows, shared rounds and practice sessions, kudos and
+comments) runs on Supabase. The database holds only **summaries** that the
+phone builds; raw shots and TrackMan credentials never leave the device.
+
+Project URL: `https://syrkbwyjejfmrehhphdi.supabase.co`
+
+The app uses the project's **publishable** key, which is safe to ship in the
+app because row-level security guards every table. Never put the secret
+(service_role) key in the app or in this repository.
+
+## Apply the database
+
+Pick one:
+
+- **SQL editor (quickest).** In the Supabase dashboard, open SQL Editor, paste
+  the whole of `migrations/20261130000000_social.sql`, and run it once.
+- **Supabase CLI.** From the repo root: `supabase init` (first time only, keep
+  the existing `supabase/` folder), `supabase link --project-ref syrkbwyjejfmrehhphdi`,
+  then `supabase db push`.
+
+The migration creates the tables, the policies, the `get_feed` and
+`profile_stats` functions, and a public `avatars` storage bucket.
+
+## What is in it
+
+| Table | One row per |
+| --- | --- |
+| `profiles` | account: username, display name, avatar, opt-in handicap, privacy defaults |
+| `follows` | follower and followee; `pending` until approved when the followee approves followers |
+| `posts` | shared round or practice session: a few typed columns plus the `summary` JSON |
+| `kudos` | post and person |
+| `comments` | comment on a post |
+| `blocks` | blocker and blocked; hides everything both ways and drops follows |
+| `reports` | report of a post, comment or profile; readable only from the dashboard |
+
+A post is visible to its owner, to any signed-in user when it is `everyone`,
+and to accepted followers when it is `followers`. `only_me` posts are visible
+to the owner alone. Kudos and comments follow their post's visibility.
+
+## Tests
+
+`tests/rls_test.sql` signs in as four test users and checks 37 rules, such as
+"a pending follower cannot see a Followers post" and "a blocked user cannot
+find you". It runs in one transaction and rolls back.
+
+Against a plain local Postgres (CI does this):
+
+```sh
+createdb social_test
+psql -d social_test -v ON_ERROR_STOP=1 -f supabase/tests/local/supabase_stub.sql
+psql -d social_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261130000000_social.sql
+psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
+```
+
+`tests/local/supabase_stub.sql` stands in for Supabase's `auth` and `storage`
+schemas. Never run it against the real project. The RLS test itself can run
+against the real database (`psql "$DB_URL" -f supabase/tests/rls_test.sql`);
+it leaves nothing behind.
+
+## Sign-in setup
+
+The app reads its Supabase and Google settings from `Config/Social.xcconfig`.
+All of those values are public by design.
+
+### Email and password (debug builds only, works today)
+
+Supabase only lets you edit email templates with a custom SMTP server, so
+debug builds use email and password instead of an emailed code:
+
+1. In Supabase, open Authentication, then Sign In / Providers, then **Email**.
+2. Turn off **Confirm email** and save.
+3. The app's debug build shows email and password fields on the Feed tab.
+   "Create account" signs you straight in.
+
+Turn **Confirm email** back on (with custom SMTP) before real users arrive.
+Release builds never show this form; real users use Google or Apple.
+
+### Google
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project
+   and configure the OAuth consent screen (External, app name Trackmania).
+2. Under Credentials, create an **OAuth client ID** of type **iOS** with bundle id
+   `com.danfinkel.golfdash`. Note its client id and its "iOS URL scheme"
+   (the reversed id that starts with `com.googleusercontent.apps.`).
+3. Create a second OAuth client ID of type **Web application**. Note its client
+   id and secret.
+4. In Supabase, open Authentication, then Sign In / Providers, then **Google**. Turn it on,
+   paste the **Web** client id and secret, add the **iOS** client id to
+   "Authorized Client IDs" (comma-separated after the web one), and turn on
+   **Skip nonce checks** (the iOS Google SDK doesn't pass a nonce Supabase can check).
+5. Put the iOS client id and reversed id into `Config/Social.xcconfig`
+   (`GOOGLE_IOS_CLIENT_ID`, `GOOGLE_REVERSED_CLIENT_ID`), then run `xcodegen generate`.
+
+### Apple (after joining the Apple Developer Program)
+
+1. Add the Sign in with Apple capability to `com.danfinkel.golfdash`.
+2. In Supabase, turn on the **Apple** provider and add `com.danfinkel.golfdash`
+   as an authorized client id.
+3. Set `SIGN_IN_WITH_APPLE_ENABLED = YES` in `Config/Social.xcconfig`.

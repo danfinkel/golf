@@ -37,6 +37,8 @@ final class StoredRound {
     /// Bumped when the hole query gains fields (2 added each hole's shots).
     var holesVersion: Int = 0
     static let currentHolesVersion = 2
+    /// The social post made from this round, once shared.
+    var sharedPostID: String?
 
     init(id: String, date: Date) {
         self.id = id
@@ -100,6 +102,8 @@ final class StoredActivity {
     /// Which version of the shot fields was downloaded; sessions below
     /// `SyncService.shotFieldsVersion` are fetched again.
     var shotFieldsVersion: Int = 0
+    /// The social post made from this session, once shared.
+    var sharedPostID: String?
 
     init(id: String, typename: String, date: Date) {
         self.id = id

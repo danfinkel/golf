@@ -106,6 +106,9 @@ struct TopicPickerView: View {
     @Query private var shots: [StoredShot]
     @State private var club: String?
     @State private var question = ""
+    /// The shots as plain values, converted once rather than on every redraw.
+    @State private var records: [ShotRecord] = []
+    @State private var pickedDefaultClub = false
 
     init(sessionIDs: Set<String>) {
         self.sessionIDs = sessionIDs
@@ -120,14 +123,14 @@ struct TopicPickerView: View {
     }
 
     private var clubs: [ClubCount] {
-        Dictionary(grouping: shots, by: \.club).map { ClubCount(club: $0.key, count: $0.value.count) }.sorted { $0.count > $1.count }
+        Dictionary(grouping: records, by: \.club).map { ClubCount(club: $0.key, count: $0.value.count) }.sorted { $0.count > $1.count }
     }
 
     var body: some View {
         List {
             Section("Club") {
                 Picker("Club", selection: $club) {
-                    Text("All clubs (\(shots.count))").tag(String?.none)
+                    Text("All clubs (\(records.count))").tag(String?.none)
                     ForEach(clubs) { entry in
                         Text("\(ClubMetrics.label(entry.club)) (\(entry.count))").tag(Optional(entry.club))
                     }
@@ -137,7 +140,9 @@ struct TopicPickerView: View {
             Section("What to study") {
                 ForEach(DeepDiveTopic.allCases) { topic in
                     NavigationLink {
-                        DeepDiveReportView(report: DeepDive.run(topic, shots: shots.map(\.record), club: club))
+                        // The report is worked out when the page opens, not
+                        // for every topic each time this list redraws.
+                        DeepDiveReportLoader(topic: topic, shots: records, club: club)
                     } label: {
                         HStack(spacing: 14) {
                             Image(systemName: topic.symbol)
@@ -159,7 +164,7 @@ struct TopicPickerView: View {
                     .disabled(!OnDeviceAI.isAvailable)
                 NavigationLink {
                     QuestionAnswerView(question: question.trimmingCharacters(in: .whitespacesAndNewlines),
-                                       shots: shots.map(\.record), club: club)
+                                       shots: records, club: club)
                 } label: {
                     Label("Ask", systemImage: "sparkles")
                 }
@@ -176,14 +181,59 @@ struct TopicPickerView: View {
             }
         }
         .navigationTitle("Choose a study")
-        .onAppear {
-            if club == nil, clubs.contains(where: { DriverMetrics.isDriver($0.club) }) { club = "Driver" }
+        .task(id: shots.count) {
+            records = shots.map(\.record)
+            // Start on Driver once. Coming back from the club list fires
+            // this view's appear again, which used to undo "All clubs".
+            if !pickedDefaultClub, !records.isEmpty {
+                pickedDefaultClub = true
+                if club == nil, records.contains(where: { DriverMetrics.isDriver($0.club) }) { club = "Driver" }
+            }
+        }
+    }
+}
+
+/// Works out a report off the main thread, then shows it. With every club
+/// and every session that can be thousands of shots.
+struct DeepDiveReportLoader: View {
+    let topic: DeepDiveTopic
+    let shots: [ShotRecord]
+    let club: String?
+    @State private var report: DeepDiveReport?
+
+    var body: some View {
+        Group {
+            if let report {
+                DeepDiveReportView(report: report, shots: shots)
+            } else {
+                ProgressView("Crunching \(shots.count) shots…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.ground.ignoresSafeArea())
+                    .navigationTitle(topic.title)
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .task {
+            guard report == nil else { return }
+            let topic = topic, shots = shots, club = club
+            report = await Task.detached(priority: .userInitiated) {
+                DeepDive.run(topic, shots: shots, club: club)
+            }.value
         }
     }
 }
 
 struct DeepDiveReportView: View {
     let report: DeepDiveReport
+    /// The shots behind the report, for the coach's follow-up questions.
+    let shots: [ShotRecord]
+    @State private var chat: CoachChat
+
+    init(report: DeepDiveReport, shots: [ShotRecord]) {
+        self.report = report
+        self.shots = shots
+        _chat = State(initialValue: CoachChat(opening: .writeup(report), shots: shots, club: report.club))
+    }
 
     var body: some View {
         ScrollView {
@@ -200,7 +250,8 @@ struct DeepDiveReportView: View {
                     }
                 }
                 if !report.keyStats.isEmpty, OnDeviceAI.isAvailable {
-                    WriteupCard(report: report)
+                    WriteupCard(chat: chat)
+                    CoachFollowUps(chat: chat)
                 }
                 if !report.findings.isEmpty {
                     DashboardCard(title: "What the numbers say", subtitle: "Computed from your shots", headline: nil, showsChevron: false) {
@@ -216,7 +267,7 @@ struct DeepDiveReportView: View {
                 }
                 ForEach(report.charts) { chart in
                     DashboardCard(title: chart.title, subtitle: subtitle(chart), headline: nil, showsChevron: false) {
-                        DeepDiveChartView(chart: chart)
+                        DeepDiveChartView(chart: chart, club: report.club)
                     }
                 }
                 if !report.missing.isEmpty {
@@ -232,6 +283,7 @@ struct DeepDiveReportView: View {
             }
             .padding()
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(report.topic.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -251,6 +303,8 @@ struct DeepDiveReportView: View {
 
 struct DeepDiveChartView: View {
     let chart: DeepDiveChart
+    /// The club studied, if one. The strike map is drawn on its face.
+    var club: String? = nil
 
     var body: some View {
         switch chart {
@@ -281,7 +335,7 @@ struct DeepDiveChartView: View {
         case .scatter(_, let r):
             let xs = r.points.map(\.x)
             Chart {
-                ForEach(Array(r.points.enumerated()), id: \.offset) { _, p in
+                ForEach(Array(Self.thinned(r.points).enumerated()), id: \.offset) { _, p in
                     PointMark(x: .value(r.x.label, p.x), y: .value(r.y.label, p.y))
                         .foregroundStyle(Theme.fairway.opacity(0.8))
                         .symbolSize(24)
@@ -317,11 +371,16 @@ struct DeepDiveChartView: View {
                 }
             }
 
+        case .strikeMap(_, let points) where club != nil:
+            ClubFaceView(kind: ClubFaceKind(club: club),
+                         strikes: points.map { FaceStrike(toe: $0.x, high: $0.y) })
+                .frame(height: 200)
+
         case .strikeMap(_, let points):
             Chart {
                 RuleMark(x: .value("Center", 0)).foregroundStyle(Theme.ink.opacity(0.2))
                 RuleMark(y: .value("Center", 0)).foregroundStyle(Theme.ink.opacity(0.2))
-                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                ForEach(Array(Self.thinned(points).enumerated()), id: \.offset) { _, p in
                     PointMark(x: .value("Toe/heel", p.x), y: .value("High/low", p.y))
                         .foregroundStyle(abs(p.x) <= 10 && abs(p.y) <= 10 ? Theme.pine : Theme.flag)
                         .symbolSize(30)
@@ -335,17 +394,29 @@ struct DeepDiveChartView: View {
     }
 }
 
+extension DeepDiveChartView {
+    /// Dots drawn at most. Thousands of marks (every club over every
+    /// session) make Swift Charts slow and heavy for no visible gain; an
+    /// even spread of the shots keeps the picture the same.
+    static let maxDots = 600
+
+    static func thinned(_ points: [ScatterPoint]) -> [ScatterPoint] {
+        let finite = points.filter { $0.x.isFinite && $0.y.isFinite }
+        guard finite.count > maxDots else { return finite }
+        let step = Double(finite.count) / Double(maxDots)
+        return (0..<maxDots).map { finite[Int(Double($0) * step)] }
+    }
+}
+
 /// Apple Intelligence's take on a preset report, written from its facts.
 struct WriteupCard: View {
-    let report: DeepDiveReport
-    @State private var writeup: OnDeviceAI.Writeup?
-    @State private var error: String?
+    let chat: CoachChat
 
     var body: some View {
         DashboardCard(title: "Coach's read", subtitle: "Written on your iPhone by Apple Intelligence", headline: nil, showsChevron: false) {
-            if let writeup {
+            if let writeup = chat.writeup {
                 AIText(headline: writeup.headline, text: writeup.summary, tips: writeup.tips)
-            } else if let error {
+            } else if let error = chat.openingError {
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 8) {
@@ -354,14 +425,7 @@ struct WriteupCard: View {
                 }
             }
         }
-        .task(id: report.facts) {
-            guard writeup == nil else { return }
-            do {
-                writeup = try await OnDeviceAI.writeup(for: report)
-            } catch {
-                self.error = "Couldn't write this up: \(error.localizedDescription)"
-            }
-        }
+        .task { await chat.start() }
     }
 }
 
@@ -388,14 +452,113 @@ struct AIText: View {
     }
 }
 
+/// The coach's answers so far, then a box to ask the next question. The
+/// model keeps the conversation, so "why?" or "what drill?" works.
+struct CoachFollowUps: View {
+    let chat: CoachChat
+    /// Hides the first turn, for a page that shows it as its main answer.
+    var skipFirst = false
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private var shownTurns: ArraySlice<CoachChat.Turn> { skipFirst ? chat.turns.dropFirst() : chat.turns[...] }
+
+    var body: some View {
+        if chat.isReady {
+            ForEach(shownTurns) { turn in
+                CoachTurnView(turn: turn)
+            }
+            DashboardCard(title: chat.turns.count > (skipFirst ? 1 : 0) ? "Ask another" : "Ask the coach",
+                          subtitle: "Follow up on this read", headline: nil, showsChevron: false) {
+                if draft.isEmpty, !chat.isResponding {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(chat.suggestions, id: \.self) { suggestion in
+                                Button(suggestion) { send(suggestion) }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("Ask a follow-up", text: $draft, axis: .vertical)
+                        .lineLimit(1...4)
+                        .focused($focused)
+                        .submitLabel(.send)
+                        .onSubmit { send(draft) }
+                        .padding(10)
+                        .background(Theme.ground, in: RoundedRectangle(cornerRadius: 10))
+                    Button {
+                        send(draft)
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill").font(.title)
+                    }
+                    .disabled(chat.isResponding || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("Send")
+                }
+            }
+        }
+    }
+
+    private func send(_ text: String) {
+        let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, !chat.isResponding else { return }
+        draft = ""
+        focused = false
+        Task { await chat.ask(question) }
+    }
+}
+
+/// One follow-up: the question, then the answer with its charts.
+struct CoachTurnView: View {
+    let turn: CoachChat.Turn
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            Text(turn.question)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Theme.pine, in: RoundedRectangle(cornerRadius: 16))
+                .frame(maxWidth: 300, alignment: .trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            if let answer = turn.answer {
+                DashboardCard(title: "Coach", subtitle: "Apple Intelligence, from your numbers", headline: nil, showsChevron: false) {
+                    AIText(headline: answer.headline, text: answer.explanation, tips: answer.tips)
+                }
+                ForEach(answer.charts) { chart in
+                    DashboardCard(title: chart.title, subtitle: "Computed from your shots", headline: nil, showsChevron: false) {
+                        DeepDiveChartView(chart: chart)
+                    }
+                }
+            } else if let error = turn.error {
+                DashboardCard(title: "Couldn't answer", subtitle: error, headline: nil, showsChevron: false) { EmptyView() }
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Looking through your shots…").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
 /// A typed question: the model calls the analysis tools, answers, and asks
-/// for charts that the app computes.
+/// for charts that the app computes. Follow-ups continue the conversation.
 struct QuestionAnswerView: View {
     let question: String
     let shots: [ShotRecord]
     let club: String?
-    @State private var answer: OnDeviceAI.Answer?
-    @State private var error: String?
+    @State private var chat: CoachChat
+
+    init(question: String, shots: [ShotRecord], club: String?) {
+        self.question = question
+        self.shots = shots
+        self.club = club
+        _chat = State(initialValue: CoachChat(opening: .question(question), shots: shots, club: club))
+    }
 
     var body: some View {
         ScrollView {
@@ -408,22 +571,25 @@ struct QuestionAnswerView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let answer {
-                    DashboardCard(title: "Answer", subtitle: "Apple Intelligence, from your numbers", headline: nil, showsChevron: false) {
-                        AIText(headline: answer.headline, text: answer.explanation, tips: answer.tips)
-                    }
-                    ForEach(answer.charts) { chart in
-                        DashboardCard(title: chart.title, subtitle: "Computed from your shots", headline: nil, showsChevron: false) {
-                            DeepDiveChartView(chart: chart)
+                if let first = chat.turns.first {
+                    if let answer = first.answer {
+                        DashboardCard(title: "Answer", subtitle: "Apple Intelligence, from your numbers", headline: nil, showsChevron: false) {
+                            AIText(headline: answer.headline, text: answer.explanation, tips: answer.tips)
                         }
+                        ForEach(answer.charts) { chart in
+                            DashboardCard(title: chart.title, subtitle: "Computed from your shots", headline: nil, showsChevron: false) {
+                                DeepDiveChartView(chart: chart, club: club)
+                            }
+                        }
+                        Text("The model chose what to look at; every number it quotes came from the analysis tools. Check anything surprising against the preset studies.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if let error = first.error {
+                        DashboardCard(title: "Couldn't answer", subtitle: error, headline: nil, showsChevron: false) { EmptyView() }
                     }
-                    Text("The model chose what to look at; every number it quotes came from the analysis tools. Check anything surprising against the preset studies.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else if let error {
-                    DashboardCard(title: "Couldn't answer", subtitle: error, headline: nil, showsChevron: false) { EmptyView() }
-                } else {
+                }
+                if chat.turns.first?.answer == nil, chat.turns.first?.error == nil {
                     HStack(spacing: 8) {
                         ProgressView()
                         Text("Looking through your shots…").foregroundStyle(.secondary)
@@ -431,19 +597,14 @@ struct QuestionAnswerView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 20)
                 }
+                CoachFollowUps(chat: chat, skipFirst: true)
             }
             .padding()
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle("Your question")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard answer == nil else { return }
-            do {
-                answer = try await OnDeviceAI.answer(question, shots: shots, club: club)
-            } catch {
-                self.error = error.localizedDescription
-            }
-        }
+        .task { await chat.start() }
     }
 }

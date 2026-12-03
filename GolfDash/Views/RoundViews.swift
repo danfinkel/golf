@@ -56,6 +56,21 @@ struct RoundsListView: View {
                 if !rounds.isEmpty {
                     Section {
                         NavigationLink {
+                            RoundTrendsView()
+                        } label: {
+                            DashboardCard(title: "Trends and insights",
+                                          subtitle: "Handicap, fairways, greens and putts across rounds, for any time frame",
+                                          headline: nil, showsChevron: false) {
+                                Label("What's moving your handicap", systemImage: "chart.line.uptrend.xyaxis")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.pine)
+                            }
+                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    }
+                    Section {
+                        NavigationLink {
                             StrokesDetailView()
                         } label: {
                             StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes)), showsChevron: false)
@@ -155,6 +170,13 @@ struct RoundDetailView: View {
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(round.courseName ?? "Round")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if round.isFinished {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareToFeedButton(subject: .round(round))
+                }
+            }
+        }
     }
 
     private var header: some View {
@@ -362,7 +384,7 @@ struct ScorecardView: View {
         }
     }
 
-    private struct ScoreMark: View {
+    struct ScoreMark: View {
         let hole: Scorecard.Hole
 
         var body: some View {
@@ -440,14 +462,21 @@ struct DayDetailView: View {
             if !sessions.isEmpty {
                 Section("Practice sessions") {
                     ForEach(sessions) { session in
+                        let sessionShots = shots.filter { $0.activityID == session.id }.map(\.sample)
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Metrics.kindLabel(session.kind ?? session.typename))
-                                Text(session.date, format: .dateTime.hour().minute())
-                                    .font(.footnote).foregroundStyle(.secondary)
+                            if sessionShots.isEmpty {
+                                SessionRowLabel(session: session)
+                            } else {
+                                // Opens every shot of the session; each one replays its flight.
+                                NavigationLink {
+                                    SessionShotsView(session: session)
+                                } label: {
+                                    SessionRowLabel(session: session)
+                                }
+                                ShareToFeedButton(subject: .session(session, shots: sessionShots))
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.borderless)
                             }
-                            Spacer()
-                            Text("\(session.strokeCount ?? 0) shots").monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -487,6 +516,24 @@ struct DayDetailView: View {
         }
         .fullScreenCover(isPresented: $showDeepDive) {
             DeepDiveFlow(preselected: Set(sessions.filter(\.shotsFetched).map(\.id)))
+                .themed()
+        }
+    }
+}
+
+/// A practice session's kind, time and shot count.
+struct SessionRowLabel: View {
+    let session: StoredActivity
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Metrics.kindLabel(session.kind ?? session.typename))
+                Text(session.date, format: .dateTime.hour().minute())
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\(session.strokeCount ?? 0) shots").monospacedDigit().foregroundStyle(.secondary)
         }
     }
 }
@@ -514,12 +561,29 @@ struct HoleDetailView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
+            if let layout = HoleMap.layout(for: hole) {
+                Section {
+                    HoleMapCard(layout: layout)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            }
             Section {
                 if shots.isEmpty {
                     Text("TrackMan has no shot data for this hole.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
-                    HoleShotRow(number: shot.shotNumber ?? index + 1, shot: shot)
+                    let number = shot.shotNumber ?? index + 1
+                    let snapshot = ShotSnapshot(holeShot: shot, number: number, hole: hole.holeNumber)
+                    if snapshot.path != nil, !BagMetrics.isPutter(shot.club ?? "") {
+                        NavigationLink {
+                            ShotDetailView(snapshot: snapshot)
+                        } label: {
+                            HoleShotRow(number: number, shot: shot)
+                        }
+                    } else {
+                        HoleShotRow(number: number, shot: shot)
+                    }
                 }
             } header: {
                 Text("Shots")

@@ -4,11 +4,21 @@ import SwiftUI
 @main
 struct GolfDashApp: App {
     @StateObject private var session = AppSession()
+    @StateObject private var social = SocialSession()
+
+    init() {
+        // UIKit bars and controls take the theme's font before the first screen.
+        ThemeChrome.apply(ThemeStore.shared.theme)
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(session)
+                .environmentObject(social)
+                .themed()
+                .onOpenURL { social.handle(url: $0) }
+                .task { social.start() }
         }
         .modelContainer(for: [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self])
     }
@@ -50,11 +60,8 @@ struct RootView: View {
 struct SplashView: View {
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.14, green: 0.40, blue: 0.25), Color(red: 0.06, green: 0.20, blue: 0.13)],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Theme.headerVertical
+                .ignoresSafeArea()
             VStack(spacing: 18) {
                 BallFlightMark()
                     .frame(width: 112, height: 112)

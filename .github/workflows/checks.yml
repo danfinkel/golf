@@ -1,0 +1,69 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  database:
+    name: Database migration and RLS tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway CI container: no password, local trust auth only.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the migration
+        run: |
+          createdb social_test
+          psql -d social_test -v ON_ERROR_STOP=1 -q -f supabase/tests/local/supabase_stub.sql
+          for f in supabase/migrations/*.sql; do
+            psql -d social_test -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+      - name: Row-level security tests
+        run: psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
+
+  trackmankit:
+    name: TrackManKit tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift tests
+        working-directory: Packages/TrackManKit
+        run: swift test
+
+  app:
+    name: Build the iOS app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode (FoundationModels needs the iOS 26 SDK)
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build for the simulator
+        run: |
+          xcodebuild build \
+            -project GolfDash.xcodeproj \
+            -scheme GolfDash \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            | tail -200
+          exit ${PIPESTATUS[0]}

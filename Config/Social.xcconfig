@@ -1,0 +1,19 @@
+// Social feed configuration. Everything here is public by design: the
+// Supabase publishable key only works within row-level security, and an
+// iOS OAuth client id identifies the app, not a secret.
+// Never put the Supabase secret (service_role) key here.
+//
+// "//" starts a comment in xcconfig files, so URLs use "/$()/".
+
+SUPABASE_URL = https:/$()/syrkbwyjejfmrehhphdi.supabase.co
+SUPABASE_PUBLISHABLE_KEY = sb_publishable_5f2bBcEjuwYGTPMkF38RUg_KesaWmZ1
+
+// From Google Cloud Console, the iOS OAuth client, e.g.
+// 1234-abcd.apps.googleusercontent.com and its reversed form
+// com.googleusercontent.apps.1234-abcd. Empty hides the Google button.
+GOOGLE_IOS_CLIENT_ID =
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.not-configured
+
+// Turn on after joining the Apple Developer Program and adding the
+// Sign in with Apple capability.
+SIGN_IN_WITH_APPLE_ENABLED = NO

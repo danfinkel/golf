@@ -1,0 +1,237 @@
+import AuthenticationServices
+import CryptoKit
+import Foundation
+import GoogleSignIn
+import Supabase
+import SwiftUI
+import UIKit
+
+/// Sign-in to the social feed (Supabase), separate from the TrackMan sign-in.
+/// The dashboards work without it.
+@MainActor
+final class SocialSession: ObservableObject {
+    enum State: Equatable {
+        /// Config/Social.xcconfig has no Supabase project.
+        case unavailable
+        case loading
+        case signedOut
+        /// Signed in, but no username yet.
+        case needsProfile(email: String?)
+        case ready(SocialProfile)
+    }
+
+    @Published private(set) var state: State = .loading
+    @Published var errorMessage: String?
+
+    let client: SupabaseClient?
+    private var authTask: Task<Void, Never>?
+    /// The raw nonce for an in-flight Sign in with Apple request.
+    private var appleNonce: String?
+
+    init() {
+        if let url = SocialConfig.supabaseURL, let key = SocialConfig.supabaseKey {
+            client = SupabaseClient(supabaseURL: url, supabaseKey: key)
+        } else {
+            client = nil
+            state = .unavailable
+        }
+        if let id = SocialConfig.googleClientID {
+            GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: id)
+        }
+    }
+
+    var profile: SocialProfile? {
+        if case .ready(let profile) = state { return profile }
+        return nil
+    }
+
+    /// Follows Supabase's auth state for the life of the app.
+    func start() {
+        guard let client, authTask == nil else { return }
+        authTask = Task { [weak self] in
+            for await change in client.auth.authStateChanges {
+                guard let self else { return }
+                await self.apply(change.session)
+            }
+        }
+    }
+
+    private func apply(_ session: Session?) async {
+        guard let session, !session.isExpired else {
+            state = .signedOut
+            return
+        }
+        await loadProfile(for: session.user)
+    }
+
+    /// Reads your profile again, e.g. after changing settings.
+    func reloadProfile() async {
+        guard let client, let user = try? await client.auth.session.user else { return }
+        await loadProfile(for: user)
+    }
+
+    private func loadProfile(for user: User) async {
+        guard let client else { return }
+        do {
+            let rows: [SocialProfile] = try await client.from("profiles")
+                .select()
+                .eq("id", value: user.id.uuidString.lowercased())
+                .limit(1)
+                .execute()
+                .value
+            if let profile = rows.first {
+                state = .ready(profile)
+            } else {
+                state = .needsProfile(email: user.email)
+            }
+        } catch {
+            errorMessage = Self.describe(error)
+            state = .needsProfile(email: user.email)
+        }
+    }
+
+    // MARK: Google
+
+    func signInWithGoogle() async {
+        guard let client else { return }
+        errorMessage = nil
+        guard let presenter = Self.topViewController() else { return }
+        do {
+            let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: presenter)
+            guard let idToken = result.user.idToken?.tokenString else {
+                errorMessage = "Google didn't return an identity token. Try again."
+                return
+            }
+            try await client.auth.signInWithIdToken(credentials: .init(
+                provider: .google,
+                idToken: idToken,
+                accessToken: result.user.accessToken.tokenString))
+        } catch let error as GIDSignInError where error.code == .canceled {
+            return
+        } catch {
+            errorMessage = Self.describe(error)
+        }
+    }
+
+    func handle(url: URL) {
+        GIDSignIn.sharedInstance.handle(url)
+    }
+
+    // MARK: Apple
+
+    /// Prepares the Sign in with Apple request with a hashed nonce.
+    func prepare(_ request: ASAuthorizationAppleIDRequest) {
+        let nonce = Self.randomNonce()
+        appleNonce = nonce
+        request.requestedScopes = [.fullName, .email]
+        request.nonce = Self.sha256(nonce)
+    }
+
+    func completeAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
+        guard let client else { return }
+        errorMessage = nil
+        switch result {
+        case .failure(let error):
+            if (error as? ASAuthorizationError)?.code != .canceled { errorMessage = Self.describe(error) }
+        case .success(let authorization):
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken,
+                  let idToken = String(data: tokenData, encoding: .utf8),
+                  let nonce = appleNonce else {
+                errorMessage = "Apple didn't return an identity token. Try again."
+                return
+            }
+            do {
+                try await client.auth.signInWithIdToken(credentials: .init(provider: .apple, idToken: idToken, nonce: nonce))
+            } catch {
+                errorMessage = Self.describe(error)
+            }
+        }
+    }
+
+    // MARK: Email and password (debug builds)
+
+    /// Signs in, or creates the account first when `create` is true. Needs
+    /// "Confirm email" turned off in Supabase while there is no custom SMTP.
+    func signInWithPassword(email rawEmail: String, password: String, create: Bool) async {
+        guard let client else { return }
+        errorMessage = nil
+        let email = rawEmail.trimmingCharacters(in: .whitespaces)
+        do {
+            if create {
+                let response = try await client.auth.signUp(email: email, password: password)
+                if response.session == nil {
+                    errorMessage = "Account created, but Supabase wants the email confirmed first. Turn off Confirm email under Sign In / Providers, then sign in."
+                }
+            } else {
+                _ = try await client.auth.signIn(email: email, password: password)
+            }
+        } catch {
+            errorMessage = Self.describe(error)
+        }
+    }
+
+    // MARK: Profile
+
+    /// Creates the profile row. Returns false and sets errorMessage when the
+    /// username is taken or invalid.
+    func createProfile(username raw: String, displayName rawName: String) async -> Bool {
+        guard let client else { return false }
+        errorMessage = nil
+        let username = Username.normalized(raw)
+        let displayName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Username.isValid(username) else {
+            errorMessage = "Usernames are 3 to 20 lowercase letters, numbers or underscores."
+            return false
+        }
+        guard !displayName.isEmpty, displayName.count <= 50 else {
+            errorMessage = "Add a display name of up to 50 characters."
+            return false
+        }
+        do {
+            let user = try await client.auth.session.user
+            try await client.from("profiles")
+                .insert(NewProfile(id: user.id, username: username, displayName: displayName))
+                .execute()
+            await loadProfile(for: user)
+            return true
+        } catch {
+            let text = String(describing: error)
+            errorMessage = text.contains("23505") || text.localizedCaseInsensitiveContains("duplicate")
+                ? "@\(username) is taken. Try another."
+                : Self.describe(error)
+            return false
+        }
+    }
+
+    func signOut() async {
+        GIDSignIn.sharedInstance.signOut()
+        try? await client?.auth.signOut()
+        state = client == nil ? .unavailable : .signedOut
+    }
+
+    // MARK: Helpers
+
+    private static func describe(_ error: Error) -> String {
+        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        var top = scene?.keyWindow?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
+    }
+
+    private static func randomNonce(length: Int = 32) -> String {
+        let charset = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        var generator = SystemRandomNumberGenerator()
+        return String((0..<length).map { _ in charset.randomElement(using: &generator)! })
+    }
+
+    private static func sha256(_ input: String) -> String {
+        SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
