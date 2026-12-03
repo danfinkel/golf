@@ -500,6 +500,7 @@ struct DayDetailView: View {
         }
         .fullScreenCover(isPresented: $showDeepDive) {
             DeepDiveFlow(preselected: Set(sessions.filter(\.shotsFetched).map(\.id)))
+                .themed()
         }
     }
 }

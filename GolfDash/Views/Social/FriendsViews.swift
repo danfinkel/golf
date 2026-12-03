@@ -114,6 +114,7 @@ struct GolferProfileView: View {
         }
         .sheet(isPresented: $showReport) {
             ReportSheet(target: .golfer(golfer.id), subject: "@\(golfer.username)")
+                .themed()
         }
         .task { await load() }
     }

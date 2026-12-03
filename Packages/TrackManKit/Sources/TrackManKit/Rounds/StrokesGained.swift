@@ -145,6 +145,9 @@ public struct ParTypeScore: Sendable, Equatable, Identifiable {
 public struct StrokesReport: Sendable, Equatable {
     public let rounds: Int
     public let holes: Int
+    /// Holes that had tracked shots, followed or not. More than `holes` when
+    /// some couldn't be followed from tee to cup.
+    public let holesWithShots: Int
     public let categories: [CategoryGain]
     /// Strokes the categories don't explain, mostly penalties, per 18.
     public let otherPer18: Double
@@ -189,19 +192,26 @@ public enum StrokesGained {
         var startLie = Lie.tee
         var firstPuttFeet: Double?
         var holed = false
+        // Penalty strokes: score that no tracked swing accounts for.
+        var penalties = 0
 
         // TrackMan's distanceFromPin should be where the ball finished. If the
         // first shot reports the full hole length instead, the field is the
         // starting distance, so read each shot's finish from the next shot.
         let reported = shots.map { $0.measurement?.distanceFromPin }
-        let startsAtTee = shots.count > 1 && reported[0].map { abs($0 - lengthMeters) / lengthMeters < 0.05 } == true
+        // 10% slack: the scorecard length and the measured tee position differ
+        // a little, and a missed match here misreads every shot on the hole.
+        let startsAtTee = shots.count > 1 && reported[0].map { abs($0 - lengthMeters) / lengthMeters < 0.1 } == true
         let finishes: [Double?] = startsAtTee ? Array(reported.dropFirst()) + [nil] : reported
 
         for (index, shot) in shots.enumerated() {
             if index > 0, let lie = Lie(trackMan: shot.launchLie) { startLie = lie }
             let isLast = index == shots.count - 1
             let endMeters = finishes[index]
-            let endLie = Lie(trackMan: shot.finalLie)
+            // Some shots carry no final lie; the next shot's launch lie is
+            // the same place.
+            let nextLie = index + 1 < shots.count ? Lie(trackMan: shots[index + 1].launchLie) : nil
+            let endLie = Lie(trackMan: shot.finalLie) ?? nextLie
             let finishedInCup = (endMeters.map { $0 < 0.05 } ?? false)
                 || (shot.finalLie?.lowercased().contains("hole") ?? false)
                 || (shot.finalLie?.lowercased().contains("cup") ?? false)
@@ -216,7 +226,7 @@ public enum StrokesGained {
             let start = startLie == .tee && par == 3
                 ? StrokesBaseline.expected(.fairway, yards: startYards)
                 : StrokesBaseline.expected(startLie, yards: startYards)
-            if finishedInCup || (isLast && endMeters == nil && steps.count + 1 == score) {
+            if finishedInCup || (isLast && endMeters == nil && steps.count + 1 + penalties == score) {
                 steps.append(Step(category: category, gained: start - 1, startYards: startYards, endYards: 0, endLie: nil))
                 holed = true
                 break
@@ -225,18 +235,26 @@ public enum StrokesGained {
             let endYards = Units.yards(fromMeters: endMeters)
             let end = StrokesBaseline.expected(endLie, yards: endYards)
             steps.append(Step(category: category, gained: start - end - 1, startYards: startYards, endYards: endYards, endLie: endLie))
+            if endLie == .penalty { penalties += 1 }
             startYards = endYards
             startLie = endLie == .penalty ? .rough : endLie
         }
 
         var putts = steps.filter { $0.category == .putting }.count
-        if !holed {
-            // Putts are often entered as a count rather than tracked shots.
-            guard startLie == .green, let entered = hole.putts, entered > 0, putts == 0 else { return nil }
-            firstPuttFeet = startYards * feetPerYard
-            putts = entered
+        if holed {
+            // Shots missing from the list would otherwise show up as huge
+            // "penalties", so only count holes whose strokes add up.
+            guard steps.count + penalties == score else { return nil }
+        } else {
+            // The ball is on the green and the rest is score only: putts
+            // entered as a count, or a conceded putt (a gimme) after tracked
+            // ones. Either way the score says how many strokes are left.
+            let remaining = score - steps.count - penalties
+            guard startLie == .green, (1...6).contains(remaining) else { return nil }
+            if firstPuttFeet == nil { firstPuttFeet = startYards * feetPerYard }
+            putts += remaining
             let expected = StrokesBaseline.expected(.green, yards: startYards)
-            steps.append(Step(category: .putting, gained: expected - Double(entered), startYards: startYards, endYards: 0, endLie: nil))
+            steps.append(Step(category: .putting, gained: expected - Double(remaining), startYards: startYards, endYards: 0, endLie: nil))
         }
         return (steps, firstPuttFeet, putts > 0 ? putts : hole.putts)
     }
@@ -246,6 +264,7 @@ public enum StrokesGained {
     public static func analyze(_ rounds: [[Scorecard.Hole]]) -> StrokesReport {
         var byCategory: [StrokeCategory: (strokes: Double, shots: Int)] = [:]
         var holesCounted = 0
+        var holesWithShots = 0
         var roundsCounted = 0
         var totalGained = 0.0
         var approachEnds: [String: [(feet: Double, green: Bool)]] = [:]
@@ -267,6 +286,7 @@ public enum StrokesGained {
                         if score <= par { scrambles += 1 }
                     }
                 }
+                if !(hole.shots ?? []).isEmpty { holesWithShots += 1 }
                 guard let result = steps(for: hole), let par = hole.par, let score = hole.grossScore,
                       let length = hole.distance else { continue }
                 countedHere = true
@@ -316,7 +336,7 @@ public enum StrokesGained {
         }
 
         return StrokesReport(
-            rounds: roundsCounted, holes: holesCounted, categories: categories,
+            rounds: roundsCounted, holes: holesCounted, holesWithShots: holesWithShots, categories: categories,
             otherPer18: (totalGained - explained) * scale, totalPer18: totalGained * scale,
             proximity: proximity, putting: putting,
             threePutts: threePutts, puttingHoles: puttingHoles,

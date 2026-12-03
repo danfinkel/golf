@@ -160,11 +160,105 @@ final class ThemeStore {
     static let key = "appTheme"
 
     var theme: AppTheme {
-        didSet { UserDefaults.standard.set(theme.rawValue, forKey: Self.key) }
+        didSet {
+            UserDefaults.standard.set(theme.rawValue, forKey: Self.key)
+            let picked = theme
+            Task { @MainActor in ThemeChrome.apply(picked) }
+        }
     }
 
     private init() {
         theme = UserDefaults.standard.string(forKey: Self.key).flatMap(AppTheme.init(rawValue:)) ?? .fairway
+    }
+}
+
+/// UIKit draws the navigation titles, toolbar buttons, tab bar labels,
+/// segmented pickers and the search field, and ignores SwiftUI's
+/// `fontDesign`. Without this they stay in the plain system font while the
+/// rest of the app uses the theme's, so this sets their fonts to match.
+@MainActor
+enum ThemeChrome {
+    static func apply(_ theme: AppTheme) {
+        let largeTitle = theme.uiFont(.largeTitle, weight: .heavy, heading: true)
+        let title = theme.uiFont(.headline, weight: .bold, heading: true)
+        let button = theme.uiFont(.body, weight: .regular)
+        let tab = theme.uiFont(size: 10, weight: .medium)
+        let segment = theme.uiFont(size: 13, weight: .medium)
+        let segmentSelected = theme.uiFont(size: 13, weight: .semibold)
+
+        let nav = UINavigationBar.appearance()
+        nav.largeTitleTextAttributes = [.font: largeTitle]
+        nav.titleTextAttributes = [.font: title]
+        for state: UIControl.State in [.normal, .highlighted, .disabled, .focused] {
+            UIBarButtonItem.appearance().setTitleTextAttributes([.font: button], for: state)
+        }
+        UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .normal)
+        UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .selected)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: segment], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: segmentSelected], for: .selected)
+        UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self]).font = button
+
+        // Appearance proxies only reach bars created from now on, so
+        // repaint the ones already on screen too.
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                restyle(window, largeTitle: largeTitle, title: title, tab: tab,
+                        segment: segment, segmentSelected: segmentSelected)
+            }
+        }
+    }
+
+    private static func restyle(_ view: UIView, largeTitle: UIFont, title: UIFont, tab: UIFont,
+                                segment: UIFont, segmentSelected: UIFont) {
+        if let bar = view as? UINavigationBar {
+            bar.largeTitleTextAttributes = [.font: largeTitle]
+            bar.titleTextAttributes = [.font: title]
+            for appearance in [bar.standardAppearance, bar.scrollEdgeAppearance, bar.compactAppearance].compactMap({ $0 }) {
+                appearance.largeTitleTextAttributes[.font] = largeTitle
+                appearance.titleTextAttributes[.font] = title
+            }
+            bar.setNeedsLayout()
+        } else if let bar = view as? UITabBar {
+            for item in bar.items ?? [] {
+                item.setTitleTextAttributes([.font: tab], for: .normal)
+                item.setTitleTextAttributes([.font: tab], for: .selected)
+            }
+        } else if let control = view as? UISegmentedControl {
+            control.setTitleTextAttributes([.font: segment], for: .normal)
+            control.setTitleTextAttributes([.font: segmentSelected], for: .selected)
+        }
+        for subview in view.subviews {
+            restyle(subview, largeTitle: largeTitle, title: title, tab: tab, segment: segment, segmentSelected: segmentSelected)
+        }
+    }
+}
+
+extension AppTheme {
+    /// The theme's family as UIKit names it; nil is the plain system font.
+    var uiDesign: UIFontDescriptor.SystemDesign? {
+        switch design {
+        case .serif: .serif
+        case .rounded: .rounded
+        case .monospaced: .monospaced
+        default: nil
+        }
+    }
+
+    /// A UIKit font in the theme's family, sized for a text style and
+    /// scaled with Dynamic Type. Headings are condensed where the theme's are.
+    func uiFont(_ style: UIFont.TextStyle, weight: UIFont.Weight, heading: Bool = false) -> UIFont {
+        let size = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style).pointSize
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: uiFont(size: size, weight: weight, heading: heading))
+    }
+
+    /// A fixed-size UIKit font in the theme's family.
+    func uiFont(size: CGFloat, weight: UIFont.Weight, heading: Bool = false) -> UIFont {
+        let base = heading && condensedHeadings
+            ? UIFont.systemFont(ofSize: size, weight: weight, width: .condensed)
+            : UIFont.systemFont(ofSize: size, weight: weight)
+        guard let uiDesign, let descriptor = base.fontDescriptor.withDesign(uiDesign) else { return base }
+        return UIFont(descriptor: descriptor, size: size)
     }
 }
 

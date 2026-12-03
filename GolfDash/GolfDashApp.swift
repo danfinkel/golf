@@ -6,6 +6,11 @@ struct GolfDashApp: App {
     @StateObject private var session = AppSession()
     @StateObject private var social = SocialSession()
 
+    init() {
+        // UIKit bars and controls take the theme's font before the first screen.
+        ThemeChrome.apply(ThemeStore.shared.theme)
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
