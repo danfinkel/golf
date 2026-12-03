@@ -46,6 +46,8 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        // The window exists by now: give it the theme's accent as its tint.
+        .onAppear { ThemeChrome.apply(ThemeStore.shared.theme) }
         .task { await session.restore() }
         .task {
             // Show the splash for one second on every launch, while the
