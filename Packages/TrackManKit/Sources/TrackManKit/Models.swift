@@ -282,13 +282,28 @@ public struct TrackManAPI: Sendable {
     /// richer query is rejected (an unknown field fails the whole query),
     /// asks again without the club fields so rounds still sync.
     public func scorecards(skip: Int, take: Int) async throws -> [Scorecard] {
+        try await scorecardsReportingClubFields(skip: skip, take: take).cards
+    }
+
+    /// The same, also saying why TrackMan rejected the club fields, if it did.
+    public func scorecardsReportingClubFields(skip: Int, take: Int) async throws -> (cards: [Scorecard], clubFieldsRejection: String?) {
         let variables: [String: any Sendable] = ["skip": skip, "take": take]
         do {
-            return try await client.execute(Queries.courseRounds, variables: variables, as: CourseRoundsResponse.self)
+            let cards = try await client.execute(Queries.courseRounds, variables: variables, as: CourseRoundsResponse.self)
                 .me.scorecards.items
+            return (cards, nil)
         } catch let error as APIError where Self.isRejectedQuery(error) {
-            return try await client.execute(Queries.courseRoundsBasic, variables: variables, as: CourseRoundsResponse.self)
+            let cards = try await client.execute(Queries.courseRoundsBasic, variables: variables, as: CourseRoundsResponse.self)
                 .me.scorecards.items
+            return (cards, Self.describe(error))
+        }
+    }
+
+    static func describe(_ error: APIError) -> String {
+        switch error {
+        case .graphQL(let messages): return messages.joined(separator: "; ")
+        case .http(let status, let body): return "HTTP \(status): \(body)"
+        case .emptyData: return "empty response"
         }
     }
 
