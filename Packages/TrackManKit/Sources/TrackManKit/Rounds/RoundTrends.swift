@@ -118,6 +118,13 @@ public struct ComponentShift: Sendable, Equatable, Identifiable {
 
 /// Why the handicap moved, or why it didn't.
 public struct HandicapStory: Sendable, Equatable {
+    public static func == (a: HandicapStory, b: HandicapStory) -> Bool {
+        a.verdict == b.verdict && a.startHandicap == b.startHandicap && a.endHandicap == b.endHandicap
+            && a.scoringChange == b.scoringChange && a.components == b.components
+            && a.usesStrokesGained == b.usesStrokesGained && a.trackedHoles == b.trackedHoles
+            && a.headline == b.headline && a.body == b.body
+    }
+
     public enum Verdict: Sendable, Equatable {
         case improved, worsened, steady, unknown
     }
@@ -132,6 +139,8 @@ public struct HandicapStory: Sendable, Equatable {
     /// True when components come from strokes gained (tracked shots);
     /// false when there were too few tracked holes to split.
     public let usesStrokesGained: Bool
+    /// Holes followed tee to cup in the earlier and later halves.
+    public let trackedHoles: (early: Int, late: Int)
     public let headline: String
     public let body: String
 
@@ -156,7 +165,7 @@ public enum RoundTrends {
     /// A strokes-gained move smaller than this per 18 is noise.
     public static let meaningfulStrokes = 0.5
     /// Each half needs this many tracked holes for a strokes-gained split.
-    static let minimumHolesPerHalf = 18
+    public static let minimumHolesPerHalf = 9
 
     /// Trends, strokes gained and the handicap story for a set of rounds.
     /// `handicap` is the history (any order); `before` is the handicap just
@@ -277,6 +286,7 @@ public enum RoundTrends {
         return HandicapStory(verdict: verdict, startHandicap: hasHandicap ? start : nil,
                              endHandicap: hasHandicap ? end : nil, scoringChange: scoring,
                              components: components, usesStrokesGained: usesStrokes,
+                             trackedHoles: (early.holes, late.holes),
                              headline: headline, body: body)
     }
 
