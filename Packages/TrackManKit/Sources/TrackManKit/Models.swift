@@ -293,8 +293,15 @@ public struct TrackManAPI: Sendable {
                 .me.scorecards.items
             return (cards, nil)
         } catch let error as APIError where Self.isRejectedQuery(error) {
-            let cards = try await client.execute(Queries.courseRoundsBasic, variables: variables, as: CourseRoundsResponse.self)
-                .me.scorecards.items
+            // If the plain query fails too, the problem wasn't the club
+            // fields: report the first error, which is the real one.
+            let cards: [Scorecard]
+            do {
+                cards = try await client.execute(Queries.courseRoundsBasic, variables: variables, as: CourseRoundsResponse.self)
+                    .me.scorecards.items
+            } catch is APIError {
+                throw error
+            }
             return (cards, Self.describe(error))
         }
     }
