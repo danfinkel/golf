@@ -4,18 +4,102 @@ import Foundation
 public enum Lie: String, Sendable, Equatable, CaseIterable {
     case tee, fairway, rough, sand, recovery, fringe, green, penalty
 
-    /// TrackMan lie strings look like "Tee", "Fairway", "Green"; match loosely.
+    /// TrackMan lie strings look like "Tee", "Fairway", "Green", or enum
+    /// style "FAIRWAY", "LIGHT_ROUGH"; match loosely.
     public init?(trackMan raw: String?) {
-        guard let raw = raw?.lowercased(), !raw.isEmpty else { return nil }
-        if raw.contains("fringe") || raw.contains("apron") || raw.contains("collar") { self = .fringe }
-        else if raw.contains("green") { self = .green }
-        else if raw.contains("bunker") || raw.contains("sand") { self = .sand }
-        else if raw.contains("water") || raw.contains("penalty") || raw.contains("hazard") || raw.contains("bounds") || raw == "ob" { self = .penalty }
-        else if raw.contains("tree") || raw.contains("recovery") || raw.contains("wood") { self = .recovery }
-        else if raw.contains("rough") { self = .rough }
+        guard let raw = raw?.lowercased().replacingOccurrences(of: "_", with: " "), !raw.isEmpty else { return nil }
+        if raw.contains("fringe") || raw.contains("apron") || raw.contains("collar") || raw.contains("frog") { self = .fringe }
+        else if raw.contains("green") || raw.contains("putting") { self = .green }
+        else if raw.contains("bunker") || raw.contains("sand") || raw.contains("trap") { self = .sand }
+        else if raw.contains("water") || raw.contains("penalty") || raw.contains("hazard") || raw.contains("bounds")
+                    || raw == "ob" || raw.contains("lost") || raw.contains("unplayable") { self = .penalty }
+        else if raw.contains("tree") || raw.contains("recovery") || raw.contains("wood") || raw.contains("forest") { self = .recovery }
+        else if raw.contains("rough") || raw.contains("cut") || raw.contains("semi") || raw.contains("intermediate")
+                    || raw.contains("native") || raw.contains("fescue") || raw.contains("heather") || raw.contains("waste")
+                    || raw.contains("path") || raw.contains("dirt") || raw.contains("bare") || raw.contains("grass") { self = .rough }
         else if raw.contains("tee") { self = .tee }
-        else if raw.contains("fairway") { self = .fairway }
+        else if raw.contains("fairway") || raw.contains("drop") { self = .fairway }
         else { return nil }
+    }
+
+    /// Final-lie names that mean the ball went in.
+    public static func isHoled(_ raw: String?) -> Bool {
+        guard let raw = raw?.lowercased() else { return false }
+        return raw.contains("hole") || raw.contains("cup") || raw == "in"
+    }
+}
+
+/// Why a hole with tracked shots couldn't be followed tee to cup.
+public enum SkipReason: String, CaseIterable, Sendable {
+    case noLength, noScore, noShots, missingDistance, doesNotAddUp, offGreen
+
+    public var explanation: String {
+        switch self {
+        case .noLength: return "the hole has no length on the scorecard"
+        case .noScore: return "the hole has no score"
+        case .noShots: return "no shots were tracked"
+        case .missingDistance: return "a shot has no distance to the pin"
+        case .doesNotAddUp: return "the tracked shots don't add up to the score"
+        case .offGreen: return "the last tracked shot isn't on the green"
+        }
+    }
+}
+
+public struct SkippedHoles: Sendable, Equatable {
+    public let reason: SkipReason
+    public let holes: Int
+}
+
+/// Reads TrackMan's distanceFromPin for each shot of a hole.
+enum PinDistances {
+    /// Distance to the pin where each shot finished, meters; nil if unknown.
+    ///
+    /// TrackMan may report the distance where a shot finished or where it
+    /// started. Both readings are checked against how far each ball went,
+    /// and the one that agrees is used. Without travel distances, a first
+    /// value close to the hole length means "where it started". Gaps are
+    /// filled from the start distance and how far the ball went.
+    static func finishes(_ shots: [Scorecard.HoleShot], holeMeters: Double) -> [Double?] {
+        let reported = shots.map { $0.measurement?.distanceFromPin }
+        let travel = shots.map { $0.measurement?.total ?? $0.total ?? $0.measurement?.carry }
+        let asFinish = reported
+        let asStart = Array(reported.dropFirst()) + [nil]
+
+        let useStart: Bool
+        let finishFit = misfit(asFinish, travel: travel, holeMeters: holeMeters)
+        let startFit = misfit(asStart, travel: travel, holeMeters: holeMeters)
+        if let finishFit, let startFit {
+            useStart = startFit < finishFit
+        } else {
+            useStart = shots.count > 1 && reported[0].map { abs($0 - holeMeters) / holeMeters < 0.15 } == true
+        }
+
+        var result = useStart ? asStart : asFinish
+        var start = holeMeters
+        for index in result.indices {
+            if result[index] == nil, index < result.count - 1, let moved = travel[index], moved > 0 {
+                result[index] = abs(start - moved)
+            }
+            if let end = result[index] { start = end }
+        }
+        return result
+    }
+
+    /// Average gap, meters, between how far each ball went and how much
+    /// closer (or further) it ended up; nil with fewer than two checks.
+    static func misfit(_ finishes: [Double?], travel: [Double?], holeMeters: Double) -> Double? {
+        var start = holeMeters
+        var total = 0.0
+        var checks = 0
+        for (index, finish) in finishes.enumerated() {
+            guard let finish else { continue }
+            if let moved = travel[index], moved > 1 {
+                total += abs(abs(start - finish) - moved)
+                checks += 1
+            }
+            start = finish
+        }
+        return checks >= 2 ? total / Double(checks) : nil
     }
 }
 
@@ -148,6 +232,12 @@ public struct StrokesReport: Sendable, Equatable {
     /// Holes that had tracked shots, followed or not. More than `holes` when
     /// some couldn't be followed from tee to cup.
     public let holesWithShots: Int
+    /// Why holes with shots were left out, most common first.
+    public let skipped: [SkippedHoles]
+    /// Lie names TrackMan sent that this reader doesn't recognize.
+    public let unknownLies: [String]
+    /// Shots whose finishing lie had to be guessed from the distance left.
+    public let guessedLies: Int
     public let categories: [CategoryGain]
     /// Strokes the categories don't explain, mostly penalties, per 18.
     public let otherPer18: Double
@@ -179,42 +269,55 @@ public enum StrokesGained {
         let endLie: Lie?
     }
 
+    /// How a hole was read: its strokes, or why it couldn't be followed.
+    enum Followed {
+        case followed(steps: [Step], firstPuttFeet: Double?, putts: Int?, guessedLies: Int)
+        case skipped(SkipReason, unknownLies: [String])
+    }
+
     /// The strokes of one hole, or nil when TrackMan did not record enough
     /// to follow the ball from tee to cup.
     static func steps(for hole: Scorecard.Hole) -> (steps: [Step], firstPuttFeet: Double?, putts: Int?)? {
-        guard let par = hole.par, let lengthMeters = hole.distance, lengthMeters > 0,
-              let score = hole.grossScore, score > 0,
-              let shots = hole.shots?.sorted(by: { ($0.shotNumber ?? 0) < ($1.shotNumber ?? 0) }), !shots.isEmpty
-        else { return nil }
+        if case let .followed(steps, feet, putts, _) = follow(hole) { return (steps, feet, putts) }
+        return nil
+    }
 
+    static func isPutter(_ club: String?) -> Bool { club?.lowercased().contains("putt") ?? false }
+
+    static func follow(_ hole: Scorecard.Hole) -> Followed {
+        guard let lengthMeters = hole.distance, lengthMeters > 0 else { return .skipped(.noLength, unknownLies: []) }
+        guard let par = hole.par, let score = hole.grossScore, score > 0 else { return .skipped(.noScore, unknownLies: []) }
+        let shots = (hole.shots ?? []).sorted { ($0.shotNumber ?? 0) < ($1.shotNumber ?? 0) }
+        guard !shots.isEmpty else { return .skipped(.noShots, unknownLies: []) }
+
+        // Lie names this reader doesn't know, so the card can show them.
+        var unknown: [String] = []
+        func lie(_ raw: String?) -> Lie? {
+            let parsed = Lie(trackMan: raw)
+            if parsed == nil, let raw, !raw.isEmpty, !Lie.isHoled(raw) { unknown.append(raw) }
+            return parsed
+        }
+
+        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters)
         var steps: [Step] = []
         var startYards = Units.yards(fromMeters: lengthMeters)
         var startLie = Lie.tee
         var firstPuttFeet: Double?
         var holed = false
+        var guessed = 0
         // Penalty strokes: score that no tracked swing accounts for.
         var penalties = 0
 
-        // TrackMan's distanceFromPin should be where the ball finished. If the
-        // first shot reports the full hole length instead, the field is the
-        // starting distance, so read each shot's finish from the next shot.
-        let reported = shots.map { $0.measurement?.distanceFromPin }
-        // 10% slack: the scorecard length and the measured tee position differ
-        // a little, and a missed match here misreads every shot on the hole.
-        let startsAtTee = shots.count > 1 && reported[0].map { abs($0 - lengthMeters) / lengthMeters < 0.1 } == true
-        let finishes: [Double?] = startsAtTee ? Array(reported.dropFirst()) + [nil] : reported
-
         for (index, shot) in shots.enumerated() {
-            if index > 0, let lie = Lie(trackMan: shot.launchLie) { startLie = lie }
+            if index > 0 {
+                if let launch = lie(shot.launchLie) { startLie = launch }
+                else if isPutter(shot.club) { startLie = .green }
+            }
             let isLast = index == shots.count - 1
+            let next = index + 1 < shots.count ? shots[index + 1] : nil
             let endMeters = finishes[index]
-            // Some shots carry no final lie; the next shot's launch lie is
-            // the same place.
-            let nextLie = index + 1 < shots.count ? Lie(trackMan: shots[index + 1].launchLie) : nil
-            let endLie = Lie(trackMan: shot.finalLie) ?? nextLie
-            let finishedInCup = (endMeters.map { $0 < 0.05 } ?? false)
-                || (shot.finalLie?.lowercased().contains("hole") ?? false)
-                || (shot.finalLie?.lowercased().contains("cup") ?? false)
+            let finalLie = lie(shot.finalLie)
+            let finishedInCup = (endMeters.map { $0 < 0.1 } ?? false) || Lie.isHoled(shot.finalLie)
 
             let category: StrokeCategory
             if startLie == .green { category = .putting }
@@ -226,37 +329,53 @@ public enum StrokesGained {
             let start = startLie == .tee && par == 3
                 ? StrokesBaseline.expected(.fairway, yards: startYards)
                 : StrokesBaseline.expected(startLie, yards: startYards)
-            if finishedInCup || (isLast && endMeters == nil && steps.count + 1 + penalties == score) {
+            // The stroke that completes the score went in, whatever distance
+            // is reported for it.
+            if finishedInCup || (isLast && steps.count + 1 + penalties == score) {
                 steps.append(Step(category: category, gained: start - 1, startYards: startYards, endYards: 0, endLie: nil))
                 holed = true
                 break
             }
-            guard let endMeters, let endLie else { return nil }
+            guard let endMeters else { return .skipped(.missingDistance, unknownLies: unknown) }
             let endYards = Units.yards(fromMeters: endMeters)
-            let end = StrokesBaseline.expected(endLie, yards: endYards)
-            steps.append(Step(category: category, gained: start - end - 1, startYards: startYards, endYards: endYards, endLie: endLie))
-            if endLie == .penalty { penalties += 1 }
+
+            // Where it stopped: its own final lie, else the next shot's launch
+            // lie, else a putter next means the green; failing all of those,
+            // read it from the distance left.
+            var endLie = finalLie ?? next.flatMap { Lie(trackMan: $0.launchLie) }
+            if endLie == nil, let next, isPutter(next.club) { endLie = .green }
+            if endLie == nil {
+                guessed += 1
+                endLie = endYards <= 10 ? .green : .fairway
+            }
+            let landed = endLie ?? .fairway
+
+            let end = StrokesBaseline.expected(landed, yards: endYards)
+            steps.append(Step(category: category, gained: start - end - 1, startYards: startYards, endYards: endYards, endLie: landed))
+            if landed == .penalty { penalties += 1 }
             startYards = endYards
-            startLie = endLie == .penalty ? .rough : endLie
+            startLie = landed == .penalty ? .rough : landed
         }
 
         var putts = steps.filter { $0.category == .putting }.count
         if holed {
-            // Shots missing from the list would otherwise show up as huge
-            // "penalties", so only count holes whose strokes add up.
-            guard steps.count + penalties == score else { return nil }
+            // One stroke short is a penalty drop TrackMan didn't list; more
+            // than that is missing shots, which would read as big "penalties".
+            let gap = score - steps.count - penalties
+            guard (0...1).contains(gap) else { return .skipped(.doesNotAddUp, unknownLies: unknown) }
         } else {
             // The ball is on the green and the rest is score only: putts
             // entered as a count, or a conceded putt (a gimme) after tracked
             // ones. Either way the score says how many strokes are left.
             let remaining = score - steps.count - penalties
-            guard startLie == .green, (1...6).contains(remaining) else { return nil }
+            guard startLie == .green || startYards <= 10 else { return .skipped(.offGreen, unknownLies: unknown) }
+            guard (1...6).contains(remaining) else { return .skipped(.doesNotAddUp, unknownLies: unknown) }
             if firstPuttFeet == nil { firstPuttFeet = startYards * feetPerYard }
             putts += remaining
             let expected = StrokesBaseline.expected(.green, yards: startYards)
             steps.append(Step(category: .putting, gained: expected - Double(remaining), startYards: startYards, endYards: 0, endLie: nil))
         }
-        return (steps, firstPuttFeet, putts > 0 ? putts : hole.putts)
+        return .followed(steps: steps, firstPuttFeet: firstPuttFeet, putts: putts > 0 ? putts : hole.putts, guessedLies: guessed)
     }
 
     /// Strokes gained against the tour baseline plus supporting stats, for a
@@ -265,6 +384,9 @@ public enum StrokesGained {
         var byCategory: [StrokeCategory: (strokes: Double, shots: Int)] = [:]
         var holesCounted = 0
         var holesWithShots = 0
+        var skipCounts: [SkipReason: Int] = [:]
+        var unknownLies: [String: Int] = [:]
+        var guessedLies = 0
         var roundsCounted = 0
         var totalGained = 0.0
         var approachEnds: [String: [(feet: Double, green: Bool)]] = [:]
@@ -287,8 +409,15 @@ public enum StrokesGained {
                     }
                 }
                 if !(hole.shots ?? []).isEmpty { holesWithShots += 1 }
-                guard let result = steps(for: hole), let par = hole.par, let score = hole.grossScore,
-                      let length = hole.distance else { continue }
+                let followed = follow(hole)
+                if case let .skipped(reason, unknown) = followed, reason != .noShots {
+                    skipCounts[reason, default: 0] += 1
+                    for name in unknown { unknownLies[name, default: 0] += 1 }
+                }
+                guard case let .followed(steps, firstPuttFeet, holePutts, guessed) = followed,
+                      let par = hole.par, let score = hole.grossScore, let length = hole.distance else { continue }
+                guessedLies += guessed
+                let result = (steps: steps, firstPuttFeet: firstPuttFeet, putts: holePutts)
                 countedHere = true
                 holesCounted += 1
                 let teeYards = Units.yards(fromMeters: length)
@@ -336,7 +465,11 @@ public enum StrokesGained {
         }
 
         return StrokesReport(
-            rounds: roundsCounted, holes: holesCounted, holesWithShots: holesWithShots, categories: categories,
+            rounds: roundsCounted, holes: holesCounted, holesWithShots: holesWithShots,
+            skipped: skipCounts.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }.map { SkippedHoles(reason: $0.key, holes: $0.value) },
+            unknownLies: unknownLies.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key),
+            guessedLies: guessedLies,
+            categories: categories,
             otherPer18: (totalGained - explained) * scale, totalPer18: totalGained * scale,
             proximity: proximity, putting: putting,
             threePutts: threePutts, puttingHoles: puttingHoles,
