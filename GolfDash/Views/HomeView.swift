@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// The landing tab: headline numbers, this month's calendar, the latest
-/// round and recent swing volume.
+/// The landing tab: headline numbers for the month shown on the calendar,
+/// the calendar, the latest round and recent swing volume.
 struct HomeView: View {
     @EnvironmentObject private var session: AppSession
     @Environment(\.modelContext) private var context
@@ -16,34 +16,54 @@ struct HomeView: View {
     @State private var month = Date()
     @State private var showDeepDive = false
 
+    @Query(sort: \StoredHandicap.date) private var handicapHistory: [StoredHandicap]
+
     private var samples: [ActivitySample] { activities.map(\.sample) }
-    private var thisMonth: DateInterval? { HomeMetrics.month(containing: Date()) }
-    private var swings: [DailySwings] { Metrics.dailySwings(samples, endingAt: Date()) }
+    /// The month picked on the calendar; the tiles above it follow it.
+    private var shownMonth: DateInterval? { HomeMetrics.month(containing: month) }
+    private var isCurrentMonth: Bool { Calendar.current.isDate(month, equalTo: Date(), toGranularity: .month) }
+    /// "this month", or "in Oct" for an earlier month.
+    private var monthPhrase: String {
+        isCurrentMonth ? "this month" : "in \(month.formatted(.dateTime.month(.abbreviated)))"
+    }
 
     private var monthSwings: Int {
-        HomeMetrics.totalSwings(samples, from: thisMonth?.start, to: thisMonth?.end)
+        HomeMetrics.totalSwings(samples, from: shownMonth?.start, to: shownMonth?.end)
     }
 
-    private var practiceDaysThisMonth: Int {
-        HomeMetrics.monthLog(containing: Date(), activities: samples, roundDates: []).filter { $0.sessions > 0 }.count
+    private var practiceDaysInMonth: Int {
+        HomeMetrics.monthLog(containing: month, activities: samples, roundDates: []).filter { $0.sessions > 0 }.count
     }
 
-    private var streak: Int {
-        let days = Set(samples.filter { ($0.strokeCount ?? 0) > 0 }.map { Calendar.current.startOfDay(for: $0.date) })
+    private var activeDays: Set<Date> {
+        Set(samples.filter { ($0.strokeCount ?? 0) > 0 }.map { Calendar.current.startOfDay(for: $0.date) })
             .union(rounds.map { Calendar.current.startOfDay(for: $0.date) })
-        return HomeMetrics.streak(activeDays: days, today: Date())
     }
 
-    private var roundsThisMonth: Int {
-        guard let month = thisMonth else { return 0 }
-        return rounds.filter { month.contains($0.date) && $0.date < month.end }.count
+    /// This month: the current streak. An earlier month: its longest run.
+    private var streak: Int {
+        guard !isCurrentMonth, let shownMonth else { return HomeMetrics.streak(activeDays: activeDays, today: Date()) }
+        return HomeMetrics.longestStreak(activeDays: activeDays.filter { shownMonth.contains($0) && $0 < shownMonth.end })
+    }
+
+    private var roundsInMonth: Int {
+        guard let shownMonth else { return 0 }
+        return rounds.filter { shownMonth.contains($0.date) && $0.date < shownMonth.end }.count
     }
 
     /// The most recent round that recorded a course handicap.
     private var handicapRound: StoredRound? { rounds.last { $0.courseHandicap != nil } }
 
     @ViewBuilder private var handicapTile: some View {
-        if let hcp = sync.handicap {
+        if !isCurrentMonth, let shownMonth {
+            // An earlier month: the handicap as it stood when the month ended.
+            if let entry = handicapHistory.last(where: { $0.date < shownMonth.end }) {
+                StatTile(label: "Handicap", value: Format.handicap(entry.value),
+                         detail: "End of \(month.formatted(.dateTime.month(.wide)))", linked: true)
+            } else {
+                StatTile(label: "Handicap", value: "–", detail: "No history for \(month.formatted(.dateTime.month(.wide)))", linked: true)
+            }
+        } else if let hcp = sync.handicap {
             StatTile(label: "Handicap", value: Format.handicap(hcp), detail: "TrackMan handicap", linked: true)
         } else if let round = handicapRound, let course = round.courseHandicap {
             StatTile(label: "Handicap", value: Format.handicap(course),
@@ -62,8 +82,8 @@ struct HomeView: View {
                         NavigationLink {
                             PracticeDetailView()
                         } label: {
-                            StatTile(label: "Swings this month", value: monthSwings.formatted(),
-                                     detail: "\(practiceDaysThisMonth) practice \(practiceDaysThisMonth == 1 ? "day" : "days")", linked: true)
+                            StatTile(label: "Swings \(monthPhrase)", value: monthSwings.formatted(),
+                                     detail: "\(practiceDaysInMonth) practice \(practiceDaysInMonth == 1 ? "day" : "days")", linked: true)
                         }
                         NavigationLink {
                             HandicapDetailView(sync: sync)
@@ -73,13 +93,13 @@ struct HomeView: View {
                         NavigationLink {
                             PracticeDetailView()
                         } label: {
-                            StatTile(label: "Streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
-                                     detail: "Days in a row on TrackMan", linked: true)
+                            StatTile(label: isCurrentMonth ? "Streak" : "Longest streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
+                                     detail: isCurrentMonth ? "Days in a row on TrackMan" : "Days in a row \(monthPhrase)", linked: true)
                         }
                         NavigationLink {
                             RoundsListView()
                         } label: {
-                            StatTile(label: "Rounds this month", value: "\(roundsThisMonth)",
+                            StatTile(label: "Rounds \(monthPhrase)", value: "\(roundsInMonth)",
                                      detail: "\(rounds.count) all time", linked: true)
                         }
                     }
@@ -138,9 +158,11 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView(sync: sync)
+                    .themed()
             }
             .fullScreenCover(isPresented: $showDeepDive) {
                 DeepDiveFlow()
+                    .themed()
             }
         }
     }

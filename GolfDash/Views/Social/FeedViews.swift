@@ -115,9 +115,11 @@ struct FeedView: View {
         }
         .sheet(isPresented: $showAccount) {
             NavigationStack { SocialAccountView(profile: profile) }
+                .themed()
         }
         .sheet(item: $reporting) { item in
             ReportSheet(target: .post(item.id), subject: "this post by @\(item.username)")
+                .themed()
         }
         .sheet(item: $sharing, onDismiss: { Task { await reload() } }) { activity in
             ShareToFeedSheet(subject: activity.subject)
@@ -392,7 +394,7 @@ struct Avatar: View {
 
     var body: some View {
         Text(initials)
-            .font(.system(size: size * 0.4, weight: .bold))
+            .font(.system(size: size * 0.4, weight: .bold, design: Theme.design))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(color.gradient, in: Circle())
@@ -740,6 +742,7 @@ struct PostDetailView: View {
         .safeAreaInset(edge: .bottom) { composer }
         .sheet(item: $reportingComment) { comment in
             ReportSheet(target: .comment(comment.id), subject: "this comment")
+                .themed()
         }
         .task { await loadComments() }
         .refreshable { await loadComments() }

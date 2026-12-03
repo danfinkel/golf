@@ -30,6 +30,7 @@ struct ShareToFeedButton: View {
             }
             .sheet(isPresented: $showSheet) {
                 ShareToFeedSheet(subject: subject)
+                    .themed()
             }
         }
     }

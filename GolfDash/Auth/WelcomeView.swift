@@ -72,6 +72,7 @@ struct WelcomeView: View {
                     }
                 }
             }
+            .themed()
         }
     }
 
