@@ -140,6 +140,12 @@ struct HomeView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    NavigationLink {
+                        RoutinesView()
+                    } label: {
+                        RoutinesHomeCard()
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding()
             }

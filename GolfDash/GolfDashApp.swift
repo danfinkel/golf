@@ -20,7 +20,8 @@ struct GolfDashApp: App {
                 .onOpenURL { social.handle(url: $0) }
                 .task { social.start() }
         }
-        .modelContainer(for: [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self])
+        .modelContainer(for: [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self,
+                             StoredRoutine.self, StoredDrill.self, StoredRoutineRun.self])
     }
 }
 
