@@ -462,16 +462,17 @@ struct DayDetailView: View {
             if !sessions.isEmpty {
                 Section("Practice sessions") {
                     ForEach(sessions) { session in
+                        let sessionShots = shots.filter { $0.activityID == session.id }.map(\.sample)
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Metrics.kindLabel(session.kind ?? session.typename))
-                                Text(session.date, format: .dateTime.hour().minute())
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("\(session.strokeCount ?? 0) shots").monospacedDigit().foregroundStyle(.secondary)
-                            let sessionShots = shots.filter { $0.activityID == session.id }.map(\.sample)
-                            if !sessionShots.isEmpty {
+                            if sessionShots.isEmpty {
+                                SessionRowLabel(session: session)
+                            } else {
+                                // Opens every shot of the session; each one replays its flight.
+                                NavigationLink {
+                                    SessionShotsView(session: session)
+                                } label: {
+                                    SessionRowLabel(session: session)
+                                }
                                 ShareToFeedButton(subject: .session(session, shots: sessionShots))
                                     .labelStyle(.iconOnly)
                                     .buttonStyle(.borderless)
@@ -520,6 +521,23 @@ struct DayDetailView: View {
     }
 }
 
+/// A practice session's kind, time and shot count.
+struct SessionRowLabel: View {
+    let session: StoredActivity
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Metrics.kindLabel(session.kind ?? session.typename))
+                Text(session.date, format: .dateTime.hour().minute())
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\(session.strokeCount ?? 0) shots").monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// One hole: the result and every shot TrackMan recorded on it.
 struct HoleDetailView: View {
     let hole: Scorecard.Hole
@@ -555,7 +573,17 @@ struct HoleDetailView: View {
                     Text("TrackMan has no shot data for this hole.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
-                    HoleShotRow(number: shot.shotNumber ?? index + 1, shot: shot)
+                    let number = shot.shotNumber ?? index + 1
+                    let snapshot = ShotSnapshot(holeShot: shot, number: number, hole: hole.holeNumber)
+                    if snapshot.path != nil, !BagMetrics.isPutter(shot.club ?? "") {
+                        NavigationLink {
+                            ShotDetailView(snapshot: snapshot)
+                        } label: {
+                            HoleShotRow(number: number, shot: shot)
+                        }
+                    } else {
+                        HoleShotRow(number: number, shot: shot)
+                    }
                 }
             } header: {
                 Text("Shots")

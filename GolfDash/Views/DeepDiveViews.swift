@@ -267,7 +267,7 @@ struct DeepDiveReportView: View {
                 }
                 ForEach(report.charts) { chart in
                     DashboardCard(title: chart.title, subtitle: subtitle(chart), headline: nil, showsChevron: false) {
-                        DeepDiveChartView(chart: chart)
+                        DeepDiveChartView(chart: chart, club: report.club)
                     }
                 }
                 if !report.missing.isEmpty {
@@ -303,6 +303,8 @@ struct DeepDiveReportView: View {
 
 struct DeepDiveChartView: View {
     let chart: DeepDiveChart
+    /// The club studied, if one. The strike map is drawn on its face.
+    var club: String? = nil
 
     var body: some View {
         switch chart {
@@ -368,6 +370,11 @@ struct DeepDiveChartView: View {
                     }
                 }
             }
+
+        case .strikeMap(_, let points) where club != nil:
+            ClubFaceView(kind: ClubFaceKind(club: club),
+                         strikes: points.map { FaceStrike(toe: $0.x, high: $0.y) })
+                .frame(height: 200)
 
         case .strikeMap(_, let points):
             Chart {
@@ -571,7 +578,7 @@ struct QuestionAnswerView: View {
                         }
                         ForEach(answer.charts) { chart in
                             DashboardCard(title: chart.title, subtitle: "Computed from your shots", headline: nil, showsChevron: false) {
-                                DeepDiveChartView(chart: chart)
+                                DeepDiveChartView(chart: chart, club: club)
                             }
                         }
                         Text("The model chose what to look at; every number it quotes came from the analysis tools. Check anything surprising against the preset studies.")

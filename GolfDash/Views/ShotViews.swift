@@ -1,0 +1,638 @@
+import SwiftData
+import SwiftUI
+import TrackManKit
+
+/// One shot, ready to show: a title, its ball flight, where it hit the face,
+/// and the numbers TrackMan measured. Built from a practice shot or a shot on
+/// a course hole, so both open the same screen.
+struct ShotSnapshot: Identifiable {
+    let id: String
+    let club: String?
+    let title: String
+    let subtitle: String
+    let flight: BallFlightInput
+    let strike: FaceStrike?
+    let stats: [Stat]
+
+    struct Stat: Identifiable {
+        let label: String
+        let value: String
+        var id: String { label }
+    }
+
+    var path: BallFlightPath? { BallFlight.path(for: flight) }
+    var faceKind: ClubFaceKind { ClubFaceKind(club: club) }
+
+    init(shot: StoredShot, number: Int? = nil) {
+        id = shot.id
+        club = shot.club
+        title = ClubMetrics.label(shot.club)
+        let when = shot.date.formatted(.dateTime.month().day().hour().minute())
+        subtitle = number.map { "Shot \($0) · \(when)" } ?? when
+        let record = shot.record
+        flight = BallFlightInput(record: record)
+        strike = FaceStrike(impactOffset: shot.impactOffset, impactHeight: shot.impactHeight)
+        let shown: [ShotMetric] = [.carry, .total, .ballSpeed, .clubSpeed, .smashFactor, .launchAngle,
+                                   .spinRate, .spinAxis, .maxHeight, .carrySide, .attackAngle, .clubPath,
+                                   .faceAngle, .faceToPath, .dynamicLoft, .curve]
+        stats = shown.compactMap { (metric: ShotMetric) -> Stat? in
+            guard let value = record.value(metric) else { return nil }
+            return Stat(label: metric.label, value: Self.format(metric, value))
+        }
+    }
+
+    init(holeShot shot: Scorecard.HoleShot, number: Int, hole: Int?) {
+        id = "hole\(hole ?? 0)#\(number)"
+        club = shot.club
+        title = shot.club.map(ClubMetrics.label) ?? "Shot \(number)"
+        subtitle = hole.map { "Hole \($0) · Shot \(number)" } ?? "Shot \(number)"
+        let m = shot.measurement
+        flight = BallFlightInput(ballSpeed: m?.ballSpeed, launchAngle: m?.launchAngle, spinRate: m?.spinRate,
+                                 carry: m?.carry, carrySide: m?.carrySide, curve: m?.curve,
+                                 total: m?.total ?? shot.total)
+        strike = nil
+        let pairs: [(ShotMetric, Double?)] = [
+            (.carry, m?.carry), (.total, m?.total ?? shot.total), (.ballSpeed, m?.ballSpeed), (.clubSpeed, m?.clubSpeed),
+            (.launchAngle, m?.launchAngle), (.spinRate, m?.spinRate), (.carrySide, m?.carrySide), (.curve, m?.curve),
+        ]
+        stats = pairs.compactMap { (pair: (ShotMetric, Double?)) -> Stat? in
+            let metric = pair.0
+            guard let raw = pair.1 else { return nil }
+            return Stat(label: metric.label, value: Self.format(metric, metric.display(raw)))
+        }
+    }
+
+    /// Sides read as left/right instead of a sign.
+    private static func format(_ metric: ShotMetric, _ value: Double) -> String {
+        switch metric {
+        case .carrySide, .totalSide, .curve:
+            let yards = Int(abs(value).rounded())
+            return yards == 0 ? "On line" : "\(yards) yd \(value > 0 ? "R" : "L")"
+        default:
+            return metric.format(value)
+        }
+    }
+}
+
+/// A shot's own page: the flight replayed, the strike on the face, and the numbers.
+struct ShotDetailView: View {
+    let snapshot: ShotSnapshot
+    /// Other strikes to show faintly on the face, for context (same club, same session).
+    var otherStrikes: [FaceStrike] = []
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Text(snapshot.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let path = snapshot.path {
+                    BallFlightCard(path: path)
+                } else {
+                    DashboardCard(title: "Ball flight", subtitle: "TrackMan didn't measure enough of this shot to fly it.", headline: nil, showsChevron: false) {
+                        EmptyView()
+                    }
+                }
+                if let strike = snapshot.strike {
+                    ClubFaceCard(kind: snapshot.faceKind, strike: strike, others: otherStrikes)
+                }
+                if !snapshot.stats.isEmpty {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        ForEach(snapshot.stats) { stat in
+                            StatTile(label: stat.label, value: stat.value)
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle(snapshot.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Ball flight
+
+/// Which way the flight is drawn.
+enum FlightCamera: String, CaseIterable, Identifiable {
+    case behind = "Behind"
+    case side = "Side"
+    case above = "Above"
+    var id: String { rawValue }
+}
+
+/// The shot replayed: the ball traces its flight and rolls out, then the
+/// carry, total and apex are labeled. Tap Replay to fly it again.
+struct BallFlightCard: View {
+    let path: BallFlightPath
+    @State private var camera: FlightCamera = .behind
+    @State private var startedAt = Date()
+    @State private var finished = false
+
+    /// Faster than real time, so a drive isn't a ten-second wait.
+    private static let speed = 1.6
+
+    var body: some View {
+        DashboardCard(title: "Ball flight", subtitle: subtitle, headline: nil, showsChevron: false) {
+            Picker("View", selection: $camera) {
+                ForEach(FlightCamera.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+
+            TimelineView(.animation(minimumInterval: nil, paused: finished)) { timeline in
+                let elapsed = finished ? path.duration : timeline.date.timeIntervalSince(startedAt) * Self.speed
+                BallFlightCanvas(path: path, camera: camera, time: min(elapsed, path.duration),
+                                 showLabels: elapsed >= path.duration)
+                    .onChange(of: elapsed >= path.duration) { _, done in
+                        if done { finished = true }
+                    }
+            }
+            .frame(height: 260)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityLabel(accessibilitySummary)
+
+            HStack {
+                Text(legend).font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    startedAt = Date()
+                    finished = false
+                } label: {
+                    Label("Replay", systemImage: "arrow.counterclockwise")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .onAppear {
+            startedAt = Date()
+            finished = false
+        }
+    }
+
+    private var subtitle: String {
+        "\(yards(path.landing.x)) carry · \(yards(path.apex.z)) high · \(String(format: "%.1f", path.landing.time)) s hang time"
+    }
+
+    private var legend: String {
+        let side = Units.yards(fromMeters: path.finish.y)
+        let sideText = abs(side) < 0.5 ? "on line" : "\(Int(abs(side).rounded())) yd \(side > 0 ? "right" : "left")"
+        return "Finished \(yards(path.finish.x)) out, \(sideText)"
+    }
+
+    private var accessibilitySummary: String {
+        "Ball flight. Carry \(yards(path.landing.x)), total \(yards(path.finish.x)), apex \(yards(path.apex.z))."
+    }
+
+    private func yards(_ meters: Double) -> String {
+        "\(Int(Units.yards(fromMeters: meters).rounded())) yd"
+    }
+}
+
+/// Draws the path at one moment, from one camera.
+struct BallFlightCanvas: View {
+    let path: BallFlightPath
+    let camera: FlightCamera
+    let time: Double
+    let showLabels: Bool
+
+    private static let sky = [Color(red: 0.55, green: 0.75, blue: 0.93), Color(red: 0.85, green: 0.92, blue: 0.97)]
+    private static let grass = [Color(red: 0.36, green: 0.62, blue: 0.30), Color(red: 0.20, green: 0.45, blue: 0.20)]
+    private static let fairwayStripe = Color(red: 0.45, green: 0.72, blue: 0.36)
+
+    var body: some View {
+        Canvas { context, size in
+            let projection = Projection(path: path, camera: camera, size: size)
+            drawScene(&context, size: size, projection: projection)
+
+            // The whole flight, faintly, then the part flown so far.
+            let ghost = line(path.points, projection)
+            context.stroke(ghost, with: .color(.white.opacity(0.28)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+            let trail = path.trail(until: time)
+            context.stroke(line(trail, projection), with: .color(Theme.flag),
+                           style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+
+            // Shadow on the ground, then the ball.
+            let ball = path.position(at: time)
+            if camera == .behind {
+                let shadow = projection.point(FlightPoint(time: ball.time, x: ball.x, y: ball.y, z: 0))
+                context.fill(Path(ellipseIn: CGRect(x: shadow.x - 4, y: shadow.y - 1.5, width: 8, height: 3)),
+                             with: .color(.black.opacity(0.25)))
+            }
+            let at = projection.point(ball)
+            let radius = projection.ballRadius(ball)
+            context.fill(Path(ellipseIn: CGRect(x: at.x - radius, y: at.y - radius, width: radius * 2, height: radius * 2)),
+                         with: .color(.white))
+            context.stroke(Path(ellipseIn: CGRect(x: at.x - radius, y: at.y - radius, width: radius * 2, height: radius * 2)),
+                           with: .color(.black.opacity(0.35)), lineWidth: 0.75)
+
+            if showLabels { drawLabels(&context, projection: projection) }
+        }
+    }
+
+    private func line(_ points: [FlightPoint], _ projection: Projection) -> Path {
+        Path { p in
+            for (index, point) in points.enumerated() {
+                let screen = projection.point(point)
+                if index == 0 { p.move(to: screen) } else { p.addLine(to: screen) }
+            }
+        }
+    }
+
+    private func drawScene(_ context: inout GraphicsContext, size: CGSize, projection: Projection) {
+        let full = CGRect(origin: .zero, size: size)
+        switch camera {
+        case .behind, .side:
+            let horizon = projection.horizonY
+            context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: horizon)),
+                         with: .linearGradient(Gradient(colors: Self.sky), startPoint: .zero, endPoint: CGPoint(x: 0, y: horizon)))
+            context.fill(Path(CGRect(x: 0, y: horizon, width: size.width, height: size.height - horizon)),
+                         with: .linearGradient(Gradient(colors: Self.grass), startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: size.height)))
+        case .above:
+            context.fill(Path(full), with: .linearGradient(Gradient(colors: Array(Self.grass.reversed())),
+                                                            startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+        }
+
+        let far = projection.farthest
+        // A generic fairway down the target line.
+        if camera != .side {
+            let halfWidth = projection.fairwayHalfWidth
+            let corners = [FlightPoint(time: 0, x: 0, y: -halfWidth * 0.6, z: 0),
+                           FlightPoint(time: 0, x: far, y: -halfWidth, z: 0),
+                           FlightPoint(time: 0, x: far, y: halfWidth, z: 0),
+                           FlightPoint(time: 0, x: 0, y: halfWidth * 0.6, z: 0)]
+            context.fill(Path { p in
+                p.addLines(corners.map(projection.point))
+                p.closeSubpath()
+            }, with: .color(Self.fairwayStripe.opacity(0.55)))
+            context.stroke(line([FlightPoint(time: 0, x: 0, y: 0, z: 0), FlightPoint(time: 0, x: far, y: 0, z: 0)], projection),
+                           with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+        }
+
+        // Yardage markers every 50 yards (25 for short shots).
+        let stepYards = Units.yards(fromMeters: far) > 140 ? 50.0 : 25.0
+        var yardage = stepYards
+        var lastLabelY = CGFloat.infinity
+        markers: while yardage / Units.yardsPerMeter < far {
+            let x = yardage / Units.yardsPerMeter
+            let label = Text("\(Int(yardage))").font(.caption2.weight(.semibold)).foregroundColor(.white.opacity(0.85))
+            yardage += stepYards
+            switch camera {
+            case .behind, .above:
+                let edge = projection.fairwayHalfWidth * 1.25
+                let a = projection.point(FlightPoint(time: 0, x: x, y: -edge, z: 0))
+                let b = projection.point(FlightPoint(time: 0, x: x, y: edge, z: 0))
+                // Far markers crowd the horizon from behind; stop when they would overlap.
+                guard lastLabelY - b.y >= 12 else { break markers }
+                lastLabelY = b.y
+                context.stroke(Path { $0.move(to: a); $0.addLine(to: b) }, with: .color(.white.opacity(0.35)), lineWidth: 1)
+                context.draw(label, at: CGPoint(x: b.x + 4, y: b.y), anchor: .leading)
+            case .side:
+                let p = projection.point(FlightPoint(time: 0, x: x, y: 0, z: 0))
+                context.stroke(Path { $0.move(to: p); $0.addLine(to: CGPoint(x: p.x, y: p.y + 5)) }, with: .color(.white.opacity(0.6)), lineWidth: 1)
+                context.draw(label, at: CGPoint(x: p.x, y: p.y + 7), anchor: .top)
+            }
+        }
+    }
+
+    private func drawLabels(_ context: inout GraphicsContext, projection: Projection) {
+        func yards(_ meters: Double) -> String { "\(Int(Units.yards(fromMeters: meters).rounded()))" }
+        func tag(_ text: String, at point: CGPoint, anchor: UnitPoint) {
+            let label = Text(text).font(.caption.weight(.bold)).foregroundColor(Theme.ink)
+            let resolved = context.resolve(label)
+            let size = resolved.measure(in: CGSize(width: 200, height: 40))
+            let origin = CGPoint(x: point.x - size.width * anchor.x - 5, y: point.y - size.height * anchor.y - 2)
+            let box = CGRect(origin: origin, size: CGSize(width: size.width + 10, height: size.height + 4))
+            context.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(.white.opacity(0.9)))
+            context.draw(resolved, at: CGPoint(x: box.midX, y: box.midY), anchor: .center)
+        }
+
+        let landing = projection.point(path.landing)
+        context.fill(Path(ellipseIn: CGRect(x: landing.x - 3, y: landing.y - 3, width: 6, height: 6)), with: .color(Theme.flag))
+        tag("Carry \(yards(path.landing.x))", at: CGPoint(x: landing.x, y: landing.y - 8), anchor: .bottom)
+
+        if path.hasRoll {
+            let finish = projection.point(path.finish)
+            tag("Total \(yards(path.finish.x))", at: CGPoint(x: finish.x, y: finish.y + 8), anchor: .top)
+        }
+        if camera != .above {
+            let apex = projection.point(path.apex)
+            tag("Apex \(yards(path.apex.z))", at: CGPoint(x: apex.x, y: apex.y - 8), anchor: .bottom)
+        }
+    }
+}
+
+/// Maps a point in meters to the canvas for one camera, framed so the
+/// whole shot fits.
+private struct Projection {
+    let camera: FlightCamera
+    let size: CGSize
+    /// Downrange meters the scene covers.
+    let farthest: Double
+    let horizonY: CGFloat
+
+    /// Half the width of the drawn fairway, meters.
+    let fairwayHalfWidth: Double
+
+    // Behind: a camera raised a little behind the tee, like a tracer shot on TV.
+    private var back = 0.0
+    private var eye = 1.5
+    private var focal = 1.0
+
+    // Side and above: a flat scale.
+    private var scale = 1.0
+    private var originX: CGFloat = 0
+    private var originY: CGFloat = 0
+
+    init(path: BallFlightPath, camera: FlightCamera, size: CGSize) {
+        self.camera = camera
+        self.size = size
+        let reach = max(path.points.map(\.x).max() ?? 1, 10)
+        farthest = reach * 1.12
+        fairwayHalfWidth = min(22, max(10, reach * 0.08))
+        let w = Double(size.width), h = Double(size.height)
+
+        switch camera {
+        case .behind:
+            // Locals first: closures can't read self before init finishes.
+            let cameraBack = max(8, reach * 0.15)
+            let cameraEye = max(1.5, reach * 0.07)
+            let apex = path.apex
+            // Tee at 90% down the canvas, apex at 12%: solve for focal length and horizon.
+            let teeTerm = cameraEye / cameraBack
+            let apexTerm = max(apex.z - cameraEye, 1) / (apex.x + cameraBack)
+            var f = 0.78 * h / (teeTerm + apexTerm)
+            // Keep the widest point of the shot inside the frame.
+            let widest = path.points.map { abs($0.y) / ($0.x + cameraBack) }.max() ?? 0
+            if widest > 0 { f = min(f, 0.44 * w / widest) }
+            back = cameraBack
+            eye = cameraEye
+            focal = f
+            horizonY = CGFloat(0.9 * h - f * teeTerm)
+        case .side:
+            let top = max(path.apex.z, 5)
+            scale = min((w - 24) / farthest, (h * 0.68) / top)
+            originX = 12
+            originY = CGFloat(h * 0.82)
+            horizonY = originY
+        case .above:
+            let (left, right) = path.lateralExtent
+            let wide = max(-left, right, 15) * 2.4
+            scale = min((h - 24) / farthest, w / wide)
+            originX = CGFloat(w / 2)
+            originY = CGFloat(h - 12)
+            horizonY = 0
+        }
+    }
+
+    func point(_ p: FlightPoint) -> CGPoint {
+        switch camera {
+        case .behind:
+            let depth = max(p.x + back, 0.5)
+            return CGPoint(x: Double(size.width) / 2 + focal * p.y / depth,
+                           y: Double(horizonY) + focal * (eye - p.z) / depth)
+        case .side:
+            return CGPoint(x: originX + CGFloat(p.x * scale), y: originY - CGFloat(p.z * scale))
+        case .above:
+            return CGPoint(x: originX + CGFloat(p.y * scale), y: originY - CGFloat(p.x * scale))
+        }
+    }
+
+    /// The ball shrinks into the distance when seen from behind.
+    func ballRadius(_ p: FlightPoint) -> CGFloat {
+        guard camera == .behind else { return 4 }
+        return CGFloat(min(7, max(2.5, focal * 0.12 / (p.x + back))))
+    }
+}
+
+// MARK: - Club face
+
+/// The strike drawn on a club face, with what it means.
+struct ClubFaceCard: View {
+    let kind: ClubFaceKind
+    let strike: FaceStrike
+    var others: [FaceStrike] = []
+
+    var body: some View {
+        DashboardCard(title: "Strike", subtitle: strike.summary, headline: nil, showsChevron: false) {
+            ClubFaceView(kind: kind, strikes: others, highlight: strike)
+                .frame(height: 190)
+            if let effect = strike.effect(on: kind) {
+                Text(effect).font(.footnote).foregroundStyle(.secondary)
+            }
+            if !others.isEmpty {
+                Text("Faint dots are your other strikes with this club in the same session.")
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+    }
+}
+
+/// A club face, drawn to scale in millimeters, with impact locations on
+/// it. Heel on the left and toe on the right, matching the strike map.
+struct ClubFaceView: View {
+    let kind: ClubFaceKind
+    var strikes: [FaceStrike] = []
+    var highlight: FaceStrike? = nil
+
+    var body: some View {
+        Canvas { context, size in
+            let face = kind.faceSize
+            let all = strikes + (highlight.map { [$0] } ?? [])
+            // Leave room for strikes that land off the drawn face.
+            let spanX = max(face.width + 36, (all.map { abs($0.toe) }.max() ?? 0) * 2 + 16)
+            let spanY = max(face.height + 30, (all.map { abs($0.high) }.max() ?? 0) * 2 + 16)
+            let mm = min(Double(size.width) / spanX, Double(size.height - 18) / spanY)
+            let center = CGPoint(x: size.width / 2 + 6, y: (size.height - 18) / 2)
+            func point(_ toe: Double, _ high: Double) -> CGPoint {
+                CGPoint(x: center.x + CGFloat(toe * mm), y: center.y - CGFloat(high * mm))
+            }
+
+            let w = face.width, h = face.height
+            let outline = facePath(width: w, height: h, point: point)
+
+            // Hosel, on the heel side.
+            let hoselBase = point(-w / 2 + 4, h * 0.2)
+            let hoselTop = point(-w / 2 - 10, h * 0.2 + 16)
+            if kind != .putter {
+                context.stroke(Path { $0.move(to: hoselBase); $0.addLine(to: hoselTop) },
+                               with: .color(Color(white: 0.45)), style: StrokeStyle(lineWidth: CGFloat(9 * mm), lineCap: .round))
+            } else {
+                let shaftBase = point(-w / 2 + 12, h / 2)
+                context.stroke(Path { $0.move(to: shaftBase); $0.addLine(to: point(-w / 2 + 6, h / 2 + 20)) },
+                               with: .color(Color(white: 0.45)), style: StrokeStyle(lineWidth: CGFloat(5 * mm), lineCap: .round))
+            }
+
+            context.fill(outline, with: .linearGradient(
+                Gradient(colors: [Color(white: 0.78), Color(white: 0.55)]),
+                startPoint: point(0, h / 2), endPoint: point(0, -h / 2)))
+            context.stroke(outline, with: .color(Color(white: 0.35)), lineWidth: 1.5)
+
+            // Score lines across the middle of the face.
+            var context2 = context
+            context2.clip(to: outline)
+            let grooves = kind == .driver || kind == .wood || kind == .hybrid ? 4 : (kind == .putter ? 0 : 10)
+            if grooves > 0 {
+                let spacing = (h * 0.7) / Double(grooves)
+                for i in 0..<grooves {
+                    let y = -h * 0.35 + spacing * (Double(i) + 0.5)
+                    context2.stroke(Path { $0.move(to: point(-w * 0.32, y)); $0.addLine(to: point(w * 0.32, y)) },
+                                    with: .color(Color(white: 0.4).opacity(0.45)), lineWidth: 1)
+                }
+            }
+
+            // The sweet spot: center cross and the "centered" ring.
+            let ring = FaceStrike.centeredWithin * mm
+            context2.stroke(Path(ellipseIn: CGRect(x: center.x - ring, y: center.y - ring, width: ring * 2, height: ring * 2)),
+                            with: .color(Theme.pine.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            context2.stroke(Path { p in
+                p.move(to: point(-3, 0)); p.addLine(to: point(3, 0))
+                p.move(to: point(0, -3)); p.addLine(to: point(0, 3))
+            }, with: .color(Color(white: 0.25)), lineWidth: 1)
+
+            // Strikes: the others faint, the highlighted one bold on top.
+            for strike in strikes {
+                let p = point(strike.toe, strike.high)
+                context.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)),
+                             with: .color((strike.isCentered ? Theme.pine : Theme.flag).opacity(highlight == nil ? 0.85 : 0.4)))
+            }
+            if let highlight {
+                let p = point(highlight.toe, highlight.high)
+                // A ball-sized mark: 42.7 mm across.
+                let r = CGFloat(21.35 * mm)
+                context.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
+                             with: .color(.white.opacity(0.25)))
+                context.stroke(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
+                               with: .color(.white.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                context.fill(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)), with: .color(Theme.flag))
+                context.stroke(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)), with: .color(.white), lineWidth: 2)
+            }
+
+            let labelY = size.height - 8
+            context.draw(Text("Heel").font(.caption2.weight(.semibold)).foregroundColor(.secondary),
+                         at: CGPoint(x: point(-w / 2, 0).x, y: labelY), anchor: .leading)
+            context.draw(Text("Toe").font(.caption2.weight(.semibold)).foregroundColor(.secondary),
+                         at: CGPoint(x: point(w / 2, 0).x, y: labelY), anchor: .trailing)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(highlight.map { "Strike: \($0.summary)" } ?? "Strike map, \(strikes.count) strikes")
+    }
+
+    /// The face outline for the club kind, centered on (0, 0) in mm.
+    private func facePath(width w: Double, height h: Double, point: (Double, Double) -> CGPoint) -> Path {
+        switch kind {
+        case .driver, .wood, .hybrid:
+            // Rounded, a little taller at the toe.
+            return Path { p in
+                p.move(to: point(-w / 2 + 8, -h / 2))
+                p.addLine(to: point(w / 2 - 14, -h / 2))
+                p.addQuadCurve(to: point(w / 2, -h / 2 + 18), control: point(w / 2, -h / 2))
+                p.addCurve(to: point(w / 2 - 22, h / 2 + 2), control1: point(w / 2 + 2, h / 2 - 6), control2: point(w / 2 - 6, h / 2 + 2))
+                p.addCurve(to: point(-w / 2 + 6, h / 2 - 12), control1: point(-w / 6, h / 2 + 2), control2: point(-w / 2 + 14, h / 2 - 6))
+                p.addQuadCurve(to: point(-w / 2 + 8, -h / 2), control: point(-w / 2 - 4, -h / 2 + 6))
+                p.closeSubpath()
+            }
+        case .iron, .wedge:
+            // Straight leading edge, low heel, high rounded toe.
+            let heelTop = h / 2 - h * 0.28
+            return Path { p in
+                p.move(to: point(-w / 2, -h / 2))
+                p.addLine(to: point(w / 2 - 10, -h / 2))
+                p.addQuadCurve(to: point(w / 2, -h / 2 + 12), control: point(w / 2, -h / 2))
+                p.addQuadCurve(to: point(w / 2 - 16, h / 2), control: point(w / 2 + 2, h / 2))
+                p.addLine(to: point(-w / 2 + 4, heelTop))
+                p.addQuadCurve(to: point(-w / 2, heelTop - 6), control: point(-w / 2, heelTop))
+                p.closeSubpath()
+            }
+        case .putter:
+            return Path(roundedRect: CGRect(origin: point(-w / 2, h / 2),
+                                            size: CGSize(width: point(w / 2, 0).x - point(-w / 2, 0).x,
+                                                         height: point(0, -h / 2).y - point(0, h / 2).y)),
+                        cornerRadius: 4)
+        }
+    }
+}
+
+// MARK: - Session shot list
+
+/// Every shot in one practice session, in the order hit. Tap one to replay it.
+struct SessionShotsView: View {
+    let session: StoredActivity
+    @Query private var shots: [StoredShot]
+
+    init(session: StoredActivity) {
+        self.session = session
+        let id = session.id
+        _shots = Query(filter: #Predicate<StoredShot> { $0.activityID == id }, sort: \StoredShot.date)
+    }
+
+    /// Shots in hit order. Ids end in "#<index>", which beats timestamps
+    /// that TrackMan sometimes leaves equal.
+    private var ordered: [StoredShot] {
+        shots.sorted { index(of: $0) < index(of: $1) }
+    }
+
+    private func index(of shot: StoredShot) -> Int {
+        shot.id.split(separator: "#").last.flatMap { Int($0) } ?? 0
+    }
+
+    var body: some View {
+        List {
+            if shots.isEmpty {
+                Text("No shots synced for this session yet. Pull to refresh on Home.").foregroundStyle(.secondary)
+            }
+            Section {
+                ForEach(Array(ordered.enumerated()), id: \.element.id) { position, shot in
+                    NavigationLink {
+                        ShotDetailView(snapshot: ShotSnapshot(shot: shot, number: position + 1),
+                                       otherStrikes: strikes(club: shot.club, except: shot.id))
+                    } label: {
+                        SessionShotRow(number: position + 1, shot: shot)
+                    }
+                }
+            } footer: {
+                if !shots.isEmpty { Text("Carry, ball speed and side. Tap a shot to replay its flight.") }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle(Metrics.kindLabel(session.kind ?? session.typename))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func strikes(club: String, except id: String) -> [FaceStrike] {
+        shots.filter { $0.club == club && $0.id != id }.compactMap {
+            FaceStrike(impactOffset: $0.impactOffset, impactHeight: $0.impactHeight)
+        }
+    }
+}
+
+struct SessionShotRow: View {
+    let number: Int
+    let shot: StoredShot
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("\(number)")
+                .font(.footnote.weight(.bold)).monospacedDigit()
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 24)
+                .background(Capsule().fill(Theme.range))
+            Text(ClubMetrics.label(shot.club)).foregroundStyle(Theme.ink)
+            Spacer()
+            Text(Format.yards(shot.carry.map(Units.yards(fromMeters:))) ?? "–")
+                .monospacedDigit().frame(width: 60, alignment: .trailing)
+            Text(Format.mph(shot.ballSpeed.map { $0 * Units.mphPerMetersPerSecond }) ?? "–")
+                .monospacedDigit().foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
+            Text(side).font(.footnote).monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+        }
+    }
+
+    private var side: String {
+        guard let side = shot.carrySide.map(Units.yards(fromMeters:)) else { return "" }
+        let yards = Int(abs(side).rounded())
+        return yards == 0 ? "–" : "\(yards)\(side > 0 ? "R" : "L")"
+    }
+}
