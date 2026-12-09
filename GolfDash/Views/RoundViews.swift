@@ -19,8 +19,15 @@ struct RoundsView: View {
 /// Every finished round, newest first, with scoring averages on top.
 struct RoundsListView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
+    @AppStorage(RoundWindow.strokesKey) private var savedStrokesWindow = RoundWindow.all.rawValue
 
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
+
+    /// The "Where you lose strokes" time frame, kept with the full breakdown's.
+    private var strokesWindow: Binding<RoundWindow> {
+        Binding(get: { RoundWindow(rawValue: savedStrokesWindow) ?? .all },
+                set: { savedStrokesWindow = $0.rawValue })
+    }
     private var eighteens: [Int] { rounds.filter { $0.holesPlayed == 18 }.compactMap(\.grossScore) }
     private var nines: [Int] { rounds.filter { $0.holesPlayed == 9 }.compactMap(\.grossScore) }
 
@@ -70,10 +77,16 @@ struct RoundsListView: View {
                         .listRowBackground(Color.clear)
                     }
                     Section {
+                        RoundWindowPicker(window: strokesWindow)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         NavigationLink {
                             StrokesDetailView()
                         } label: {
-                            StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes)), showsChevron: false)
+                            let window = strokesWindow.wrappedValue
+                            StrokesGainedCard(report: StrokesGained.analyze(window.select(rounds, date: \.date).map(\.holes)),
+                                              showsChevron: false, window: window)
                         }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)

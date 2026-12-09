@@ -71,9 +71,9 @@ struct RoundTrendsView: View {
                     }
                     TrendChartCard(report: report, metric: $metric)
                     NavigationLink {
-                        StrokesDetailView()
+                        StrokesDetailView(window: RoundWindow(rawValue: range.rawValue))
                     } label: {
-                        StrokesGainedCard(report: report.strokes, showsChevron: true)
+                        StrokesGainedCard(report: report.strokes, showsChevron: true, window: RoundWindow(rawValue: range.rawValue))
                     }
                     .buttonStyle(.plain)
                     Text("Early and recent compare the first half of the rounds in this time frame with the second half. Rounds of 9 holes are scaled to 18. \(report.rounds) rounds.")

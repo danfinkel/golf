@@ -14,7 +14,8 @@ golf data, in four tabs along the bottom:
   scorecard. "Where you lose strokes" splits strokes gained into driving,
   approach, short game and putting against an approximate tour baseline,
   with approach proximity, putting by length, scrambling and par-type
-  scoring.
+  scoring, for the last 5 rounds or a time frame (1M to all). Penalty
+  strokes get their own bar, shown only when there were any.
 - **Bag**: club gapping from practice: median carry and the middle half of
   shots per club, gaps flagged as overlapping, tight or wide, and the least
   consistent club.
