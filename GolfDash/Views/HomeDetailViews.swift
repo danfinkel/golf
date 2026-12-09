@@ -168,7 +168,7 @@ struct HandicapDetailView: View {
     }
 
     private var changeDetail: String? {
-        guard let start = range.start ?? shown.first?.date else { return nil }
+        guard let start = range.start() ?? shown.first?.date else { return nil }
         return "Since \(start.formatted(.dateTime.month().day().year()))"
     }
 
@@ -176,7 +176,7 @@ struct HandicapDetailView: View {
         // Baseline: the handicap just before the range starts, or the first
         // value in it. Not `previous` on the first record: for a new player
         // TrackMan sets that to its 54.0 starting placeholder.
-        let before = range.start.flatMap { start in history.last { $0.date < start }?.value }
+        let before = range.start().flatMap { start in history.last { $0.date < start }?.value }
         guard let first = before ?? shown.first?.value, let last = shown.last?.value, !shown.isEmpty else { return nil }
         let delta = last - first
         if abs(delta) < 0.05 { return "No change" }
