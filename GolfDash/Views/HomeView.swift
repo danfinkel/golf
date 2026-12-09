@@ -144,6 +144,12 @@ struct HomeView: View {
                 .padding()
             }
             .background(Theme.ground.ignoresSafeArea())
+            .navigationDestination(for: CalendarDayRoute.self) { route in
+                DayDetailView(day: route.day)
+            }
+            .navigationDestination(for: PracticeSessionRoute.self) { route in
+                PracticeSessionPage(activityID: route.activityID)
+            }
             .navigationTitle(session.displayName.map { "Hi, \($0)" } ?? "Home")
             .refreshable { await sync.sync(session: session, context: context) }
             .toolbar {
@@ -166,6 +172,17 @@ struct HomeView: View {
             }
         }
     }
+}
+
+/// Opens one calendar day. Registered on Home's navigation stack.
+struct CalendarDayRoute: Hashable {
+    let day: Date
+}
+
+/// Opens one practice session's shots, by activity id. Registered on
+/// Home's navigation stack, which is where the day page lives.
+struct PracticeSessionRoute: Hashable {
+    let activityID: String
 }
 
 /// A month grid. Practice days fill green, darker with more swings; round
@@ -217,9 +234,9 @@ struct MonthCalendarCard: View {
                     let cell = DayCell(day: day, intensity: Double(day.swings) / Double(maxSwings),
                                        isToday: calendar.isDateInToday(day.day))
                     if day.isActive {
-                        NavigationLink {
-                            DayDetailView(day: day.day)
-                        } label: {
+                        // A value link: HomeView owns the destination, so the
+                        // day page doesn't belong to a cell of this lazy grid.
+                        NavigationLink(value: CalendarDayRoute(day: day.day)) {
                             cell
                         }
                         .buttonStyle(.plain)
