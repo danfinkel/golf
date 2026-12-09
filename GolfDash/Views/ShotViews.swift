@@ -638,6 +638,13 @@ struct SessionShotsView: View {
             if shots.isEmpty {
                 Text("No shots synced for this session yet. Pull to refresh on Home.").foregroundStyle(.secondary)
             }
+            if !shots.isEmpty {
+                Section {
+                    AskCoachButton(subject: .session(session))
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
             Section {
                 ForEach(Array(ordered.enumerated()), id: \.element.id) { position, shot in
                     NavigationLink {

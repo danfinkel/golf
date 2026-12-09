@@ -34,8 +34,18 @@ TrackMan, or a full 9 or 18 holes.
 
 Data is cached on the phone (SwiftData) and refreshed incrementally. Practice
 shots are downloaded once per session, so the first sync after installing
-takes longer. There is
-no backend.
+takes longer. TrackMan data never goes to a server of ours, except the
+summaries you choose to share on the feed or send to the coach (below).
+
+**Ask the coach.** A round's page and a practice session's page have an
+"Ask the coach" card. It opens a short chat with Claude about that round or
+session. The phone sends a text summary (the round's stats, scorecard and
+strokes gained, or the session's per-club averages and spread) next to the
+same numbers from your recent rounds or the last 90 days of practice, so
+answers compare with your own norm. It goes through the `ask-coach`
+Supabase Edge Function, which holds the Anthropic API key and limits each
+person to a number of questions a day and a dollar budget a month. It needs
+the Feed tab's sign-in. Setup is in `supabase/README.md`.
 
 The project, target and bundle id keep the working name `GolfDash`, so an
 installed copy updates in place and stays signed in. The home-screen name,

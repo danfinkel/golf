@@ -1,4 +1,4 @@
-# Supabase backend for the social feed
+# Supabase backend for the social feed and the coach
 
 The social feed (follows, shared rounds and practice sessions, kudos and
 comments) runs on Supabase. The database holds only **summaries** that the
@@ -41,7 +41,7 @@ to the owner alone. Kudos and comments follow their post's visibility.
 
 ## Tests
 
-`tests/rls_test.sql` signs in as four test users and checks 37 rules, such as
+`tests/rls_test.sql` signs in as four test users and checks 52 rules, such as
 "a pending follower cannot see a Followers post" and "a blocked user cannot
 find you". It runs in one transaction and rolls back.
 
@@ -99,3 +99,32 @@ Release builds never show this form; real users use Google or Apple.
 2. In Supabase, turn on the **Apple** provider and add `com.danfinkel.golfdash`
    as an authorized client id.
 3. Set `SIGN_IN_WITH_APPLE_ENABLED = YES` in `Config/Social.xcconfig`.
+
+## Ask the coach (Claude)
+
+The "Ask the coach" chat on round and session pages calls the `ask-coach`
+Edge Function (`functions/ask-coach/index.ts`). The app sends a text summary
+of one round or session plus the player's recent baseline; the function
+checks the signed-in user, claims one question against their caps, asks
+Claude (`claude-opus-5-5`, low effort), and records the tokens and cost in
+`ai_usage`. The Anthropic API key exists only as a Supabase secret.
+
+Caps, per user: questions in the last 24 hours (`AI_DAILY_QUESTIONS`,
+default 20) and dollars per calendar month in UTC (`AI_MONTHLY_BUDGET_USD`,
+default 5). A typical question with its summary costs about one to three
+cents. A chat holds up to seven questions.
+
+Set it up once, with the Supabase CLI linked to the project (see "Apply the
+database"):
+
+1. Apply `migrations/20261209000000_ask_coach.sql` (SQL editor, or
+   `supabase db push`).
+2. Create an API key in the Claude Console (platform.claude.com, API keys),
+   then store it: `supabase secrets set ANTHROPIC_API_KEY=sk-ant-...`
+   Optionally `supabase secrets set AI_DAILY_QUESTIONS=20 AI_MONTHLY_BUDGET_USD=5`.
+3. Deploy: `supabase functions deploy ask-coach --no-verify-jwt`.
+   The function checks the user's session token itself, so the gateway check
+   is off; that also keeps it working with the new publishable keys.
+
+To see spending: `select user_id, count(*), sum(cost_micros) / 1e6 as dollars
+from ai_usage where created_at > date_trunc('month', now()) group by user_id;`
