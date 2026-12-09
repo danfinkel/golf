@@ -536,21 +536,15 @@ struct DayDetailView: View {
             if !sessions.isEmpty {
                 Section("Practice sessions") {
                     ForEach(sessions) { session in
-                        let sessionShots = shots.filter { $0.activityID == session.id }.map(\.sample)
-                        HStack {
-                            if sessionShots.isEmpty {
+                        let hasShots = shots.contains { $0.activityID == session.id }
+                        if hasShots {
+                            // Only the link in the row: a second button in a
+                            // list row fights the link for the tap.
+                            NavigationLink(value: PracticeSessionRoute(activityID: session.id)) {
                                 SessionRowLabel(session: session)
-                            } else {
-                                // Opens every shot of the session; each one replays its flight.
-                                NavigationLink {
-                                    SessionShotsView(session: session)
-                                } label: {
-                                    SessionRowLabel(session: session)
-                                }
-                                ShareToFeedButton(subject: .session(session, shots: sessionShots))
-                                    .labelStyle(.iconOnly)
-                                    .buttonStyle(.borderless)
                             }
+                        } else {
+                            SessionRowLabel(session: session)
                         }
                     }
                 }

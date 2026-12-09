@@ -648,8 +648,8 @@ struct SessionShotsView: View {
             Section {
                 ForEach(Array(ordered.enumerated()), id: \.element.id) { position, shot in
                     NavigationLink {
-                        ShotDetailView(snapshot: ShotSnapshot(shot: shot, number: position + 1),
-                                       otherStrikes: strikes(club: shot.club, except: shot.id))
+                        // Built when opened, not for every row up front.
+                        SessionShotPage(shot: shot, number: position + 1, session: shots)
                     } label: {
                         SessionShotRow(number: position + 1, shot: shot)
                     }
@@ -662,11 +662,46 @@ struct SessionShotsView: View {
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(Metrics.kindLabel(session.kind ?? session.typename))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !shots.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareToFeedButton(subject: .session(session, shots: shots.map(\.sample)))
+                }
+            }
+        }
+    }
+}
+
+/// One session shot's page, worked out when it opens.
+struct SessionShotPage: View {
+    let shot: StoredShot
+    let number: Int
+    /// Every shot of the session, for the faint strikes on the face.
+    let session: [StoredShot]
+
+    var body: some View {
+        let others = session.filter { $0.club == shot.club && $0.id != shot.id }.compactMap {
+            FaceStrike(impactOffset: $0.impactOffset, impactHeight: $0.impactHeight)
+        }
+        ShotDetailView(snapshot: ShotSnapshot(shot: shot, number: number), otherStrikes: others)
+    }
+}
+
+/// A practice session opened by id from the day page: looks the session up,
+/// so the link carries only a value.
+struct PracticeSessionPage: View {
+    @Query private var matches: [StoredActivity]
+
+    init(activityID: String) {
+        _matches = Query(filter: #Predicate<StoredActivity> { $0.id == activityID })
     }
 
-    private func strikes(club: String, except id: String) -> [FaceStrike] {
-        shots.filter { $0.club == club && $0.id != id }.compactMap {
-            FaceStrike(impactOffset: $0.impactOffset, impactHeight: $0.impactHeight)
+    var body: some View {
+        if let session = matches.first {
+            SessionShotsView(session: session)
+        } else {
+            ContentUnavailableView("Session not found", systemImage: "questionmark.circle",
+                                   description: Text("Pull to refresh on Home and try again."))
         }
     }
 }
