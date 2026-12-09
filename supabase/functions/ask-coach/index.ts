@@ -132,11 +132,24 @@ interface Answered {
 /** The provider is out of quota or rate limited; the message is for the player. */
 class Busy extends Error {}
 
+/** The provider refused or failed; the message (no secrets) is shown to the player. */
+class Upstream extends Error {}
+
+/** Google's error message from an error body, or the start of the body. */
+function geminiMessage(body: string): string {
+  try {
+    const message = (JSON.parse(body) as { error?: { message?: string } }).error?.message;
+    if (message) return message.slice(0, 200);
+  } catch {
+    // not JSON
+  }
+  return body.slice(0, 200);
+}
+
 async function askGemini(apiKey: string, summary: string, messages: IncomingMessage[]): Promise<Answered> {
   const model = Deno.env.get("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL;
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
+  const request = (thinking: boolean) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
@@ -147,16 +160,27 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
           parts: [{ text: message.content }],
         })),
         // Gemini 3 Flash thinks at "high" by default, which can take a long
-        // time to answer; a coach's read of a summary needs little.
-        generationConfig: { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "low" } },
+        // time to answer; a coach's read of a summary needs little. Models
+        // that don't take a thinking level get a request without it.
+        generationConfig: thinking
+          ? { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "low" } }
+          : { maxOutputTokens: 4096 },
       }),
-    },
-  );
+    });
+  let response = await request(true);
+  if (response.status === 400) {
+    const detail = await response.text();
+    console.error(`Gemini 400: ${detail.slice(0, 500)}`);
+    if (/thinking/i.test(detail)) response = await request(false);
+    else throw new Upstream(`Gemini refused the request (400): ${geminiMessage(detail)}`);
+  }
   if (response.status === 429) {
     throw new Busy("Gemini's free quota is used up for now. Try again later, or switch the coach to on-device.");
   }
   if (!response.ok) {
-    throw new Error(`Gemini ${response.status}: ${(await response.text()).slice(0, 500)}`);
+    const detail = await response.text();
+    console.error(`Gemini ${response.status}: ${detail.slice(0, 1000)}`);
+    throw new Upstream(`Gemini error ${response.status}: ${geminiMessage(detail)}`);
   }
   const body = await response.json() as {
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
@@ -286,6 +310,10 @@ Deno.serve(async (request) => {
   } catch (error) {
     await admin.rpc("ai_release_question", { p_usage_id: row.usage_id });
     if (error instanceof Busy) return fail(503, "busy", error.message);
+    if (error instanceof Upstream) {
+      console.error(error.message);
+      return fail(502, "upstream", error.message);
+    }
     if (error instanceof DOMException && error.name === "TimeoutError") {
       console.error(`${ask.provider} timed out after ${Date.now() - started} ms`);
       return fail(504, "timeout", "The coach took too long to answer. Try again, or switch to On this iPhone.");
