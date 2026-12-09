@@ -22,7 +22,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.18.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Shown in every response and log line, to check which version is deployed.
-const VERSION = "2026-12-09.5";
+const VERSION = "2026-12-09.6";
 
 const MODEL = "claude-opus-5-5";
 // Pinned free-tier models, tried in order: Flash, then two Flash-Lites,
@@ -163,11 +163,13 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
   // One deadline for every attempt, so the app (60 s) never waits on us.
   const deadline = Date.now() + GEMINI_TIMEOUT_MS;
 
+  // Each try gets at most this long, so one slow model leaves time for the next.
+  const perTryMs = 18_000;
   const request = (model: string, thinking: boolean) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      signal: AbortSignal.timeout(Math.max(1_000, deadline - Date.now())),
+      signal: AbortSignal.timeout(Math.max(1_000, Math.min(perTryMs, deadline - Date.now()))),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\n${summary}` }] },
         contents: messages.map((message) => ({
@@ -175,35 +177,57 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
           parts: [{ text: message.content }],
         })),
         // Gemini 3 Flash thinks at "high" by default, which can take a long
-        // time to answer; a coach's read of a summary needs little. Models
-        // that don't take a thinking level get a request without it.
+        // time; a coach's read of a summary needs only "minimal" (Google's
+        // setting for chat latency). Answers are short, so cap the output
+        // too. Models that don't take a thinking level get a request without it.
         generationConfig: thinking
-          ? { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "low" } }
-          : { maxOutputTokens: 4096 },
+          ? { maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: "minimal" } }
+          : { maxOutputTokens: 2048 },
       }),
     });
 
-  let response: Response | null = null;
+  type GeminiBody = {
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+    promptFeedback?: { blockReason?: string };
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number };
+    modelVersion?: string;
+  };
+  let body: GeminiBody | null = null;
   let model = models[0];
+  console.log(`Gemini request: ${summary.length + SYSTEM_PROMPT.length} chars of instructions, ${messages.length} messages`);
   attempts: for (model of models) {
     let thinking = true;
     // Two tries per model, with a short pause between, while time allows.
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (Date.now() > deadline - 3_000) break attempts;
       if (attempt > 0) {
         const pause = 800 + Math.random() * 700;
         if (Date.now() + pause > deadline - 5_000) break;
         await new Promise((resolve) => setTimeout(resolve, pause));
       }
-      const current = await request(model, thinking);
+      const tryStarted = Date.now();
+      let current: Response;
+      let text: string;
+      try {
+        current = await request(model, thinking);
+        text = await current.text();
+      } catch (error) {
+        if (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError")) {
+          console.warn(`Gemini ${model} gave no answer in ${Date.now() - tryStarted} ms; trying the next model`);
+          tried.push(`${model} timeout`);
+          continue attempts;
+        }
+        throw error;
+      }
+      const took = Date.now() - tryStarted;
       if (current.status === 400) {
-        const detail = await current.text();
-        console.error(`Gemini ${model} 400: ${detail.slice(0, 500)}`);
-        if (thinking && /thinking/i.test(detail)) {
+        console.error(`Gemini ${model} 400 in ${took} ms: ${text.slice(0, 500)}`);
+        if (thinking && /thinking/i.test(text)) {
           thinking = false;
           attempt--; // not a busy retry
           continue;
         }
-        throw new Upstream(`Gemini refused the request (400): ${geminiMessage(detail)}`);
+        throw new Upstream(`Gemini refused the request (400): ${geminiMessage(text)}`);
       }
       if (current.status === 404) {
         console.error(`Gemini model ${model} not found; trying the next one`);
@@ -211,30 +235,26 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
         continue attempts;
       }
       if (GEMINI_BUSY.has(current.status)) {
-        const detail = await current.text();
-        console.warn(`Gemini ${model} busy (${current.status}), attempt ${attempt + 1}: ${geminiMessage(detail)}`);
+        console.warn(`Gemini ${model} busy (${current.status}) in ${took} ms, attempt ${attempt + 1}: ${geminiMessage(text)}`);
         tried.push(`${model} ${current.status}`);
         continue;
       }
-      response = current;
+      if (!current.ok) {
+        console.error(`Gemini ${model} ${current.status} in ${took} ms: ${text.slice(0, 1000)}`);
+        throw new Upstream(`Gemini error ${current.status}: ${geminiMessage(text)}`);
+      }
+      body = JSON.parse(text) as GeminiBody;
+      console.log(`Gemini ${model} answered in ${took} ms, finish ${body.candidates?.[0]?.finishReason ?? "?"}`);
       break attempts;
     }
   }
-  if (!response) {
-    console.error(`Gemini busy on every model: ${tried.join(", ")}`);
-    throw new Busy(`Gemini is busy right now (tried ${tried.length} times on ${models.length} models). Try again in a minute, or switch the coach to On this iPhone.`);
+  if (!body) {
+    console.error(`Gemini gave no answer: ${tried.join(", ")}`);
+    if (tried.length > 0 && tried.every((entry) => entry.endsWith("timeout"))) {
+      throw new Busy("Gemini is answering too slowly right now. Try again in a minute, or switch the coach to On this iPhone.");
+    }
+    throw new Busy(`Gemini is busy right now (${tried.join(", ")}). Try again in a minute, or switch the coach to On this iPhone.`);
   }
-  if (!response.ok) {
-    const detail = await response.text();
-    console.error(`Gemini ${model} ${response.status}: ${detail.slice(0, 1000)}`);
-    throw new Upstream(`Gemini error ${response.status}: ${geminiMessage(detail)}`);
-  }
-  const body = await response.json() as {
-    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
-    promptFeedback?: { blockReason?: string };
-    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number };
-    modelVersion?: string;
-  };
   const candidate = body.candidates?.[0];
   const text = (candidate?.content?.parts ?? [])
     .filter((part) => !part.thought && typeof part.text === "string")
