@@ -203,7 +203,7 @@ public enum CoachContext {
 
     /// Average and population spread of one metric, in display units.
     static func stats(_ shots: [ShotRecord], _ metric: ShotMetric) -> Stats? {
-        let values = shots.compactMap { $0.value(metric) }.map(metric.display)
+        let values = shots.compactMap { $0.value(metric) }  // already in display units
         guard !values.isEmpty else { return nil }
         let mean = values.reduce(0, +) / Double(values.count)
         let variance = values.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(values.count)
