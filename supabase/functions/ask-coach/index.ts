@@ -22,6 +22,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "claude-opus-5-5";
 const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
+// Give up on Gemini before the app (60 s) does, so the player gets a clear message.
+const GEMINI_TIMEOUT_MS = 45_000;
 
 // US dollars per million tokens. A refusal fallback can be served by another
 // model, so price whatever model answered, and the default model otherwise.
@@ -137,13 +139,16 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\n${summary}` }] },
         contents: messages.map((message) => ({
           role: message.role === "assistant" ? "model" : "user",
           parts: [{ text: message.content }],
         })),
-        generationConfig: { maxOutputTokens: 4096 },
+        // Gemini 3 Flash thinks at "high" by default, which can take a long
+        // time to answer; a coach's read of a summary needs little.
+        generationConfig: { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "low" } },
       }),
     },
   );
@@ -271,6 +276,7 @@ Deno.serve(async (request) => {
   }
   const row = (claim as { usage_id: number; questions_left_today: number }[])[0];
 
+  const started = Date.now();
   const summary = `<summary kind="${ask.subject}">\n${ask.context}\n</summary>`;
   let result: Answered;
   try {
@@ -280,10 +286,15 @@ Deno.serve(async (request) => {
   } catch (error) {
     await admin.rpc("ai_release_question", { p_usage_id: row.usage_id });
     if (error instanceof Busy) return fail(503, "busy", error.message);
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      console.error(`${ask.provider} timed out after ${Date.now() - started} ms`);
+      return fail(504, "timeout", "The coach took too long to answer. Try again, or switch to On this iPhone.");
+    }
     console.error(`${ask.provider} call failed`, error);
     return fail(502, "upstream", "The coach couldn't answer just now. Try again.");
   }
 
+  console.log(`${ask.provider} ${result.model} answered in ${Date.now() - started} ms, ${result.inputTokens} in / ${result.outputTokens} out`);
   await admin.rpc("ai_finish_question", {
     p_usage_id: row.usage_id,
     p_model: result.model,

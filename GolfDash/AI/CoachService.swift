@@ -116,7 +116,7 @@ enum CoachService {
                 options: FunctionInvokeOptions(
                     query: [],
                     body: Request(provider: provider.rawValue, subject: subject, context: context, messages: messages),
-                    timeoutInterval: 90))
+                    timeoutInterval: 60))
         } catch FunctionsError.httpError(let code, let data) {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
             if code == 401 { throw Failure.signedOut }
