@@ -14,7 +14,8 @@ golf data, in four tabs along the bottom:
   scorecard. "Where you lose strokes" splits strokes gained into driving,
   approach, short game and putting against an approximate tour baseline,
   with approach proximity, putting by length, scrambling and par-type
-  scoring.
+  scoring, for the last 5 rounds or a time frame (1M to all). Penalty
+  strokes get their own bar, shown only when there were any.
 - **Bag**: club gapping from practice: median carry and the middle half of
   shots per club, gaps flagged as overlapping, tight or wide, and the least
   consistent club.
@@ -27,14 +28,43 @@ writes a coach's read of each study and answers typed questions by calling
 the same analysis functions as tools (`GolfDash/AI`); it never makes up a
 number. Elsewhere the deep dive works without it.
 
+**Practice routines** (also on Home) grade a session against a plan. A
+drill is a club, a number of balls and one to three targets measured by
+TrackMan (carry 150 ±5 yd, face to path within ±2°, club speed at least
+100 mph); a shot hits when it meets all of them. A routine is an ordered
+list of drills, built from scratch or from the ready-made drills and
+routines. Attach a synced practice session and the app matches its shots to
+the drills in order by club, treating extra shots before a drill as
+warm-up; any shot can be moved to another drill or left out. Each run shows
+every drill's hit rate and misses (short or long, left or right), an overall
+score (the average of the drills' hit rates), the score over time, and a
+short coach's note written on device. The grading lives in
+`TrackManKit/Practice`; routines and runs are stored on the phone and are
+kept when the TrackMan cache is cleared.
+
 Tapping a day on the Home calendar shows that day's rounds, sessions and
 per-club averages. Only finished rounds count anywhere: completed in
 TrackMan, or a full 9 or 18 holes.
 
 Data is cached on the phone (SwiftData) and refreshed incrementally. Practice
 shots are downloaded once per session, so the first sync after installing
-takes longer. There is
-no backend.
+takes longer. TrackMan data never goes to a server of ours, except the
+summaries you choose to share on the feed or send to the coach (below).
+
+**Ask the coach.** A round's page and a practice session's page have an
+"Ask the coach" card. It opens a short chat about that round or session.
+The app builds a text summary (the round's stats, scorecard and strokes
+gained, or the session's per-club averages and spread) next to the same
+numbers from your recent rounds or the last 90 days of practice, so answers
+compare with your own norm. Settings (or the chat) picks who answers, both
+free:
+
+- **On this iPhone** (default): Apple Intelligence on iOS 26, with a shorter
+  summary to fit its small context window. Nothing leaves the phone.
+- **Google Gemini**: the free tier, through the `ask-coach` Supabase Edge
+  Function, which holds the Gemini key and caps questions per person per
+  day. Needs the Feed tab's sign-in. Google may use free-tier prompts to
+  improve its products. Setup is in `supabase/README.md`.
 
 The project, target and bundle id keep the working name `GolfDash`, so an
 installed copy updates in place and stays signed in. The home-screen name,

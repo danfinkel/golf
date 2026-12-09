@@ -38,7 +38,7 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(gains[.driving]!, 3.99 - 2.945 - 1, accuracy: 0.001)
         XCTAssertEqual(gains[.approach]!, 2.945 - 1.87 - 1, accuracy: 0.001)
         XCTAssertEqual(gains[.putting]!, 1.87 - 2, accuracy: 0.001)
-        XCTAssertEqual(report.otherPer18, 0, accuracy: 0.001)
+        XCTAssertEqual(report.penaltiesPer18, 0)
         XCTAssertEqual(report.putting.first?.label, "20–40 ft")
         // The approach starts exactly 150 yd out, the lower edge of the 150–200 band.
         XCTAssertEqual(report.proximity.first?.label, "150–200 yd")
@@ -60,7 +60,7 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(shots[.approach], 1)
         XCTAssertEqual(shots[.shortGame], 1)
         XCTAssertEqual(shots[.putting], 2)
-        XCTAssertEqual(report.otherPer18 / 18, 0, accuracy: 0.001)
+        XCTAssertEqual(report.penaltiesPer18, 0)
         XCTAssertEqual(report.scrambleChances, 1)
         XCTAssertEqual(report.scrambles, 0)
     }
@@ -94,7 +94,7 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(report.holes, 1)
         let gains = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.strokes) })
         XCTAssertEqual(gains[.putting]!, 1.87 - 2, accuracy: 0.001)
-        XCTAssertEqual(report.otherPer18, 0, accuracy: 0.001)
+        XCTAssertEqual(report.penaltiesPer18, 0)
         XCTAssertEqual(report.putting.first?.label, "20–40 ft")
     }
 
@@ -106,8 +106,8 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(StrokesGained.analyze([[hole]]).holes, 1)
     }
 
-    /// Water off the tee: the penalty stroke is charged to the drive and the
-    /// hole still adds up.
+    /// Water off the tee: the drive is charged for the distance, the penalty
+    /// stroke goes to penalties, and the hole still adds up.
     func testPenaltyStrokeAddsUp() {
         let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 4,
                                   shots: [shot(1, from: "Tee", to: "Water", leftYards: 200),
@@ -116,8 +116,10 @@ final class StrokesGainedTests: XCTestCase {
         let report = StrokesGained.analyze([[hole]])
         XCTAssertEqual(report.holes, 1)
         let gains = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.strokes) })
-        XCTAssertEqual(gains[.driving]!, 3.99 - (3.42 + 1) - 1, accuracy: 0.001)
-        XCTAssertEqual(report.otherPer18, 0, accuracy: 0.001)
+        XCTAssertEqual(gains[.driving]!, 3.99 - 3.42 - 1, accuracy: 0.001)
+        XCTAssertEqual(report.penaltyStrokes, 1)
+        XCTAssertEqual(report.penaltiesPer18, -18, accuracy: 0.001)
+        assertAddsUp(report)
     }
 
     /// A holed-out list that is shorter than the score is missing shots; it
@@ -194,5 +196,208 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(report.holes, 0)
         XCTAssertEqual(report.skipped.first?.reason, .missingDistance)
         XCTAssertEqual(report.unknownLies, ["Moon"])
+    }
+
+    // MARK: Penalties
+
+    /// The categories plus penalties are the whole score against the baseline.
+    private func assertAddsUp(_ report: StrokesReport, file: StaticString = #filePath, line: UInt = #line) {
+        let explained = report.categories.map(\.per18).reduce(0, +) + report.penaltiesPer18
+        XCTAssertEqual(explained, report.totalPer18, accuracy: 1e-9, "categories + penalties", file: file, line: line)
+        XCTAssertLessThanOrEqual(report.penaltiesPer18, 0, file: file, line: line)
+        XCTAssertFalse(report.totalPer18.isNaN || report.penaltiesPer18.isNaN, file: file, line: line)
+    }
+
+    /// The bug behind "nonsense" penalties: a shot's final lie and the next
+    /// shot's launch lie disagree (fairway vs first cut), and the difference
+    /// in baseline used to show up as penalty strokes on a clean hole.
+    func testNoPenaltiesWhenLiesDisagree() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 4, putts: 2,
+                                  shots: [shot(1, from: "Tee", to: "Fairway", leftYards: 150),
+                                          shot(2, from: "Rough", to: "Fringe", leftYards: 20.0 / 3),
+                                          shot(3, from: "Green", to: "Green", leftYards: 1.0 / 3),
+                                          shot(4, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1)
+        XCTAssertEqual(report.penaltyStrokes, 0)
+        XCTAssertEqual(report.penaltiesPer18, 0)
+        assertAddsUp(report)
+        // The approach is played from where the next shot says it is: rough.
+        let gains = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.strokes) })
+        XCTAssertEqual(gains[.driving]!, 3.99 - 3.19 - 1, accuracy: 0.001)
+    }
+
+    /// Putts entered as a count after an approach that finished on the
+    /// fringe: no penalty either.
+    func testNoPenaltiesWithEnteredPuttsFromFringe() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 380 * m, grossScore: 5, putts: 2,
+                                  shots: [shot(1, from: "Tee", to: "Rough", leftYards: 160),
+                                          shot(2, from: "Rough", to: "Fringe", leftYards: 8),
+                                          shot(3, from: "Fringe", to: "Green", leftYards: 2)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1, "\(report.skipped)")
+        XCTAssertEqual(report.penaltyStrokes, 0)
+        assertAddsUp(report)
+    }
+
+    /// Tracked shots one short of the score, holed out: a drop TrackMan
+    /// didn't list, counted as one penalty stroke.
+    func testUnlistedDropIsOnePenalty() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 5,
+                                  shots: [shot(1, from: "Tee", to: "Rough", leftYards: 150),
+                                          shot(2, from: "Rough", to: "Green", leftYards: 20.0 / 3),
+                                          shot(3, from: "Green", to: "Green", leftYards: 1.0 / 3),
+                                          shot(4, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1)
+        XCTAssertEqual(report.penaltyStrokes, 1)
+        XCTAssertEqual(report.penaltiesPer18, -18, accuracy: 0.001)
+        assertAddsUp(report)
+    }
+
+    /// A drop listed as a "penalty" launch lie is played like rough, and the
+    /// stroke is counted once.
+    func testPenaltyLaunchLieCountedOnce() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 5,
+                                  shots: [shot(1, from: "Tee", to: "Water", leftYards: 180),
+                                          shot(2, from: "Penalty area", to: "Green", leftYards: 10.0 / 3),
+                                          shot(3, from: "Green", to: "Green", leftYards: 1.0 / 3),
+                                          shot(4, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1)
+        XCTAssertEqual(report.penaltyStrokes, 1)
+        let gains = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.strokes) })
+        XCTAssertEqual(gains[.approach]!, 3.31 - 1.61 - 1, accuracy: 0.001)
+        assertAddsUp(report)
+    }
+
+    /// Over 9 holes the card shows totals: penalties are minus the count.
+    func testPenaltiesScalePerEighteen() {
+        let clean = Scorecard.Hole(holeNumber: 1, par: 3, distance: 150 * m, grossScore: 3,
+                                   shots: [shot(1, from: "Tee", to: "Green", leftYards: 10.0 / 3),
+                                           shot(2, from: "Green", to: "Green", leftYards: 1.0 / 3),
+                                           shot(3, from: "Green", to: "Hole", leftYards: 0)])
+        let wet = Scorecard.Hole(holeNumber: 2, par: 3, distance: 150 * m, grossScore: 4,
+                                 shots: [shot(1, from: "Tee", to: "Water", leftYards: 20),
+                                         shot(2, from: "Rough", to: "Green", leftYards: 1.0 / 3),
+                                         shot(3, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([Array(repeating: clean, count: 8) + [wet]])
+        XCTAssertEqual(report.holes, 9)
+        XCTAssertEqual(report.penaltyStrokes, 1)
+        XCTAssertEqual(report.penaltiesPer18, -2, accuracy: 0.001)
+        assertAddsUp(report)
+    }
+
+    func testNothingToAnalyze() {
+        for report in [StrokesGained.analyze([]), StrokesGained.analyze([[]])] {
+            XCTAssertEqual(report.holes, 0)
+            XCTAssertEqual(report.rounds, 0)
+            XCTAssertEqual(report.penaltyStrokes, 0)
+            XCTAssertNil(report.weakest)
+            XCTAssertNil(report.scrambleShare)
+            XCTAssertNil(report.threePuttShare)
+            assertAddsUp(report)
+            XCTAssertTrue(report.categories.allSatisfy { $0.per18 == 0 && !$0.per18.isNaN })
+        }
+    }
+
+    /// Many random holes: whatever the lies and distances, every followed
+    /// hole adds up, penalties are never positive, and a hole without a
+    /// penalty lie or a missing stroke has no penalties at all.
+    func testRandomHolesAlwaysAddUp() {
+        var random = SeededRandom(seed: 42)
+        let lies = ["Fairway", "Rough", "LIGHT_ROUGH", "Bunker", "Greenside bunker", "Trees", "Fringe", "Green", "Water", ""]
+        var followed = 0
+        for index in 0..<2000 {
+            let par = [3, 4, 4, 5][index % 4]
+            let length = Double(par == 3 ? 120 + random.next(80) : par == 4 ? 300 + random.next(150) : 470 + random.next(100))
+            var left = length
+            var shots: [Scorecard.HoleShot] = []
+            var hasPenaltyLie = false
+            var from = "Tee"
+            while left > 0.5 && shots.count < 8 {
+                left = left < 15 ? left * Double(random.next(60)) / 100 : left * Double(5 + random.next(50)) / 100
+                let onGreen = left < 12
+                let to = onGreen ? "Green" : lies[random.next(lies.count)]
+                if to == "Water" { hasPenaltyLie = true }
+                shots.append(shot(shots.count + 1, from: from, to: to, leftYards: left))
+                from = onGreen ? "Green" : (random.next(4) == 0 ? lies[random.next(lies.count - 2)] : to)
+                if left < 1 { left = 0 }
+            }
+            if left == 0, let last = shots.popLast() {
+                shots.append(shot(last.shotNumber ?? 0, from: last.launchLie ?? "", to: "Hole", leftYards: 0))
+            }
+            let swings = shots.count + (hasPenaltyLie ? shots.filter { $0.finalLie == "Water" }.count : 0)
+            let score = swings + random.next(3) // sometimes strokes TrackMan didn't list
+            let hole = Scorecard.Hole(holeNumber: 1 + index % 18, par: par, distance: length * m, grossScore: score, shots: shots)
+            let report = StrokesGained.analyze([[hole]])
+            assertAddsUp(report)
+            guard report.holes == 1 else { continue }
+            followed += 1
+            if !hasPenaltyLie && score == swings && left == 0 {
+                XCTAssertEqual(report.penaltyStrokes, 0, "\(shots)")
+            }
+        }
+        XCTAssertGreaterThan(followed, 500)
+    }
+
+    func testGreensideLies() {
+        XCTAssertEqual(Lie(trackMan: "Greenside bunker"), .sand)
+        XCTAssertEqual(Lie(trackMan: "GREENSIDE_BUNKER"), .sand)
+        XCTAssertEqual(Lie(trackMan: "Greenside rough"), .rough)
+        XCTAssertEqual(Lie(trackMan: "Greenside"), .fringe)
+        XCTAssertEqual(Lie(trackMan: "Fairway bunker"), .sand)
+        XCTAssertEqual(Lie(trackMan: "Putting green"), .green)
+    }
+
+    /// A bunker shot next to the green is short game, not a putt.
+    func testGreensideBunkerIsShortGame() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 3, distance: 160 * m, grossScore: 4,
+                                  shots: [shot(1, from: "Tee", to: "Greenside bunker", leftYards: 15),
+                                          shot(2, from: "Greenside bunker", to: "Green", leftYards: 2),
+                                          shot(3, from: "Green", to: "Green", leftYards: 1.0 / 3),
+                                          shot(4, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([[hole]])
+        let shots = Dictionary(uniqueKeysWithValues: report.categories.map { ($0.category, $0.shots) })
+        XCTAssertEqual(shots[.shortGame], 1)
+        XCTAssertEqual(shots[.putting], 2)
+        assertAddsUp(report)
+    }
+
+    // MARK: Time frames
+
+    func testRoundWindows() {
+        let calendar = Calendar(identifier: .gregorian)
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        let days = [0, 3, 20, 40, 100, 200, 400]
+        let dates = days.map { calendar.date(byAdding: .day, value: -$0, to: now)! }
+        let shuffled = [dates[3], dates[0], dates[6], dates[1], dates[5], dates[2], dates[4]]
+        func pick(_ window: RoundWindow) -> [Int] {
+            window.select(shuffled, date: { $0 }, now: now, calendar: calendar)
+                .map { calendar.dateComponents([.day], from: $0, to: now).day! }
+        }
+        XCTAssertEqual(pick(.last5), [0, 3, 20, 40, 100])
+        XCTAssertEqual(pick(.month), [0, 3, 20])
+        XCTAssertEqual(pick(.threeMonths), [0, 3, 20, 40])
+        XCTAssertEqual(pick(.sixMonths), [0, 3, 20, 40, 100])
+        XCTAssertEqual(pick(.year), [0, 3, 20, 40, 100, 200])
+        XCTAssertEqual(pick(.all), days)
+        XCTAssertEqual(RoundWindow.month.select([Date](), date: { $0 }, now: now), [])
+    }
+
+    /// The trends page's time frames map onto these by label.
+    func testRoundWindowLabels() {
+        XCTAssertEqual(["1M", "3M", "6M", "1Y", "All"].compactMap(RoundWindow.init(rawValue:)),
+                       [.month, .threeMonths, .sixMonths, .year, .all])
+    }
+}
+
+/// A small repeatable generator so random tests fail the same way twice.
+struct SeededRandom {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next(_ bound: Int) -> Int {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return Int((state >> 33) % UInt64(bound))
     }
 }

@@ -2,6 +2,11 @@ import Foundation
 
 /// Queries ported from the Python POC (trackman_scraper.py, course_play.py).
 public enum Queries {
+    /// Course rounds with club delivery and where the ball met the face.
+    /// If TrackMan rejects the strike fields, `TrackManAPI` falls back to
+    /// `courseRounds`, then to `courseRoundsBasic`.
+    public static let courseRoundsWithStrike = GraphQLOperation(name: "CourseRounds", query: courseRoundsQuery(measurement: shotMeasurementFields + clubDeliveryFields + strikeFields))
+
     /// Course rounds with every hole and shot. Shot measurements ask for
     /// club delivery too; if TrackMan rejects those fields, `TrackManAPI`
     /// falls back to `courseRoundsBasic`.
@@ -13,6 +18,7 @@ public enum Queries {
     static let shotMeasurementFields = ["clubSpeed", "ballSpeed", "launchAngle", "spinRate", "carry", "total", "carrySide", "curve", "distanceFromPin"]
     static let clubDeliveryFields = ["clubPath", "faceAngle", "faceToPath", "attackAngle", "dynamicLoft", "smashFactor",
                                      "launchDirection", "spinAxis", "maxHeight"]
+    static let strikeFields = ["impactOffset", "impactHeight"]
 
     static func courseRoundsQuery(measurement fields: [String]) -> String {
         // Indented to sit under `measurement {` once the literal strips its 4 spaces.

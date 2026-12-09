@@ -58,7 +58,7 @@ struct ShotSnapshot: Identifiable {
         flight = BallFlightInput(ballSpeed: m?.ballSpeed, launchAngle: m?.launchAngle, launchDirection: m?.launchDirection,
                                  spinRate: m?.spinRate, spinAxis: m?.spinAxis, carry: m?.carry, carrySide: m?.carrySide,
                                  curve: m?.curve, maxHeight: m?.maxHeight, total: m?.total ?? shot.total)
-        strike = nil
+        strike = shot.strike
         // Club numbers come with the round when TrackMan serves them.
         var club: [ShotMetric: Double] = [:]
         club[.clubPath] = m?.clubPath
@@ -84,7 +84,7 @@ struct ShotSnapshot: Identifiable {
     private static func format(_ metric: ShotMetric, _ value: Double) -> String {
         switch metric {
         case .carrySide, .totalSide, .curve:
-            let yards = Int(abs(value).rounded())
+            let yards = Format.whole(abs(value)) ?? 0
             return yards == 0 ? "On line" : "\(yards) yd \(value > 0 ? "R" : "L")"
         case .clubPath:
             return angle(value, positive: "in-to-out", negative: "out-to-in")
@@ -232,7 +232,7 @@ struct BallFlightCard: View {
 
     private var legend: String {
         let side = Units.yards(fromMeters: path.finish.y)
-        let sideText = abs(side) < 0.5 ? "on line" : "\(Int(abs(side).rounded())) yd \(side > 0 ? "right" : "left")"
+        let sideText = abs(side) < 0.5 ? "on line" : "\(Format.whole(abs(side)) ?? 0) yd \(side > 0 ? "right" : "left")"
         return "Finished \(yards(path.finish.x)) out, \(sideText)"
     }
 
@@ -241,7 +241,7 @@ struct BallFlightCard: View {
     }
 
     private func yards(_ meters: Double) -> String {
-        "\(Int(Units.yards(fromMeters: meters).rounded())) yd"
+        "\(Format.whole(Units.yards(fromMeters: meters)) ?? 0) yd"
     }
 }
 
@@ -352,7 +352,7 @@ struct BallFlightCanvas: View {
     }
 
     private func drawLabels(_ context: inout GraphicsContext, projection: Projection) {
-        func yards(_ meters: Double) -> String { "\(Int(Units.yards(fromMeters: meters).rounded()))" }
+        func yards(_ meters: Double) -> String { "\(Format.whole(Units.yards(fromMeters: meters)) ?? 0)" }
         func tag(_ text: String, at point: CGPoint, anchor: UnitPoint) {
             // Fixed dark text on a white chip: Theme.ink turns light in dark mode.
             let label = Text(text).font(.caption.weight(.bold)).foregroundColor(Color(white: 0.12))
@@ -491,6 +491,8 @@ struct ClubFaceView: View {
     let kind: ClubFaceKind
     var strikes: [FaceStrike] = []
     var highlight: FaceStrike? = nil
+    /// The strikes' average and scatter, drawn as a ring over the dots.
+    var spread: FaceStrikeSpread? = nil
 
     var body: some View {
         Canvas { context, size in
@@ -553,6 +555,24 @@ struct ClubFaceView: View {
                 context.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)),
                              with: .color((strike.isCentered ? Theme.pine : Theme.flag).opacity(highlight == nil ? 0.85 : 0.4)))
             }
+            if let spread {
+                // About two thirds of strikes fall inside this ring, which
+                // sits on the average strike.
+                let c = point(spread.average.toe, spread.average.high)
+                let rx = CGFloat(max(spread.spreadToe, 1.5) * mm), ry = CGFloat(max(spread.spreadHigh, 1.5) * mm)
+                let ring = Path(ellipseIn: CGRect(x: c.x - rx, y: c.y - ry, width: rx * 2, height: ry * 2))
+                context.fill(ring, with: .color(Theme.ink.opacity(0.12)))
+                context.stroke(ring, with: .color(Theme.ink.opacity(0.75)), lineWidth: 1.5)
+                // The average strike: a diamond.
+                let d: CGFloat = 6
+                let diamond = Path { p in
+                    p.move(to: CGPoint(x: c.x, y: c.y - d)); p.addLine(to: CGPoint(x: c.x + d, y: c.y))
+                    p.addLine(to: CGPoint(x: c.x, y: c.y + d)); p.addLine(to: CGPoint(x: c.x - d, y: c.y))
+                    p.closeSubpath()
+                }
+                context.fill(diamond, with: .color(Theme.ink))
+                context.stroke(diamond, with: .color(.white), lineWidth: 1.5)
+            }
             if let highlight {
                 let p = point(highlight.toe, highlight.high)
                 // A ball-sized mark: 42.7 mm across.
@@ -572,7 +592,7 @@ struct ClubFaceView: View {
                          at: CGPoint(x: point(w / 2, 0).x, y: labelY), anchor: .trailing)
         }
         .accessibilityElement()
-        .accessibilityLabel(highlight.map { "Strike: \($0.summary)" } ?? "Strike map, \(strikes.count) strikes")
+        .accessibilityLabel(highlight.map { "Strike: \($0.summary)" } ?? spread.map { "Strike spread: \($0.summary)" } ?? "Strike map, \(strikes.count) strikes")
     }
 
     /// The face outline for the club kind, centered on (0, 0) in mm.
@@ -610,6 +630,66 @@ struct ClubFaceView: View {
     }
 }
 
+// MARK: - Strike spread
+
+/// Every strike of a session or round on one face: how many were centered,
+/// where they land on average and how widely they scatter. A club picker
+/// narrows it to one club, drawn on that club's face.
+struct StrikeSpreadCard: View {
+    /// Club name and strike, one per shot that has a strike location.
+    let strikes: [(club: String, strike: FaceStrike)]
+    var subtitle = "Where the ball met the face"
+    @State private var club: String? = nil
+
+    /// Clubs by how many strikes they have, most first.
+    private var clubs: [String] {
+        let counts = Dictionary(grouping: strikes, by: { $0.club }).mapValues { $0.count }
+        return counts.keys.sorted { (counts[$0] ?? 0, $1) > (counts[$1] ?? 0, $0) }
+    }
+
+    private var shown: [FaceStrike] {
+        strikes.filter { club == nil || $0.club == club }.map { $0.strike }
+    }
+
+    /// One club draws its own face; all clubs draw the most-used club's.
+    private var kind: ClubFaceKind { ClubFaceKind(club: club ?? clubs.first) }
+
+    var body: some View {
+        if let spread = FaceStrikeSpread(shown) {
+            DashboardCard(title: "Strike spread", subtitle: subtitle, headline: spread.headline, showsChevron: false) {
+                if clubs.count > 1 {
+                    Picker("Club", selection: $club) {
+                        Text("All clubs").tag(String?.none)
+                        ForEach(clubs, id: \.self) { Text(ClubMetrics.label($0)).tag(String?.some($0)) }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(Theme.pine)
+                }
+                ClubFaceView(kind: kind, strikes: shown, spread: spread)
+                    .frame(height: 200)
+                HStack(spacing: 12) {
+                    StatTile(label: "Pattern", value: spread.grade, detail: "Avg \(Int(spread.averageMiss.rounded())) mm from center")
+                    StatTile(label: "Average strike", value: spread.average.isCentered ? "Center" : shortOffset(spread.average),
+                             detail: "\(spread.count) \(spread.count == 1 ? "shot" : "shots")")
+                }
+                Text(spread.summary).font(.footnote).foregroundStyle(.secondary)
+                Text("Green dots were centered, red were not. The diamond is your average strike; about two thirds land inside the ring." +
+                     (club == nil && clubs.count > 1 ? " All clubs are drawn on a \(ClubMetrics.label(clubs.first ?? "")) face." : ""))
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    /// "4 toe, 2 low", in mm.
+    private func shortOffset(_ strike: FaceStrike) -> String {
+        var parts: [String] = []
+        let across = Int(abs(strike.toe).rounded()), upDown = Int(abs(strike.high).rounded())
+        if across >= 1 { parts.append("\(across) \(strike.toe > 0 ? "toe" : "heel")") }
+        if upDown >= 1 { parts.append("\(upDown) \(strike.high > 0 ? "high" : "low")") }
+        return parts.isEmpty ? "Center" : parts.joined(separator: ", ")
+    }
+}
+
 // MARK: - Session shot list
 
 /// Every shot in one practice session, in the order hit. Tap one to replay it.
@@ -638,11 +718,31 @@ struct SessionShotsView: View {
             if shots.isEmpty {
                 Text("No shots synced for this session yet. Pull to refresh on Home.").foregroundStyle(.secondary)
             }
+            if !shots.isEmpty {
+                Section {
+                    AskCoachButton(subject: .session(session))
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                let strikes = shots.compactMap { shot in
+                    FaceStrike(impactOffset: shot.impactOffset, impactHeight: shot.impactHeight).map { (club: shot.club, strike: $0) }
+                }
+                Section {
+                    if strikes.isEmpty {
+                        Text("TrackMan didn't record where the ball met the face in this session.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        StrikeSpreadCard(strikes: strikes, subtitle: "Every shot this session")
+                    }
+                }
+                .listRowInsets(strikes.isEmpty ? nil : EdgeInsets())
+                .listRowBackground(strikes.isEmpty ? nil : Color.clear)
+            }
             Section {
                 ForEach(Array(ordered.enumerated()), id: \.element.id) { position, shot in
                     NavigationLink {
-                        ShotDetailView(snapshot: ShotSnapshot(shot: shot, number: position + 1),
-                                       otherStrikes: strikes(club: shot.club, except: shot.id))
+                        // Built when opened, not for every row up front.
+                        SessionShotPage(shot: shot, number: position + 1, session: shots)
                     } label: {
                         SessionShotRow(number: position + 1, shot: shot)
                     }
@@ -655,11 +755,46 @@ struct SessionShotsView: View {
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(Metrics.kindLabel(session.kind ?? session.typename))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !shots.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareToFeedButton(subject: .session(session, shots: shots.map(\.sample)))
+                }
+            }
+        }
+    }
+}
+
+/// One session shot's page, worked out when it opens.
+struct SessionShotPage: View {
+    let shot: StoredShot
+    let number: Int
+    /// Every shot of the session, for the faint strikes on the face.
+    let session: [StoredShot]
+
+    var body: some View {
+        let others = session.filter { $0.club == shot.club && $0.id != shot.id }.compactMap {
+            FaceStrike(impactOffset: $0.impactOffset, impactHeight: $0.impactHeight)
+        }
+        ShotDetailView(snapshot: ShotSnapshot(shot: shot, number: number), otherStrikes: others)
+    }
+}
+
+/// A practice session opened by id from the day page: looks the session up,
+/// so the link carries only a value.
+struct PracticeSessionPage: View {
+    @Query private var matches: [StoredActivity]
+
+    init(activityID: String) {
+        _matches = Query(filter: #Predicate<StoredActivity> { $0.id == activityID })
     }
 
-    private func strikes(club: String, except id: String) -> [FaceStrike] {
-        shots.filter { $0.club == club && $0.id != id }.compactMap {
-            FaceStrike(impactOffset: $0.impactOffset, impactHeight: $0.impactHeight)
+    var body: some View {
+        if let session = matches.first {
+            SessionShotsView(session: session)
+        } else {
+            ContentUnavailableView("Session not found", systemImage: "questionmark.circle",
+                                   description: Text("Pull to refresh on Home and try again."))
         }
     }
 }
@@ -687,7 +822,7 @@ struct SessionShotRow: View {
 
     private var side: String {
         guard let side = shot.carrySide.map(Units.yards(fromMeters:)) else { return "" }
-        let yards = Int(abs(side).rounded())
+        let yards = Format.whole(abs(side)) ?? 0
         return yards == 0 ? "–" : "\(yards)\(side > 0 ? "R" : "L")"
     }
 }

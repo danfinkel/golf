@@ -92,13 +92,17 @@ final class SyncService: ObservableObject {
         let shots = cards.flatMap { $0.holes ?? [] }.flatMap { $0.shots ?? [] }
         guard !shots.isEmpty || rejection != nil else { return }
         let withClub = shots.filter { $0.measurement?.clubPath != nil || $0.measurement?.faceAngle != nil }.count
-        let status: String
+        let withStrike = shots.filter { $0.strike != nil }.count
+        var status: String
         if let rejection {
             status = "TrackMan refused the club fields: \(rejection)"
         } else if withClub == 0 {
             status = "TrackMan accepted the request but sent no club data for \(shots.count) course shots."
         } else {
             status = "Club data on \(withClub) of \(shots.count) course shots."
+        }
+        if !shots.isEmpty, rejection == nil {
+            status += withStrike == 0 ? " No strike locations on the face." : " Strike location on \(withStrike)."
         }
         courseClubData = status
         UserDefaults.standard.set(status, forKey: Self.courseClubDataKey)

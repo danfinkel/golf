@@ -140,10 +140,22 @@ struct HomeView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    NavigationLink {
+                        RoutinesView()
+                    } label: {
+                        RoutinesHomeCard()
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding()
             }
             .background(Theme.ground.ignoresSafeArea())
+            .navigationDestination(for: CalendarDayRoute.self) { route in
+                DayDetailView(day: route.day)
+            }
+            .navigationDestination(for: PracticeSessionRoute.self) { route in
+                PracticeSessionPage(activityID: route.activityID)
+            }
             .navigationTitle(session.displayName.map { "Hi, \($0)" } ?? "Home")
             .refreshable { await sync.sync(session: session, context: context) }
             .toolbar {
@@ -168,6 +180,17 @@ struct HomeView: View {
     }
 }
 
+/// Opens one calendar day. Registered on Home's navigation stack.
+struct CalendarDayRoute: Hashable {
+    let day: Date
+}
+
+/// Opens one practice session's shots, by activity id. Registered on
+/// Home's navigation stack, which is where the day page lives.
+struct PracticeSessionRoute: Hashable {
+    let activityID: String
+}
+
 /// A month grid. Practice days fill green, darker with more swings; round
 /// days get a flag-yellow ring.
 struct MonthCalendarCard: View {
@@ -183,6 +206,20 @@ struct MonthCalendarCard: View {
     private var leadingBlanks: Int {
         guard let first = log.first?.day else { return 0 }
         return (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
+    }
+
+    /// The weekday letters, then blanks up to the 1st. One ForEach with
+    /// string ids: the grid flattens its ForEach loops into one list, and the
+    /// old separate loops both used 0, 1, 2… ("ID used by multiple child
+    /// views"), which broke the grid and crashed opening a day's session.
+    private struct HeaderCell: Identifiable {
+        let id: String
+        let symbol: String?
+    }
+
+    private var headerCells: [HeaderCell] {
+        weekdaySymbols.enumerated().map { HeaderCell(id: "weekday-\($0.offset)", symbol: $0.element) }
+            + (0..<leadingBlanks).map { HeaderCell(id: "blank-\($0)", symbol: nil) }
     }
 
     private var weekdaySymbols: [String] {
@@ -209,17 +246,20 @@ struct MonthCalendarCard: View {
             }
             .buttonStyle(.borderless)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(headerCells) { cell in
+                    if let symbol = cell.symbol {
+                        Text(symbol).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    } else {
+                        Color.clear.frame(height: 34)
+                    }
                 }
-                ForEach(0..<leadingBlanks, id: \.self) { _ in Color.clear.frame(height: 34) }
                 ForEach(log) { day in
                     let cell = DayCell(day: day, intensity: Double(day.swings) / Double(maxSwings),
                                        isToday: calendar.isDateInToday(day.day))
                     if day.isActive {
-                        NavigationLink {
-                            DayDetailView(day: day.day)
-                        } label: {
+                        // A value link: HomeView owns the destination, so the
+                        // day page doesn't belong to a cell of this lazy grid.
+                        NavigationLink(value: CalendarDayRoute(day: day.day)) {
                             cell
                         }
                         .buttonStyle(.plain)

@@ -8,12 +8,36 @@ private func signed(_ value: Double) -> String {
     return value >= 0 ? "+\(text)" : "−\(text)"
 }
 
+extension RoundWindow {
+    /// Where the strokes pages keep the chosen time frame, so the Rounds tab
+    /// card and the full breakdown agree.
+    static let strokesKey = "strokesWindow"
+
+    static var savedForStrokes: RoundWindow {
+        UserDefaults.standard.string(forKey: strokesKey).flatMap(RoundWindow.init(rawValue:)) ?? .all
+    }
+}
+
+/// The time frame picker for the strokes pages.
+struct RoundWindowPicker: View {
+    @Binding var window: RoundWindow
+
+    var body: some View {
+        Picker("Time frame", selection: $window) {
+            ForEach(RoundWindow.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
 /// Strokes gained by part of the game as bars either side of zero.
 struct StrokesGainedCard: View {
     let report: StrokesReport
     /// One round shows its own totals; many rounds show a per-18 average.
     var perRound = false
     var showsChevron = false
+    /// The time frame the rounds were picked from, when there's a choice.
+    var window: RoundWindow?
 
     private struct Bar: Identifiable {
         let id: String
@@ -30,8 +54,11 @@ struct StrokesGainedCard: View {
         var result = report.categories.filter { $0.shots > 0 }.map {
             Bar(id: $0.category.rawValue, title: $0.category.title, value: showsTotals ? $0.strokes : $0.per18)
         }
-        let other = showsTotals ? report.otherPer18 * Double(report.holes) / 18 : report.otherPer18
-        if abs(other) >= 0.25 { result.append(Bar(id: "other", title: "Penalties", value: other)) }
+        // Only real penalty strokes, so a clean round has no penalties bar.
+        if report.penaltyStrokes > 0 {
+            let value = showsTotals ? -Double(report.penaltyStrokes) : report.penaltiesPer18
+            result.append(Bar(id: "penalties", title: "Penalties", value: value))
+        }
         return result
     }
 
@@ -57,7 +84,9 @@ struct StrokesGainedCard: View {
             headline: report.weakest?.category.title,
             showsChevron: showsChevron
         ) {
-            if report.holes == 0 {
+            if report.holes == 0, report.holesWithShots == 0, let window, window != .all {
+                EmptyChartText("No rounds with tracked shots \(window.phrase). Try a longer time frame.")
+            } else if report.holes == 0 {
                 EmptyChartText(report.holesWithShots > 0
                     ? "Couldn't follow the ball from tee to cup on any of the \(report.holesWithShots) holes with tracked shots. \(skipSummary)"
                     : "Needs rounds with shot tracking, so each shot has a lie and a distance to the pin.")
@@ -92,7 +121,11 @@ struct StrokesGainedCard: View {
             : "\(report.holes) holes with tracked shots"
         let total = showsTotals ? report.totalPer18 * Double(report.holes) / 18 : report.totalPer18
         let skippedText = skipped > 0 ? " \(skipSummary)" : ""
-        return "\(holes). \(signed(total)) in total. A tour pro scores 0, so bars are usually negative: the longest bar is where the most strokes go.\(skippedText)"
+        let rounds = window.map { " \($0.phrase)" } ?? ""
+        let penalties = report.penaltyStrokes > 0
+            ? " \(report.penaltyStrokes) penalty \(report.penaltyStrokes == 1 ? "stroke" : "strokes")."
+            : " No penalty strokes."
+        return "\(holes)\(rounds). \(signed(total)) in total.\(penalties) A tour pro scores 0, so bars are usually negative: the longest bar is where the most strokes go.\(skippedText)"
     }
 
     /// Why holes were left out, in plain words, so a data problem can be
@@ -111,40 +144,37 @@ struct StrokesGainedCard: View {
 /// proximity, putting by length, scrambling and par-type scoring.
 struct StrokesDetailView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
-    @State private var range: RoundRange = .all
+    @AppStorage(RoundWindow.strokesKey) private var savedWindow = RoundWindow.all.rawValue
+    @State private var window: RoundWindow
 
-    enum RoundRange: String, CaseIterable, Identifiable {
-        case last5 = "Last 5", last10 = "Last 10", ninety = "90 days", all = "All"
-        var id: String { rawValue }
+    /// Opens on `window` when given (the trends page passes its own), else
+    /// on the time frame last picked here or on the Rounds tab.
+    init(window: RoundWindow? = nil) {
+        _window = State(initialValue: window ?? RoundWindow.savedForStrokes)
     }
 
     private var rounds: [StoredRound] {
-        let finished = allRounds.filter(\.isFinished)
-        switch range {
-        case .last5: return Array(finished.prefix(5))
-        case .last10: return Array(finished.prefix(10))
-        case .ninety:
-            let start = Calendar.current.date(byAdding: .day, value: -90, to: Date()) ?? .distantPast
-            return finished.filter { $0.date >= start }
-        case .all: return finished
-        }
+        window.select(allRounds.filter(\.isFinished), date: \.date)
+    }
+
+    /// Per 18 when there are enough holes, else totals, as on the card.
+    private func strokesText(_ gain: CategoryGain, holes: Int) -> String {
+        holes < 18 ? "\(signed(gain.strokes)) over \(holes) holes" : "\(signed(gain.per18)) per 18"
     }
 
     var body: some View {
         let report = StrokesGained.analyze(rounds.map(\.holes))
         ScrollView {
             VStack(spacing: 14) {
-                Picker("Rounds", selection: $range) {
-                    ForEach(RoundRange.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                RoundWindowPicker(window: $window)
+                    .onChange(of: window) { _, new in savedWindow = new.rawValue }
 
-                StrokesGainedCard(report: report)
+                StrokesGainedCard(report: report, window: window)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     StatTile(label: "Biggest leak", value: report.weakest?.category.title ?? "–",
-                             detail: report.weakest.map { "\(signed($0.per18)) per 18" })
+                             detail: report.weakest.map { strokesText($0, holes: report.holes) })
                     StatTile(label: "Best part", value: report.strongest?.category.title ?? "–",
-                             detail: report.strongest.map { "\(signed($0.per18)) per 18" })
+                             detail: report.strongest.map { strokesText($0, holes: report.holes) })
                     StatTile(label: "Scrambling", value: Format.percent(report.scrambleShare) ?? "–",
                              detail: report.scrambleChances > 0 ? "\(report.scrambles) of \(report.scrambleChances) missed greens saved" : "Par or better after a missed green")
                     StatTile(label: "3-putts", value: Format.percent(report.threePuttShare) ?? "–",
@@ -153,7 +183,7 @@ struct StrokesDetailView: View {
                 ProximityCard(bands: report.proximity)
                 PuttingBandsCard(bands: report.putting)
                 ParTypeCard(scores: report.parTypes)
-                Text("The baseline is an approximation of PGA Tour averages from Mark Broadie's strokes gained tables. Driving is tee shots on par 4s and 5s; approach is everything over \(Int(StrokeCategory.shortGameYards)) yards; short game is off the green inside that. Penalties are strokes the shots don't account for. \(report.rounds) rounds analysed.")
+                Text("The baseline is an approximation of PGA Tour averages from Mark Broadie's strokes gained tables. Driving is tee shots on par 4s and 5s; approach is everything over \(Int(StrokeCategory.shortGameYards)) yards; short game is off the green inside that. Penalties are penalty strokes: balls that finished in water, out of bounds or another penalty lie, plus a drop TrackMan didn't list when the tracked shots come up one short of the score. \(report.rounds) \(report.rounds == 1 ? "round" : "rounds") with tracked shots \(window.phrase).")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

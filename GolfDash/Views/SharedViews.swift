@@ -59,15 +59,25 @@ struct DashboardCard<Content: View>: View {
 
 enum Format {
     static func yards(_ value: Double?) -> String? {
-        value.map { "\(Int($0.rounded())) yd" }
+        whole(value).map { "\($0) yd" }
     }
 
     static func mph(_ value: Double?) -> String? {
-        value.map { "\(Int($0.rounded())) mph" }
+        whole(value).map { "\($0) mph" }
     }
 
     static func handicap(_ value: Double) -> String {
-        value == value.rounded() ? "\(Int(value))" : value.formatted(.number.precision(.fractionLength(1)))
+        guard let whole = whole(value), Double(whole) == value else {
+            return value.formatted(.number.precision(.fractionLength(1)))
+        }
+        return "\(whole)"
+    }
+
+    /// Rounded to a whole number, or nil when it isn't a finite number.
+    /// `Int(_:)` traps on NaN and infinity, which took the app down.
+    static func whole(_ value: Double?) -> Int? {
+        guard let value, value.isFinite, abs(value) < 1e15 else { return nil }
+        return Int(value.rounded())
     }
 
     static func degrees(_ value: Double) -> String {
@@ -76,6 +86,51 @@ enum Format {
 
     static func percent(_ share: Double?) -> String? {
         share.map { "\(Int(($0 * 100).rounded()))%" }
+    }
+}
+
+/// Tiles in two equal columns, every row as tall as its tallest tile.
+///
+/// Use this instead of a `LazyVGrid` inside a `List`: a lazy grid in a list
+/// row can send the list into a recursive layout loop, which iOS ends with a
+/// crash, typically when a push or pop resizes the list.
+struct TileGrid: Layout {
+    var spacing: CGFloat = 12
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 340
+        let heights = rowHeights(width: width, subviews: subviews)
+        let total = heights.reduce(0, +) + spacing * CGFloat(max(heights.count - 1, 0))
+        return CGSize(width: width, height: total)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let column = columnWidth(bounds.width)
+        let heights = rowHeights(width: bounds.width, subviews: subviews)
+        var y = bounds.minY
+        for (row, height) in heights.enumerated() {
+            for slot in 0..<2 {
+                let index = row * 2 + slot
+                guard index < subviews.count else { break }
+                let x = bounds.minX + CGFloat(slot) * (column + spacing)
+                subviews[index].place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                                      proposal: ProposedViewSize(width: column, height: height))
+            }
+            y += height + spacing
+        }
+    }
+
+    private func columnWidth(_ width: CGFloat) -> CGFloat {
+        max((width - spacing) / 2, 0)
+    }
+
+    private func rowHeights(width: CGFloat, subviews: Subviews) -> [CGFloat] {
+        let column = columnWidth(width)
+        return stride(from: 0, to: subviews.count, by: 2).map { start in
+            subviews[start..<min(start + 2, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }
+                .max() ?? 0
+        }
     }
 }
 

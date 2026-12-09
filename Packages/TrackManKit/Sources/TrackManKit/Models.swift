@@ -74,12 +74,17 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
             public let launchDirection: Double?
             public let spinAxis: Double?
             public let maxHeight: Double?
+            /// Where the ball met the face, meters from center (toe and
+            /// high positive). Only when TrackMan tracked the club head.
+            public let impactOffset: Double?
+            public let impactHeight: Double?
 
             public init(clubSpeed: Double? = nil, ballSpeed: Double? = nil, launchAngle: Double? = nil, spinRate: Double? = nil,
                         carry: Double? = nil, total: Double? = nil, carrySide: Double? = nil, curve: Double? = nil, distanceFromPin: Double? = nil,
                         clubPath: Double? = nil, faceAngle: Double? = nil, faceToPath: Double? = nil, attackAngle: Double? = nil,
                         dynamicLoft: Double? = nil, smashFactor: Double? = nil, launchDirection: Double? = nil,
-                        spinAxis: Double? = nil, maxHeight: Double? = nil) {
+                        spinAxis: Double? = nil, maxHeight: Double? = nil,
+                        impactOffset: Double? = nil, impactHeight: Double? = nil) {
                 self.clubSpeed = clubSpeed
                 self.ballSpeed = ballSpeed
                 self.launchAngle = launchAngle
@@ -98,7 +103,14 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
                 self.launchDirection = launchDirection
                 self.spinAxis = spinAxis
                 self.maxHeight = maxHeight
+                self.impactOffset = impactOffset
+                self.impactHeight = impactHeight
             }
+        }
+
+        /// Where this shot hit the face, when TrackMan measured it.
+        public var strike: FaceStrike? {
+            FaceStrike(impactOffset: measurement?.impactOffset, impactHeight: measurement?.impactHeight)
         }
 
         public init(shotNumber: Int?, club: String?, launchLie: String? = nil, finalLie: String? = nil,
@@ -288,22 +300,31 @@ public struct TrackManAPI: Sendable {
     /// The same, also saying why TrackMan rejected the club fields, if it did.
     public func scorecardsReportingClubFields(skip: Int, take: Int) async throws -> (cards: [Scorecard], clubFieldsRejection: String?) {
         let variables: [String: any Sendable] = ["skip": skip, "take": take]
-        do {
-            let cards = try await client.execute(Queries.courseRounds, variables: variables, as: CourseRoundsResponse.self)
-                .me.scorecards.items
-            return (cards, nil)
-        } catch let error as APIError where Self.isRejectedQuery(error) {
-            // If the plain query fails too, the problem wasn't the club
-            // fields: report the first error, which is the real one.
-            let cards: [Scorecard]
+        // Richest first: strike location and club data, then club data
+        // alone, then the plain rounds. Each drop costs one request, only
+        // when TrackMan rejects a field.
+        let attempts = [Queries.courseRoundsWithStrike, Queries.courseRounds, Queries.courseRoundsBasic]
+        var firstError: APIError?
+        var latestRejection: APIError?
+        for (index, operation) in attempts.enumerated() {
             do {
-                cards = try await client.execute(Queries.courseRoundsBasic, variables: variables, as: CourseRoundsResponse.self)
+                let cards = try await client.execute(operation, variables: variables, as: CourseRoundsResponse.self)
                     .me.scorecards.items
-            } catch is APIError {
-                throw error
+                // Only losing the club fields is worth reporting (that's the
+                // rejection just before the plain query); strike location
+                // is a bonus.
+                let lostClubFields = index == attempts.count - 1
+                return (cards, lostClubFields ? latestRejection.map(Self.describe) : nil)
+            } catch let error as APIError {
+                // If a plainer query fails for another reason, or the
+                // plainest fails too, the fields weren't the problem:
+                // report the first error, which is the real one.
+                guard Self.isRejectedQuery(error), index < attempts.count - 1 else { throw firstError ?? error }
+                if firstError == nil { firstError = error }
+                latestRejection = error
             }
-            return (cards, Self.describe(error))
         }
+        throw firstError ?? APIError.emptyData
     }
 
     static func describe(_ error: APIError) -> String {

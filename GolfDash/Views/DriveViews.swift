@@ -60,27 +60,18 @@ struct DriveChart: View {
 
 struct DriveDetailView: View {
     let rounds: [StoredRound]
-    @State private var range: DateRange = .all
+    /// Kept between visits, like the strokes time frame.
+    @AppStorage("driveWindow") private var savedWindow = RoundWindow.all.rawValue
 
-    enum DateRange: String, CaseIterable, Identifiable {
-        case threeMonths = "3M", sixMonths = "6M", all = "All"
-        var id: String { rawValue }
-
-        var start: Date? {
-            switch self {
-            case .threeMonths: return Calendar.current.date(byAdding: .month, value: -3, to: Date())
-            case .sixMonths: return Calendar.current.date(byAdding: .month, value: -6, to: Date())
-            case .all: return nil
-            }
-        }
+    private var window: Binding<RoundWindow> {
+        Binding(get: { RoundWindow(rawValue: savedWindow) ?? .all }, set: { savedWindow = $0.rawValue })
     }
 
     /// Rolling values are computed over all rounds first, so the first rounds
-    /// inside a short range still carry their average.
+    /// inside a short range still carry their average. Oldest first.
     private var points: [DrivePoint] {
         let all = Metrics.driveTrend(rounds.map(\.sample))
-        guard let start = range.start else { return all }
-        return all.filter { $0.date >= start }
+        return Array(window.wrappedValue.select(all, date: \.date).reversed())
     }
 
     private var roundsByID: [String: StoredRound] {
@@ -90,15 +81,30 @@ struct DriveDetailView: View {
     var body: some View {
         List {
             Section {
-                Picker("Range", selection: $range) {
-                    ForEach(DateRange.allCases) { Text($0.rawValue).tag($0) }
+                RoundWindowPicker(window: window)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            if !points.isEmpty {
+                Section {
+                    TileGrid {
+                        StatTile(label: "Average drive", value: Format.yards(points.map(\.yards).reduce(0, +) / Double(points.count)) ?? "–",
+                                 detail: "\(points.count) \(points.count == 1 ? "round" : "rounds")")
+                        StatTile(label: "Best round", value: Format.yards(points.map(\.yards).max()) ?? "–",
+                                 detail: "Highest round average")
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
-                .pickerStyle(.segmented)
+            }
+            Section {
                 if points.isEmpty {
-                    EmptyChartText("No rounds with drive data in this range.")
+                    EmptyChartText(window.wrappedValue == .all
+                        ? "No rounds with drive data yet."
+                        : "No rounds with drive data \(window.wrappedValue.phrase). Try a longer time frame.")
                 } else {
                     DriveChart(points: points).frame(height: 240)
-                    Text("Dots are each round's drive average. The line is the average of the last \(Metrics.rollingWindow) rounds.")
+                    Text("Dots are each round's drive average. The line is the average of the last \(Metrics.rollingWindow) rounds, counting rounds before the time frame.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

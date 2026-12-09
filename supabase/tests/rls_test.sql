@@ -199,6 +199,35 @@ select pg_temp.ok((select count(*) from reports) = 1, 'reports outlive the post 
 set local role anon;
 select pg_temp.ok(pg_temp.fails('select delete_my_account()'), 'signed-out requests cannot delete accounts');
 
+-- Ask the coach: only the service role claims questions, caps hold, users see only their own usage.
+reset role;
+set local role authenticated;
+select pg_temp.as_user('bob');
+select pg_temp.ok(pg_temp.fails($q$select ai_claim_question('00000000-0000-0000-0000-00000000000b', 'round', 5, 1000000)$q$),
+  'a signed-in user cannot claim AI questions directly');
+select pg_temp.ok(pg_temp.fails($q$insert into ai_usage (user_id, subject) values ('00000000-0000-0000-0000-00000000000b', 'round')$q$),
+  'a signed-in user cannot write AI usage');
+reset role;
+set local role service_role;
+select pg_temp.ok((select questions_left_today from ai_claim_question('00000000-0000-0000-0000-00000000000b', 'round', 2, 1000000)) = 1,
+  'the first question of the day leaves one of two');
+select ai_finish_question((select max(id) from ai_usage), 'claude-opus-5-5', 1000, 200, 0, 0, 8000);
+select pg_temp.ok((select questions_left_today from ai_claim_question('00000000-0000-0000-0000-00000000000b', 'practice', 2, 1000000)) = 0,
+  'the second question leaves none');
+select pg_temp.ok(pg_temp.fails($q$select ai_claim_question('00000000-0000-0000-0000-00000000000b', 'round', 2, 1000000)$q$),
+  'a third question in a day is refused');
+select ai_release_question((select max(id) from ai_usage));
+select pg_temp.ok((select count(*) from ai_usage where user_id = '00000000-0000-0000-0000-00000000000b') = 1,
+  'a released question no longer counts');
+select pg_temp.ok(pg_temp.fails($q$select ai_claim_question('00000000-0000-0000-0000-00000000000b', 'round', 10, 8000)$q$),
+  'a question over the monthly budget is refused');
+reset role;
+set local role authenticated;
+select pg_temp.as_user('bob');
+select pg_temp.ok((select count(*) from ai_usage) = 1, 'bob sees his own AI usage');
+select pg_temp.as_user('carol');
+select pg_temp.ok((select count(*) from ai_usage) = 0, 'carol cannot see bob''s AI usage');
+
 reset role;
 do $$ begin raise notice 'ALL RLS TESTS PASSED'; end $$;
 rollback;

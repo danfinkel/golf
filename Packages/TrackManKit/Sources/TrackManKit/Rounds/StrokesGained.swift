@@ -7,10 +7,17 @@ public enum Lie: String, Sendable, Equatable, CaseIterable {
     /// TrackMan lie strings look like "Tee", "Fairway", "Green", or enum
     /// style "FAIRWAY", "LIGHT_ROUGH"; match loosely.
     public init?(trackMan raw: String?) {
-        guard let raw = raw?.lowercased().replacingOccurrences(of: "_", with: " "), !raw.isEmpty else { return nil }
-        if raw.contains("fringe") || raw.contains("apron") || raw.contains("collar") || raw.contains("frog") { self = .fringe }
+        guard var raw = raw?.lowercased().replacingOccurrences(of: "_", with: " "), !raw.isEmpty else { return nil }
+        // "Greenside bunker" and "greenside rough" are near the green, not on it.
+        let nearGreen = raw.contains("greenside") || raw.contains("green side") || raw.contains("around green")
+        if nearGreen {
+            raw = raw.replacingOccurrences(of: "greenside", with: " ")
+                .replacingOccurrences(of: "green side", with: " ")
+                .replacingOccurrences(of: "around green", with: " ")
+        }
+        if raw.contains("bunker") || raw.contains("sand") || raw.contains("trap") { self = .sand }
+        else if raw.contains("fringe") || raw.contains("apron") || raw.contains("collar") || raw.contains("frog") { self = .fringe }
         else if raw.contains("green") || raw.contains("putting") { self = .green }
-        else if raw.contains("bunker") || raw.contains("sand") || raw.contains("trap") { self = .sand }
         else if raw.contains("water") || raw.contains("penalty") || raw.contains("hazard") || raw.contains("bounds")
                     || raw == "ob" || raw.contains("lost") || raw.contains("unplayable") { self = .penalty }
         else if raw.contains("tree") || raw.contains("recovery") || raw.contains("wood") || raw.contains("forest") { self = .recovery }
@@ -19,6 +26,8 @@ public enum Lie: String, Sendable, Equatable, CaseIterable {
                     || raw.contains("path") || raw.contains("dirt") || raw.contains("bare") || raw.contains("grass") { self = .rough }
         else if raw.contains("tee") { self = .tee }
         else if raw.contains("fairway") || raw.contains("drop") { self = .fairway }
+        // A bare "greenside" lie: just off the green.
+        else if nearGreen { self = .fringe }
         else { return nil }
     }
 
@@ -239,8 +248,13 @@ public struct StrokesReport: Sendable, Equatable {
     /// Shots whose finishing lie had to be guessed from the distance left.
     public let guessedLies: Int
     public let categories: [CategoryGain]
-    /// Strokes the categories don't explain, mostly penalties, per 18.
-    public let otherPer18: Double
+    /// Penalty strokes on the holes analysed: balls that finished in a
+    /// penalty lie, plus a drop TrackMan didn't list when the tracked shots
+    /// come up one stroke short of the score.
+    public let penaltyStrokes: Int
+    /// Strokes gained to penalties per 18: never positive, and 0 with none.
+    /// The categories plus this add up to `totalPer18` exactly.
+    public let penaltiesPer18: Double
     public let totalPer18: Double
     public let proximity: [ProximityBand]
     public let putting: [PuttBand]
@@ -269,16 +283,17 @@ public enum StrokesGained {
         let endLie: Lie?
     }
 
-    /// How a hole was read: its strokes, or why it couldn't be followed.
+    /// How a hole was read: its strokes and penalty strokes, or why it
+    /// couldn't be followed.
     enum Followed {
-        case followed(steps: [Step], firstPuttFeet: Double?, putts: Int?, guessedLies: Int)
+        case followed(steps: [Step], penalties: Int, firstPuttFeet: Double?, putts: Int?, guessedLies: Int)
         case skipped(SkipReason, unknownLies: [String])
     }
 
     /// The strokes of one hole, or nil when TrackMan did not record enough
     /// to follow the ball from tee to cup.
     static func steps(for hole: Scorecard.Hole) -> (steps: [Step], firstPuttFeet: Double?, putts: Int?)? {
-        if case let .followed(steps, feet, putts, _) = follow(hole) { return (steps, feet, putts) }
+        if case let .followed(steps, _, feet, putts, _) = follow(hole) { return (steps, feet, putts) }
         return nil
     }
 
@@ -299,18 +314,30 @@ public enum StrokesGained {
         }
 
         let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters)
-        var steps: [Step] = []
+        // A tracked swing. Its strokes gained waits until the next start is
+        // known, so the swings of a hole add up exactly to the score: each one
+        // is worth what it started from less what the next is played from.
+        struct Swing {
+            let category: StrokeCategory
+            let startYards: Double
+            let startExpected: Double
+            let endYards: Double?
+            let endLie: Lie?
+        }
+        var swings: [Swing] = []
         var startYards = Units.yards(fromMeters: lengthMeters)
         var startLie = Lie.tee
         var firstPuttFeet: Double?
         var holed = false
         var guessed = 0
-        // Penalty strokes: score that no tracked swing accounts for.
+        // Penalty strokes: balls that finished in a penalty lie.
         var penalties = 0
 
         for (index, shot) in shots.enumerated() {
             if index > 0 {
-                if let launch = lie(shot.launchLie) { startLie = launch }
+                // A penalty "launch lie" is the drop, played like rough; the
+                // stroke itself is counted once, from where the ball finished.
+                if let launch = lie(shot.launchLie) { startLie = launch == .penalty ? .rough : launch }
                 else if isPutter(shot.club) { startLie = .green }
             }
             let isLast = index == shots.count - 1
@@ -331,8 +358,8 @@ public enum StrokesGained {
                 : StrokesBaseline.expected(startLie, yards: startYards)
             // The stroke that completes the score went in, whatever distance
             // is reported for it.
-            if finishedInCup || (isLast && steps.count + 1 + penalties == score) {
-                steps.append(Step(category: category, gained: start - 1, startYards: startYards, endYards: 0, endLie: nil))
+            if finishedInCup || (isLast && swings.count + 1 + penalties == score) {
+                swings.append(Swing(category: category, startYards: startYards, startExpected: start, endYards: 0, endLie: nil))
                 holed = true
                 break
             }
@@ -350,32 +377,42 @@ public enum StrokesGained {
             }
             let landed = endLie ?? .fairway
 
-            let end = StrokesBaseline.expected(landed, yards: endYards)
-            steps.append(Step(category: category, gained: start - end - 1, startYards: startYards, endYards: endYards, endLie: landed))
+            swings.append(Swing(category: category, startYards: startYards, startExpected: start, endYards: endYards, endLie: landed))
             if landed == .penalty { penalties += 1 }
             startYards = endYards
             startLie = landed == .penalty ? .rough : landed
         }
 
-        var putts = steps.filter { $0.category == .putting }.count
+        var putts = swings.filter { $0.category == .putting }.count
+        // Expected strokes left after the last tracked swing.
+        var tailExpected = 0.0
+        var tail: [Step] = []
         if holed {
             // One stroke short is a penalty drop TrackMan didn't list; more
             // than that is missing shots, which would read as big "penalties".
-            let gap = score - steps.count - penalties
+            let gap = score - swings.count - penalties
             guard (0...1).contains(gap) else { return .skipped(.doesNotAddUp, unknownLies: unknown) }
+            penalties += gap
         } else {
             // The ball is on the green and the rest is score only: putts
             // entered as a count, or a conceded putt (a gimme) after tracked
             // ones. Either way the score says how many strokes are left.
-            let remaining = score - steps.count - penalties
+            let remaining = score - swings.count - penalties
             guard startLie == .green || startYards <= 10 else { return .skipped(.offGreen, unknownLies: unknown) }
             guard (1...6).contains(remaining) else { return .skipped(.doesNotAddUp, unknownLies: unknown) }
             if firstPuttFeet == nil { firstPuttFeet = startYards * feetPerYard }
             putts += remaining
-            let expected = StrokesBaseline.expected(.green, yards: startYards)
-            steps.append(Step(category: .putting, gained: expected - Double(remaining), startYards: startYards, endYards: 0, endLie: nil))
+            tailExpected = StrokesBaseline.expected(.green, yards: startYards)
+            tail = [Step(category: .putting, gained: tailExpected - Double(remaining), startYards: startYards, endYards: 0, endLie: nil)]
         }
-        return .followed(steps: steps, firstPuttFeet: firstPuttFeet, putts: putts > 0 ? putts : hole.putts, guessedLies: guessed)
+        let steps = swings.indices.map { index -> Step in
+            let swing = swings[index]
+            let next = index + 1 < swings.count ? swings[index + 1].startExpected : tailExpected
+            return Step(category: swing.category, gained: swing.startExpected - next - 1,
+                        startYards: swing.startYards, endYards: swing.endYards, endLie: swing.endLie)
+        } + tail
+        return .followed(steps: steps, penalties: penalties, firstPuttFeet: firstPuttFeet,
+                         putts: putts > 0 ? putts : hole.putts, guessedLies: guessed)
     }
 
     /// Strokes gained against the tour baseline plus supporting stats, for a
@@ -387,6 +424,7 @@ public enum StrokesGained {
         var skipCounts: [SkipReason: Int] = [:]
         var unknownLies: [String: Int] = [:]
         var guessedLies = 0
+        var penaltyStrokes = 0
         var roundsCounted = 0
         var totalGained = 0.0
         var approachEnds: [String: [(feet: Double, green: Bool)]] = [:]
@@ -414,9 +452,10 @@ public enum StrokesGained {
                     skipCounts[reason, default: 0] += 1
                     for name in unknown { unknownLies[name, default: 0] += 1 }
                 }
-                guard case let .followed(steps, firstPuttFeet, holePutts, guessed) = followed,
+                guard case let .followed(steps, holePenalties, firstPuttFeet, holePutts, guessed) = followed,
                       let par = hole.par, let score = hole.grossScore, let length = hole.distance else { continue }
                 guessedLies += guessed
+                penaltyStrokes += holePenalties
                 let result = (steps: steps, firstPuttFeet: firstPuttFeet, putts: holePutts)
                 countedHere = true
                 holesCounted += 1
@@ -443,7 +482,6 @@ public enum StrokesGained {
             let value = byCategory[category] ?? (0, 0)
             return CategoryGain(category: category, strokes: value.strokes, shots: value.shots, per18: value.strokes * scale)
         }
-        let explained = categories.map(\.strokes).reduce(0, +)
 
         let proximity = approachBands.compactMap { label -> ProximityBand? in
             guard let ends = approachEnds[label], !ends.isEmpty else { return nil }
@@ -470,7 +508,8 @@ public enum StrokesGained {
             unknownLies: unknownLies.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key),
             guessedLies: guessedLies,
             categories: categories,
-            otherPer18: (totalGained - explained) * scale, totalPer18: totalGained * scale,
+            penaltyStrokes: penaltyStrokes, penaltiesPer18: -Double(penaltyStrokes) * scale,
+            totalPer18: totalGained * scale,
             proximity: proximity, putting: putting,
             threePutts: threePutts, puttingHoles: puttingHoles,
             scrambles: scrambles, scrambleChances: scrambleChances, parTypes: parTypes

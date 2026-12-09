@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(AutoShare.sessionsKey) private var autoShareSessions = false
     @AppStorage(AutoShare.visibilityKey) private var autoShareVisibility = ""
     @AppStorage(LocalActivityFeed.showKey) private var showUnshared = true
+    @AppStorage(CoachProvider.storageKey) private var coachProvider = CoachProvider.defaultValue.rawValue
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var sync: SyncService
@@ -21,6 +22,7 @@ struct SettingsView: View {
                 }
                 feedSection
                 appearanceSection
+                coachSection
                 Section {
                     if let last = sync.lastSynced {
                         LabeledContent("Last synced") {
@@ -103,6 +105,29 @@ struct SettingsView: View {
                 Text("Sign in on the Feed tab to share rounds and practice sessions automatically.")
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private var coachSection: some View {
+        Section {
+            Picker("Coach", selection: $coachProvider) {
+                ForEach(CoachProvider.allCases) { option in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(option.title)
+                        Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .tag(option.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            if coachProvider == CoachProvider.onDevice.rawValue, case .unavailable(let reason) = OnDeviceAI.status {
+                Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Ask the coach")
+        } footer: {
+            Text("Which AI answers questions on a round's or session's page. Both are free.")
         }
     }
 

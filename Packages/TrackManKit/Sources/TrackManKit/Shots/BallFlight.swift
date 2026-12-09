@@ -120,6 +120,9 @@ public enum BallFlight {
     /// and no carry, or a carry too short to draw (a putt or a chip that
     /// barely got airborne).
     public static func path(for input: BallFlightInput) -> BallFlightPath? {
+        let measured = [input.ballSpeed, input.launchAngle, input.launchDirection, input.spinRate, input.spinAxis,
+                        input.carry, input.carrySide, input.curve, input.maxHeight, input.total, input.totalSide]
+        guard measured.allSatisfy({ $0?.isFinite ?? true }) else { return nil }
         if let carry = input.carry, carry < 1 { return nil }
         guard input.ballSpeed != nil || input.carry != nil else { return nil }
 
@@ -156,6 +159,9 @@ public enum BallFlight {
         var points = raw.map { FlightPoint(time: $0.time, x: $0.x * sx, y: lateral($0), z: $0.z * sz) }
         let landingIndex = points.count - 1
         points += roll(from: points[landingIndex], input: input, landingSpeed: landingSpeed(raw) * sx)
+        // A path with a NaN or infinite point can't be drawn or labeled
+        // (whole-number labels trap on it), so show "not enough data" instead.
+        guard points.allSatisfy({ $0.time.isFinite && $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { return nil }
         return BallFlightPath(points: points, landingIndex: landingIndex)
     }
 

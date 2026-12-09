@@ -34,9 +34,10 @@ final class StoredRound {
     var triplesOrWorse: Int?
     /// The scorecard's holes as JSON; nil until a sync has fetched them.
     var holesData: Data?
-    /// Bumped when the hole query gains fields (2 added each hole's shots).
+    /// Bumped when the hole query gains fields (2 added each hole's shots,
+    /// 4 added where each shot hit the face).
     var holesVersion: Int = 0
-    static let currentHolesVersion = 3
+    static let currentHolesVersion = 4
     /// The social post made from this round, once shared.
     var sharedPostID: String?
 

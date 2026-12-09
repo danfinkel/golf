@@ -94,4 +94,19 @@ final class ClubFaceTests: XCTestCase {
         XCTAssertEqual(strike.summary, "Center of the face")
         XCTAssertNil(strike.effect(on: .iron))
     }
+
+    /// Thin virtual range shots: almost no height and a spin axis near 180°.
+    func testTopShotsFromAVirtualRangeSessionStillFly() throws {
+        let input = BallFlightInput(ballSpeed: 16.1, launchAngle: 3.1, launchDirection: -1.2, spinRate: 9100,
+                                    spinAxis: 179.3, carry: 3.5, carrySide: 0.1, maxHeight: 0.05, total: 21.0, totalSide: 0.4)
+        let path = try XCTUnwrap(BallFlight.path(for: input))
+        XCTAssertEqual(path.landing.x, 3.5, accuracy: 0.01)
+        XCTAssertTrue(path.points.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.time.isFinite })
+        XCTAssertGreaterThan(path.duration, 0)
+    }
+
+    func testNonFiniteMeasurementsGiveNoPath() {
+        XCTAssertNil(BallFlight.path(for: BallFlightInput(ballSpeed: .nan, carry: 150)))
+        XCTAssertNil(BallFlight.path(for: BallFlightInput(ballSpeed: 60, carry: 150, maxHeight: .infinity)))
+    }
 }

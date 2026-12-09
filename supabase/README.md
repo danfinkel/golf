@@ -1,4 +1,4 @@
-# Supabase backend for the social feed
+# Supabase backend for the social feed and the coach
 
 The social feed (follows, shared rounds and practice sessions, kudos and
 comments) runs on Supabase. The database holds only **summaries** that the
@@ -41,7 +41,7 @@ to the owner alone. Kudos and comments follow their post's visibility.
 
 ## Tests
 
-`tests/rls_test.sql` signs in as four test users and checks 37 rules, such as
+`tests/rls_test.sql` signs in as four test users and checks 52 rules, such as
 "a pending follower cannot see a Followers post" and "a blocked user cannot
 find you". It runs in one transaction and rolls back.
 
@@ -99,3 +99,50 @@ Release builds never show this form; real users use Google or Apple.
 2. In Supabase, turn on the **Apple** provider and add `com.danfinkel.golfdash`
    as an authorized client id.
 3. Set `SIGN_IN_WITH_APPLE_ENABLED = YES` in `Config/Social.xcconfig`.
+
+## Ask the coach (Gemini)
+
+"Ask the coach" on round and session pages answers on the phone with Apple
+Intelligence by default. When the player picks **Google Gemini** instead,
+the app calls the `ask-coach` Edge Function (`functions/ask-coach/index.ts`)
+with a text summary of one round or session plus their recent baseline. The
+function checks the signed-in user, claims one question against their caps,
+asks Gemini, and records the tokens in `ai_usage`. The Gemini key exists only
+as a Supabase secret.
+
+Gemini's free tier costs nothing, but has per-project limits (shown in
+[AI Studio](https://aistudio.google.com/rate-limit)) and Google may use
+free-tier prompts and answers to improve its products. The summaries hold
+golf stats only, no names or TrackMan ids.
+
+Caps, per user: questions in the last 24 hours (`AI_DAILY_QUESTIONS`,
+default 20), which also keeps one person from using up the project's free
+quota. A chat holds up to seven questions.
+
+Set it up once, with the Supabase CLI linked to the project (see "Apply the
+database"):
+
+1. Apply `migrations/20261209000000_ask_coach.sql` (SQL editor, or
+   `supabase db push`).
+2. Create a free API key at [Google AI Studio](https://aistudio.google.com/apikey),
+   then store it: `supabase secrets set GEMINI_API_KEY=...`
+   Optional: `GEMINI_MODELS`, a comma-separated list of models to try in
+   order (default `gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite`,
+   all on the free tier), and `AI_DAILY_QUESTIONS`.
+
+When a model is overloaded (503), rate limited (429) or missing (404), the
+function tries it again once, then moves to the next model, all within 45
+seconds, before telling the player Gemini is busy. Every response carries a
+`version` field, and each request logs `ask-coach <version>`, so the logs
+show which version is deployed.
+3. Deploy: `supabase functions deploy ask-coach --no-verify-jwt`.
+   The function checks the user's session token itself, so the gateway check
+   is off; that also keeps it working with the new publishable keys.
+
+The function can also answer with Claude (`provider: "claude"`, model
+`claude-opus-5-5`) if `ANTHROPIC_API_KEY` is set; that is paid, so the app
+doesn't offer it today, and `AI_MONTHLY_BUDGET_USD` (default 5) caps its
+spend per person per month.
+
+To see usage: `select user_id, model, count(*) from ai_usage
+where created_at > now() - interval '1 day' group by 1, 2;`

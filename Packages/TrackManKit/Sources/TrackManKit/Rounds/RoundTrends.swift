@@ -265,7 +265,9 @@ public enum RoundTrends {
                       a.shots > 0, b.shots > 0 else { continue }
                 components.append(ComponentShift(label: category.title, early: a.per18, late: b.per18))
             }
-            components.append(ComponentShift(label: "Penalties", early: early.otherPer18, late: late.otherPer18))
+            if early.penaltyStrokes + late.penaltyStrokes > 0 {
+                components.append(ComponentShift(label: "Penalties", early: early.penaltiesPer18, late: late.penaltiesPer18))
+            }
         }
 
         let verdict: HandicapStory.Verdict
