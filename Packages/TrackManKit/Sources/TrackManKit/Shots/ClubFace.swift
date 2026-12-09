@@ -93,3 +93,64 @@ public struct FaceStrike: Sendable, Equatable {
         return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
 }
+
+/// How a set of strikes sits on the face: how many were centered, where
+/// they land on average, and how widely they scatter around that average.
+public struct FaceStrikeSpread: Sendable, Equatable {
+    public let count: Int
+    /// Strikes within `FaceStrike.centeredWithin` of center both ways.
+    public let centered: Int
+    /// The mean strike: where the strikes land on average.
+    public let average: FaceStrike
+    /// Standard deviation heel to toe and up and down, mm. About two
+    /// thirds of strikes land within this distance of the average.
+    public let spreadToe: Double
+    public let spreadHigh: Double
+    /// Mean straight-line distance from the center of the face, mm.
+    public let averageMiss: Double
+
+    /// Nil for no strikes.
+    public init?(_ strikes: [FaceStrike]) {
+        guard !strikes.isEmpty else { return nil }
+        let n = Double(strikes.count)
+        count = strikes.count
+        centered = strikes.filter(\.isCentered).count
+        let toe = strikes.map(\.toe).reduce(0, +) / n
+        let high = strikes.map(\.high).reduce(0, +) / n
+        average = FaceStrike(toe: toe, high: high)
+        func deviation(_ values: [Double], mean: Double) -> Double {
+            guard values.count > 1 else { return 0 }
+            let squares = values.map { ($0 - mean) * ($0 - mean) }.reduce(0, +)
+            return (squares / Double(values.count - 1)).squareRoot()
+        }
+        spreadToe = deviation(strikes.map(\.toe), mean: toe)
+        spreadHigh = deviation(strikes.map(\.high), mean: high)
+        averageMiss = strikes.map { ($0.toe * $0.toe + $0.high * $0.high).squareRoot() }.reduce(0, +) / n
+    }
+
+    public var centeredShare: Double { Double(centered) / Double(count) }
+
+    /// "45% centered".
+    public var headline: String { "\(Int((centeredShare * 100).rounded()))% centered" }
+
+    /// A one-word read of the strike pattern, from the average miss.
+    public var grade: String {
+        switch averageMiss {
+        case ..<7: return "Tight"
+        case ..<12: return "Fair"
+        default: return "Scattered"
+        }
+    }
+
+    /// "9 of 20 centered. On average 4 mm toward the toe, 2 mm low; most
+    /// strikes land within 8 mm heel to toe and 5 mm up and down of that."
+    public var summary: String {
+        let where_ = average.summary == "Center of the face" ? "on average right at the center" : "on average \(average.summary)"
+        var text = "\(centered) of \(count) centered, \(where_)."
+        if count > 2 {
+            let across = Int(spreadToe.rounded()), upDown = Int(spreadHigh.rounded())
+            text += " Most strikes land within \(across) mm heel to toe and \(upDown) mm up and down of that."
+        }
+        return text
+    }
+}

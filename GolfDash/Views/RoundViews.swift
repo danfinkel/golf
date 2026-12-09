@@ -233,6 +233,7 @@ struct RoundDetailView: View {
                 if strokes.holes > 0 {
                     StrokesGainedCard(report: strokes, perRound: true)
                 }
+                roundStrikes
                 HoleListCard(holes: round.holes, courseName: round.courseName)
             }
             .padding()
@@ -274,6 +275,21 @@ struct RoundDetailView: View {
         }
         .padding()
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    /// The round's strikes on the face, or a plain note when TrackMan sent
+    /// none, which is common on the course.
+    @ViewBuilder private var roundStrikes: some View {
+        let shots = round.holes.flatMap { $0.shots ?? [] }.filter { !BagMetrics.isPutter($0.club ?? "") }
+        let strikes = shots.compactMap { shot in shot.strike.map { (club: shot.club ?? "Unknown", strike: $0) } }
+        if !strikes.isEmpty {
+            StrikeSpreadCard(strikes: strikes, subtitle: "\(strikes.count) of \(shots.count) full shots had a strike location")
+        } else if shots.contains(where: { $0.measurement != nil }) {
+            Text("No strike locations for this round. TrackMan didn't record where the ball met the face on these shots.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+        }
     }
 
     private var fairwayMisses: String? {
