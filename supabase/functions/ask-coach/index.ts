@@ -12,6 +12,7 @@
 // Secrets (supabase secrets set ...):
 //   GEMINI_API_KEY               for Gemini (from Google AI Studio)
 //   GEMINI_MODEL                 optional, default gemini-flash-latest
+//   GEMINI_FALLBACK_MODEL        optional, used when the main model is busy (default gemini-flash-lite-latest)
 //   ANTHROPIC_API_KEY            optional, for Claude
 //   AI_DAILY_QUESTIONS           optional, questions per user per 24 hours (default 20)
 //   AI_MONTHLY_BUDGET_USD        optional, dollars per user per calendar month (default 5)
@@ -22,6 +23,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "claude-opus-5-5";
 const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
+const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest";
 // Give up on Gemini before the app (60 s) does, so the player gets a clear message.
 const GEMINI_TIMEOUT_MS = 45_000;
 
@@ -146,13 +148,23 @@ function geminiMessage(body: string): string {
   return body.slice(0, 200);
 }
 
+/** Retryable Gemini statuses: overloaded, rate limited, or a server hiccup. */
+const GEMINI_BUSY = new Set([429, 500, 503]);
+
 async function askGemini(apiKey: string, summary: string, messages: IncomingMessage[]): Promise<Answered> {
-  const model = Deno.env.get("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL;
-  const request = (thinking: boolean) =>
+  // The main model, then a lighter one that is often less loaded.
+  const models = [
+    Deno.env.get("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL,
+    Deno.env.get("GEMINI_FALLBACK_MODEL") || DEFAULT_GEMINI_FALLBACK_MODEL,
+  ].filter((model, index, all) => all.indexOf(model) === index);
+  // One deadline for every attempt, so the app (60 s) never waits on us.
+  const deadline = Date.now() + GEMINI_TIMEOUT_MS;
+
+  const request = (model: string, thinking: boolean) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.max(1_000, deadline - Date.now())),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\n${summary}` }] },
         contents: messages.map((message) => ({
@@ -167,19 +179,49 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
           : { maxOutputTokens: 4096 },
       }),
     });
-  let response = await request(true);
-  if (response.status === 400) {
-    const detail = await response.text();
-    console.error(`Gemini 400: ${detail.slice(0, 500)}`);
-    if (/thinking/i.test(detail)) response = await request(false);
-    else throw new Upstream(`Gemini refused the request (400): ${geminiMessage(detail)}`);
+
+  let response: Response | null = null;
+  let model = models[0];
+  attempts: for (model of models) {
+    let thinking = true;
+    // Two tries per model, with a short pause between, while time allows.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) {
+        const pause = 800 + Math.random() * 700;
+        if (Date.now() + pause > deadline - 5_000) break;
+        await new Promise((resolve) => setTimeout(resolve, pause));
+      }
+      const current = await request(model, thinking);
+      if (current.status === 400) {
+        const detail = await current.text();
+        console.error(`Gemini ${model} 400: ${detail.slice(0, 500)}`);
+        if (thinking && /thinking/i.test(detail)) {
+          thinking = false;
+          attempt--; // not a busy retry
+          continue;
+        }
+        throw new Upstream(`Gemini refused the request (400): ${geminiMessage(detail)}`);
+      }
+      if (current.status === 404) {
+        console.error(`Gemini model ${model} not found; trying the next one`);
+        continue attempts;
+      }
+      if (GEMINI_BUSY.has(current.status)) {
+        const detail = await current.text();
+        console.warn(`Gemini ${model} busy (${current.status}), attempt ${attempt + 1}: ${geminiMessage(detail)}`);
+        continue;
+      }
+      response = current;
+      break attempts;
+    }
   }
-  if (response.status === 429) {
-    throw new Busy("Gemini's free quota is used up for now. Try again later, or switch the coach to on-device.");
+  if (!response) {
+    console.error(`Gemini busy on every model: ${models.join(", ")}`);
+    throw new Busy("Gemini is busy right now. Try again in a minute, or switch the coach to On this iPhone.");
   }
   if (!response.ok) {
     const detail = await response.text();
-    console.error(`Gemini ${response.status}: ${detail.slice(0, 1000)}`);
+    console.error(`Gemini ${model} ${response.status}: ${detail.slice(0, 1000)}`);
     throw new Upstream(`Gemini error ${response.status}: ${geminiMessage(detail)}`);
   }
   const body = await response.json() as {

@@ -127,7 +127,12 @@ database"):
 2. Create a free API key at [Google AI Studio](https://aistudio.google.com/apikey),
    then store it: `supabase secrets set GEMINI_API_KEY=...`
    Optional: `GEMINI_MODEL` (default `gemini-flash-latest`, Google's alias
-   for its newest Flash model) and `AI_DAILY_QUESTIONS`.
+   for its newest Flash model), `GEMINI_FALLBACK_MODEL` (default
+   `gemini-flash-lite-latest`) and `AI_DAILY_QUESTIONS`.
+
+When Gemini is overloaded (503) or rate limited (429), the function tries
+the main model twice, then the fallback model twice, all within 45 seconds,
+before telling the player Gemini is busy.
 3. Deploy: `supabase functions deploy ask-coach --no-verify-jwt`.
    The function checks the user's session token itself, so the gateway check
    is off; that also keeps it working with the new publishable keys.
