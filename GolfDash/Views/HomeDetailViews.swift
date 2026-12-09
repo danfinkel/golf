@@ -84,24 +84,11 @@ struct HandicapDetailView: View {
     @ObservedObject var sync: SyncService
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
-    @State private var range: HcpRange = .all
-
-    enum HcpRange: String, CaseIterable, Identifiable {
-        case month = "1M", sixMonths = "6M", year = "1Y", all = "All"
-        var id: String { rawValue }
-        var start: Date? {
-            switch self {
-            case .month: return Calendar.current.date(byAdding: .month, value: -1, to: Date())
-            case .sixMonths: return Calendar.current.date(byAdding: .month, value: -6, to: Date())
-            case .year: return Calendar.current.date(byAdding: .year, value: -1, to: Date())
-            case .all: return nil
-            }
-        }
-    }
+    /// The app-wide time frame.
+    @AppStorage(RoundWindow.storageKey) private var range: RoundWindow = .all
 
     private var shown: [StoredHandicap] {
-        guard let start = range.start else { return history }
-        return history.filter { $0.date >= start }
+        history.filter { range.contains($0.date) }
     }
 
     private var rounds: [StoredRound] { allRounds.filter { $0.isFinished && $0.courseHandicap != nil } }
@@ -113,18 +100,15 @@ struct HandicapDetailView: View {
                     StatTile(label: "TrackMan handicap", value: (sync.handicap ?? history.last?.value).map(Format.handicap) ?? "–",
                              detail: "Current")
                     StatTile(label: "Change", value: change ?? "–", detail: changeDetail)
-                    StatTile(label: "Lowest", value: shown.map(\.value).min().map(Format.handicap) ?? "–", detail: "In this range")
+                    StatTile(label: "Lowest", value: shown.map(\.value).min().map(Format.handicap) ?? "–", detail: "In this time frame")
                     StatTile(label: "Rounds counted", value: "\(shown.count)", detail: "Handicap updates")
                 }
                 DashboardCard(title: "Handicap over time", subtitle: "After each round that counted", headline: nil, showsChevron: false) {
-                    Picker("Range", selection: $range) {
-                        ForEach(HcpRange.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    TimeFramePicker(window: $range, includesLast5: false)
                     if shown.count < 2 {
                         EmptyChartText(history.isEmpty
-                            ? "No handicap history downloaded yet. Pull to refresh on Home."
-                            : "Not enough handicap history in this range. Try All.")
+                            ? "No handicap history downloaded yet. Pull down to refresh."
+                            : "Not enough handicap history in this time frame. Try All.")
                         if history.isEmpty, let issue = sync.handicapIssue {
                             Text("TrackMan said: \(issue)").font(.caption).foregroundStyle(.secondary)
                         }
@@ -179,6 +163,7 @@ struct HandicapDetailView: View {
             .padding()
         }
         .background(Theme.ground.ignoresSafeArea())
+        .refreshesFromTrackMan()
         .navigationTitle("Handicap")
     }
 

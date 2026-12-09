@@ -76,8 +76,14 @@ public enum DriverMetrics {
         (club ?? "").caseInsensitiveCompare("Driver") == .orderedSame
     }
 
-    public static func summary(_ shots: [ShotSample]) -> DriverSummary {
-        let drives = shots.filter { isDriver($0.club) }
+    /// Whether a shot was hit with `club`, ignoring case.
+    static func isClub(_ shot: ShotSample, _ club: String) -> Bool {
+        shot.club.caseInsensitiveCompare(club) == .orderedSame
+    }
+
+    /// Averages over the shots hit with `club` (the driver unless given).
+    public static func summary(_ shots: [ShotSample], club: String = "Driver") -> DriverSummary {
+        let drives = shots.filter { isClub($0, club) }
         func mean(_ values: [Double]) -> Double? {
             values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
         }
@@ -107,11 +113,12 @@ public enum DriverMetrics {
         )
     }
 
-    /// Driver averages per local calendar day that had driver shots, oldest first.
-    public static func days(_ shots: [ShotSample], calendar: Calendar = .current) -> [DriverDay] {
-        let grouped = Dictionary(grouping: shots.filter { isDriver($0.club) }) { calendar.startOfDay(for: $0.date) }
+    /// Averages per local calendar day that had shots with `club` (the
+    /// driver unless given), oldest first.
+    public static func days(_ shots: [ShotSample], club: String = "Driver", calendar: Calendar = .current) -> [DriverDay] {
+        let grouped = Dictionary(grouping: shots.filter { isClub($0, club) }) { calendar.startOfDay(for: $0.date) }
         return grouped.keys.sorted().map { day in
-            let summary = summary(grouped[day] ?? [])
+            let summary = summary(grouped[day] ?? [], club: club)
             return DriverDay(day: day, shots: summary.shots, carryYards: summary.carryYards, ballSpeedMph: summary.ballSpeedMph)
         }
     }

@@ -12,6 +12,7 @@ struct RoundsView: View {
         NavigationStack {
             RoundsListView()
                 .refreshable { await sync.sync(session: session, context: context) }
+                .settingsButton()
         }
     }
 }
@@ -20,15 +21,9 @@ struct RoundsView: View {
 struct RoundsListView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
-    @AppStorage(RoundWindow.strokesKey) private var savedStrokesWindow = RoundWindow.all.rawValue
 
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
 
-    /// The "Where you lose strokes" time frame, kept with the full breakdown's.
-    private var strokesWindow: Binding<RoundWindow> {
-        Binding(get: { RoundWindow(rawValue: savedStrokesWindow) ?? .all },
-                set: { savedStrokesWindow = $0.rawValue })
-    }
     private var eighteens: [Int] { rounds.filter { $0.holesPlayed == 18 }.compactMap(\.grossScore) }
     private var nines: [Int] { rounds.filter { $0.holesPlayed == 9 }.compactMap(\.grossScore) }
 
@@ -61,38 +56,6 @@ struct RoundsListView: View {
                     }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
-                }
-                if !rounds.isEmpty {
-                    Section {
-                        NavigationLink {
-                            RoundTrendsView()
-                        } label: {
-                            DashboardCard(title: "Trends and insights",
-                                          subtitle: "Handicap, fairways, greens and putts across rounds, for any time frame",
-                                          headline: nil, showsChevron: false) {
-                                Label("What's moving your handicap", systemImage: "chart.line.uptrend.xyaxis")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.pine)
-                            }
-                        }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                    }
-                    Section {
-                        RoundWindowPicker(window: strokesWindow)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                        NavigationLink {
-                            StrokesDetailView()
-                        } label: {
-                            let window = strokesWindow.wrappedValue
-                            StrokesGainedCard(report: StrokesGained.analyze(window.select(rounds, date: \.date).map(\.holes)),
-                                              showsChevron: false, window: window)
-                        }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                    }
                 }
                 if rounds.isEmpty {
                     Text("No finished rounds yet. Rounds count when TrackMan marks them complete or when you play a full 9 or 18.")
@@ -217,7 +180,6 @@ struct RoundDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 header
-                AskCoachButton(subject: .round(round))
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     StatTile(label: "Putts", value: round.putts.map { "\($0)" } ?? "–",
                              detail: perHole(round.putts).map { "\($0) per hole" })
@@ -229,6 +191,8 @@ struct RoundDetailView: View {
                 }
                 ScoringMixCard(round: round)
                 ScorecardView(holes: round.holes)
+                // Your round first, then the coach.
+                AskCoachButton(subject: .round(round))
                 let strokes = StrokesGained.analyze([round.holes])
                 if strokes.holes > 0 {
                     StrokesGainedCard(report: strokes, perRound: true)
@@ -239,6 +203,7 @@ struct RoundDetailView: View {
             .padding()
         }
         .background(Theme.ground.ignoresSafeArea())
+        .refreshesFromTrackMan()
         .navigationTitle(round.courseName ?? "Round")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -401,7 +366,7 @@ struct ScorecardView: View {
 
     var body: some View {
         let nines = RoundMetrics.nines(holes)
-        DashboardCard(title: "Scorecard", subtitle: nines.isEmpty ? "Pull to refresh to load hole scores." : "Circles are under par, boxes over", headline: nil, showsChevron: false) {
+        DashboardCard(title: "Scorecard", subtitle: nines.isEmpty ? "Pull down to refresh to load hole scores." : "Circles are under par, boxes over", headline: nil, showsChevron: false) {
             ForEach(Array(nines.enumerated()), id: \.offset) { index, nine in
                 NineGrid(holes: nine, totalLabel: nines.count == 2 ? (index == 0 ? "Out" : "In") : "Tot")
             }
@@ -552,14 +517,9 @@ struct DayDetailView: View {
             if !sessions.isEmpty {
                 Section("Practice sessions") {
                     ForEach(sessions) { session in
-                        let hasShots = shots.contains { $0.activityID == session.id }
-                        if hasShots {
-                            // Only the link in the row: a second button in a
-                            // list row fights the link for the tap.
-                            NavigationLink(value: PracticeSessionRoute(activityID: session.id)) {
-                                SessionRowLabel(session: session)
-                            }
-                        } else {
+                        // Every session opens, even before its shots sync:
+                        // its page says so and can refresh in place.
+                        NavigationLink(value: PracticeSessionRoute(activityID: session.id)) {
                             SessionRowLabel(session: session)
                         }
                     }
@@ -589,6 +549,7 @@ struct DayDetailView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.ground.ignoresSafeArea())
+        .refreshesFromTrackMan()
         .navigationTitle(day.formatted(.dateTime.weekday(.wide).month().day()))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

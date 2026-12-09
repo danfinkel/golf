@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// The landing tab: headline numbers for the month shown on the calendar,
-/// the calendar, the latest round and recent swing volume.
+/// The landing tab, "today": this month's numbers, the calendar, your
+/// latest session and round, and one thing to work on next.
 struct HomeView: View {
     @EnvironmentObject private var session: AppSession
     @Environment(\.modelContext) private var context
@@ -11,10 +11,9 @@ struct HomeView: View {
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
     @Query(sort: \StoredActivity.date) private var activities: [StoredActivity]
-    @Query(filter: #Predicate<StoredShot> { $0.club == "Driver" }) private var drives: [StoredShot]
-    @State private var showSettings = false
+    @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
+    @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
     @State private var month = Date()
-    @State private var showDeepDive = false
 
     @Query(sort: \StoredHandicap.date) private var handicapHistory: [StoredHandicap]
 
@@ -54,6 +53,9 @@ struct HomeView: View {
     /// The most recent round that recorded a course handicap.
     private var handicapRound: StoredRound? { rounds.last { $0.courseHandicap != nil } }
 
+    /// The newest practice session with swings.
+    private var latestSession: StoredActivity? { activities.last { ($0.strokeCount ?? 0) > 0 } }
+
     @ViewBuilder private var handicapTile: some View {
         if !isCurrentMonth, let shownMonth {
             // An earlier month: the handicap as it stood when the month ended.
@@ -78,6 +80,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     SyncStatusView(sync: sync)
+                    // Tiles with a chevron open a page; the others are just numbers.
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         NavigationLink {
                             PracticeDetailView()
@@ -90,21 +93,20 @@ struct HomeView: View {
                         } label: {
                             handicapTile
                         }
-                        NavigationLink {
-                            PracticeDetailView()
-                        } label: {
-                            StatTile(label: isCurrentMonth ? "Streak" : "Longest streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
-                                     detail: isCurrentMonth ? "Days in a row on TrackMan" : "Days in a row \(monthPhrase)", linked: true)
-                        }
-                        NavigationLink {
-                            RoundsListView()
-                        } label: {
-                            StatTile(label: "Rounds \(monthPhrase)", value: "\(roundsInMonth)",
-                                     detail: "\(rounds.count) all time", linked: true)
-                        }
+                        StatTile(label: isCurrentMonth ? "Streak" : "Longest streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
+                                 detail: isCurrentMonth ? "Days in a row on TrackMan" : "Days in a row \(monthPhrase)")
+                        StatTile(label: "Rounds \(monthPhrase)", value: "\(roundsInMonth)",
+                                 detail: "\(rounds.count) all time")
                     }
                     .buttonStyle(.plain)
                     MonthCalendarCard(month: $month, activities: samples, roundDates: rounds.map(\.date))
+                    if let latestSession {
+                        NavigationLink(value: PracticeSessionRoute(activityID: latestSession.id)) {
+                            LatestSessionCard(session: latestSession,
+                                              score: runs.last { $0.activityID == latestSession.id && $0.score != nil }?.score)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if let latest = rounds.last {
                         NavigationLink {
                             RoundDetailView(round: latest)
@@ -113,39 +115,8 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    NavigationLink {
-                        PracticeVsCourseView()
-                    } label: {
-                        PracticeVsCourseCard(comparison: PracticeVsCourse.drive(practice: drives.map(\.record), course: rounds.flatMap(\.holes)))
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        showDeepDive = true
-                    } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "sparkle.magnifyingglass")
-                                .font(.title2)
-                                .foregroundStyle(Theme.flag)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Analyze sessions").font(.headline).foregroundStyle(.white)
-                                Text("Path, speed, strike or ball flight").font(.subheadline).foregroundStyle(.white.opacity(0.8))
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.7))
-                        }
-                        .padding()
-                        .background(
-                            Theme.roundHeader,
-                            in: RoundedRectangle(cornerRadius: 16)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    NavigationLink {
-                        RoutinesView()
-                    } label: {
-                        RoutinesHomeCard()
-                    }
-                    .buttonStyle(.plain)
+                    FocusCard(report: StrokesGained.analyze(RoundWindow.last5.select(rounds, date: \.date).map(\.holes)),
+                              routines: routines)
                 }
                 .padding()
             }
@@ -158,23 +129,90 @@ struct HomeView: View {
             }
             .navigationTitle(session.displayName.map { "Hi, \($0)" } ?? "Home")
             .refreshable { await sync.sync(session: session, context: context) }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
+            .settingsButton()
+        }
+    }
+}
+
+/// Home's latest practice session: when, what kind, how many shots, and its
+/// routine grade if it has one.
+struct LatestSessionCard: View {
+    let session: StoredActivity
+    var score: Double?
+
+    var body: some View {
+        DashboardCard(
+            title: "Latest session",
+            subtitle: [Metrics.kindLabel(session.kind ?? session.typename),
+                       session.date.formatted(.dateTime.weekday(.abbreviated).month().day())].joined(separator: " · "),
+            headline: "\(session.strokeCount ?? 0)"
+        ) {
+            HStack {
+                Text("shots").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let score, let text = Format.percent(score) {
+                    Label("Routine grade \(text)", systemImage: "checklist.checked")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.pine)
                 }
             }
-            .sheet(isPresented: $showSettings) {
-                SettingsView(sync: sync)
-                    .themed()
-            }
-            .fullScreenCover(isPresented: $showDeepDive) {
-                DeepDiveFlow()
-                    .themed()
+        }
+    }
+}
+
+/// What to work on next: the part of the game costing the most strokes in
+/// the last five rounds, and a ready-made routine that trains it.
+struct FocusCard: View {
+    let report: StrokesReport
+    let routines: [StoredRoutine]
+
+    /// The ready-made routine for each part of the game; putting has none,
+    /// because TrackMan doesn't measure it on the range.
+    private func templateID(for category: StrokeCategory) -> String? {
+        switch category {
+        case .driving: return "ball-striking"
+        case .approach: return "full-bag"
+        case .shortGame: return "wedge-ladder"
+        case .putting: return nil
+        }
+    }
+
+    var body: some View {
+        if let weakest = report.weakest, report.holes > 0 {
+            let amount = report.holes < 18
+                ? "\(TrendFormat.signed(weakest.strokes)) strokes over \(report.holes) holes"
+                : "\(TrendFormat.signed(weakest.per18)) strokes per 18"
+            let template = templateID(for: weakest.category).flatMap { id in DrillLibrary.routines.first { $0.id == id } }
+            DashboardCard(title: "Focus next", subtitle: "Your biggest leak in the last 5 rounds",
+                          headline: weakest.category.title, showsChevron: false) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(amount) against a tour baseline. \(weakest.category.blurb).")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                    if let template {
+                        NavigationLink {
+                            if let mine = routines.first(where: { $0.name == template.name }) {
+                                RoutineDetailView(routine: mine)
+                            } else {
+                                RoutinesView()
+                            }
+                        } label: {
+                            Label("Practice it: \(template.name)", systemImage: "checklist.checked")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    } else {
+                        Text("TrackMan doesn't measure putting on the range, so this one is for the practice green.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    NavigationLink {
+                        StrokesDetailView()
+                    } label: {
+                        Label("Where you lose strokes", systemImage: "chart.bar.xaxis")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                .tint(Theme.pine)
             }
         }
     }

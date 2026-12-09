@@ -25,6 +25,25 @@ struct SyncStatusView: View {
     }
 }
 
+/// Pull to refresh from TrackMan on any page, so a page never has to send
+/// you to Home to fetch what it's missing.
+struct RefreshFromTrackMan: ViewModifier {
+    @EnvironmentObject private var session: AppSession
+    @EnvironmentObject private var sync: SyncService
+    @Environment(\.modelContext) private var context
+
+    func body(content: Content) -> some View {
+        content.refreshable { await sync.sync(session: session, context: context) }
+    }
+}
+
+extension View {
+    /// Adds pull to refresh that syncs with TrackMan. Put it on a List or ScrollView.
+    func refreshesFromTrackMan() -> some View {
+        modifier(RefreshFromTrackMan())
+    }
+}
+
 /// Shared card chrome: title, subtitle, headline number, then content.
 struct DashboardCard<Content: View>: View {
     let title: String
@@ -134,7 +153,8 @@ struct TileGrid: Layout {
     }
 }
 
-/// A small labeled number, used in rows of two on Home and Driver.
+/// A small labeled number, used in rows of two. `linked` adds the chevron
+/// that every tappable tile and card shows.
 struct StatTile: View {
     let label: String
     let value: String

@@ -695,12 +695,18 @@ struct StrikeSpreadCard: View {
 /// Every shot in one practice session, in the order hit. Tap one to replay it.
 struct SessionShotsView: View {
     let session: StoredActivity
+    @Environment(\.modelContext) private var context
     @Query private var shots: [StoredShot]
+    /// Routine runs graded from this session.
+    @Query private var runs: [StoredRoutineRun]
+    @State private var pickingRoutine = false
+    @State private var openedRun: StoredRoutineRun?
 
     init(session: StoredActivity) {
         self.session = session
         let id = session.id
         _shots = Query(filter: #Predicate<StoredShot> { $0.activityID == id }, sort: \StoredShot.date)
+        _runs = Query(filter: #Predicate<StoredRoutineRun> { $0.activityID == id }, sort: \StoredRoutineRun.createdAt)
     }
 
     /// Shots in hit order. Ids end in "#<index>", which beats timestamps
@@ -716,14 +722,9 @@ struct SessionShotsView: View {
     var body: some View {
         List {
             if shots.isEmpty {
-                Text("No shots synced for this session yet. Pull to refresh on Home.").foregroundStyle(.secondary)
+                Text("No shots synced for this session yet. Pull down to refresh.").foregroundStyle(.secondary)
             }
             if !shots.isEmpty {
-                Section {
-                    AskCoachButton(subject: .session(session))
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
                 let strikes = shots.compactMap { shot in
                     FaceStrike(impactOffset: shot.impactOffset, impactHeight: shot.impactHeight).map { (club: shot.club, strike: $0) }
                 }
@@ -737,6 +738,30 @@ struct SessionShotsView: View {
                 }
                 .listRowInsets(strikes.isEmpty ? nil : EdgeInsets())
                 .listRowBackground(strikes.isEmpty ? nil : Color.clear)
+                Section("Routine grade") {
+                    ForEach(runs) { run in
+                        NavigationLink {
+                            RunResultView(run: run)
+                        } label: {
+                            HStack {
+                                Text(run.routineName)
+                                Spacer()
+                                Text(Format.percent(run.score) ?? "–").monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Button {
+                        pickingRoutine = true
+                    } label: {
+                        Label(runs.isEmpty ? "Grade against a routine" : "Grade against another routine",
+                              systemImage: "checklist.checked")
+                    }
+                }
+                Section {
+                    AskCoachButton(subject: .session(session))
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
             Section {
                 ForEach(Array(ordered.enumerated()), id: \.element.id) { position, shot in
@@ -753,6 +778,19 @@ struct SessionShotsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.ground.ignoresSafeArea())
+        .refreshesFromTrackMan()
+        .sheet(isPresented: $pickingRoutine) {
+            RoutinePickerView { routine in
+                let run = StoredRoutineRun(routine: routine, activity: session)
+                context.insert(run)
+                try? context.save()
+                openedRun = run
+            }
+            .themed()
+        }
+        .navigationDestination(item: $openedRun) { run in
+            RunResultView(run: run)
+        }
         .navigationTitle(Metrics.kindLabel(session.kind ?? session.typename))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -794,7 +832,7 @@ struct PracticeSessionPage: View {
             SessionShotsView(session: session)
         } else {
             ContentUnavailableView("Session not found", systemImage: "questionmark.circle",
-                                   description: Text("Pull to refresh on Home and try again."))
+                                   description: Text("Go back, pull down to refresh, and try again."))
         }
     }
 }

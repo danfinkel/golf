@@ -39,7 +39,7 @@ struct SessionPickerView: View {
             Section {
                 HStack {
                     quickPick("Last 5") { Set(sessions.prefix(5).map(\.id)) }
-                    quickPick("30 days") {
+                    quickPick("1M") {
                         let start = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
                         return Set(sessions.filter { $0.date >= start }.map(\.id))
                     }
@@ -54,7 +54,7 @@ struct SessionPickerView: View {
             }
             Section("Practice sessions") {
                 if sessions.isEmpty {
-                    Text("No practice sessions with shots yet. Pull to refresh on Home first.")
+                    Text("No practice sessions with shots yet. Pull down to refresh.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(sessions) { session in
@@ -78,7 +78,8 @@ struct SessionPickerView: View {
                 }
             }
         }
-        .navigationTitle("Deep dive")
+        .refreshesFromTrackMan()
+        .navigationTitle("Analyze")
         .safeAreaInset(edge: .bottom) {
             NavigationLink {
                 TopicPickerView(sessionIDs: selected)
@@ -170,7 +171,7 @@ struct TopicPickerView: View {
                 }
                 .disabled(!OnDeviceAI.isAvailable || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: {
-                Text("Your own question")
+                Text("Ask the coach")
             } footer: {
                 switch OnDeviceAI.status {
                 case .available:
@@ -603,7 +604,7 @@ struct QuestionAnswerView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.ground.ignoresSafeArea())
-        .navigationTitle("Your question")
+        .navigationTitle("Ask the coach")
         .navigationBarTitleDisplayMode(.inline)
         .task { await chat.start() }
     }

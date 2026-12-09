@@ -26,6 +26,7 @@ struct SocialTab: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.ground.ignoresSafeArea())
             .navigationTitle("Feed")
+            .settingsButton()
         }
     }
 }

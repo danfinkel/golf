@@ -52,10 +52,12 @@ struct PracticeVsCourseView: View {
                 DriveComparisonCard(comparison: comparison)
 
                 SectionTitle("Practice and scoring")
+                // Month by month needs at least half a year, so this one
+                // picker counts months rather than using the app's time frame.
                 Picker("Months", selection: $months) {
-                    Text("6 months").tag(6)
-                    Text("12 months").tag(12)
-                    Text("24 months").tag(24)
+                    Text("6M").tag(6)
+                    Text("1Y").tag(12)
+                    Text("2Y").tag(24)
                 }
                 .pickerStyle(.segmented)
                 MonthlyLinkCard(link: link)

@@ -8,28 +8,6 @@ private func signed(_ value: Double) -> String {
     return value >= 0 ? "+\(text)" : "−\(text)"
 }
 
-extension RoundWindow {
-    /// Where the strokes pages keep the chosen time frame, so the Rounds tab
-    /// card and the full breakdown agree.
-    static let strokesKey = "strokesWindow"
-
-    static var savedForStrokes: RoundWindow {
-        UserDefaults.standard.string(forKey: strokesKey).flatMap(RoundWindow.init(rawValue:)) ?? .all
-    }
-}
-
-/// The time frame picker for the strokes pages.
-struct RoundWindowPicker: View {
-    @Binding var window: RoundWindow
-
-    var body: some View {
-        Picker("Time frame", selection: $window) {
-            ForEach(RoundWindow.allCases) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
-    }
-}
-
 /// Strokes gained by part of the game as bars either side of zero.
 struct StrokesGainedCard: View {
     let report: StrokesReport
@@ -144,14 +122,8 @@ struct StrokesGainedCard: View {
 /// proximity, putting by length, scrambling and par-type scoring.
 struct StrokesDetailView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
-    @AppStorage(RoundWindow.strokesKey) private var savedWindow = RoundWindow.all.rawValue
-    @State private var window: RoundWindow
-
-    /// Opens on `window` when given (the trends page passes its own), else
-    /// on the time frame last picked here or on the Rounds tab.
-    init(window: RoundWindow? = nil) {
-        _window = State(initialValue: window ?? RoundWindow.savedForStrokes)
-    }
+    /// The app-wide time frame, shared with Progress and every other page.
+    @AppStorage(RoundWindow.storageKey) private var window: RoundWindow = .all
 
     private var rounds: [StoredRound] {
         window.select(allRounds.filter(\.isFinished), date: \.date)
@@ -166,8 +138,7 @@ struct StrokesDetailView: View {
         let report = StrokesGained.analyze(rounds.map(\.holes))
         ScrollView {
             VStack(spacing: 14) {
-                RoundWindowPicker(window: $window)
-                    .onChange(of: window) { _, new in savedWindow = new.rawValue }
+                TimeFramePicker(window: $window)
 
                 StrokesGainedCard(report: report, window: window)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -191,7 +162,7 @@ struct StrokesDetailView: View {
             .padding()
         }
         .background(Theme.ground.ignoresSafeArea())
-        .navigationTitle("Strokes")
+        .navigationTitle("Where you lose strokes")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
