@@ -34,7 +34,9 @@ final class HandicapRoundsTests: XCTestCase {
 
     func testUpdateTooLongAfterTheRoundDoesNotMatch() {
         let rounds = [HandicapRounds.Round(id: "r1", date: date("2026-11-01T14:00:00Z"))]
-        let updates = [HandicapRounds.Update(id: "u1", date: date("2026-11-05T14:00:00Z"))]
+        // An older update so the history reaches back past this round.
+        let updates = [HandicapRounds.Update(id: "u0", date: date("2026-10-01T14:00:00Z")),
+                       HandicapRounds.Update(id: "u1", date: date("2026-11-05T14:00:00Z"))]
         XCTAssertEqual(HandicapRounds.statuses(rounds: rounds, updates: updates)["r1"], .notCounted)
     }
 
