@@ -28,6 +28,20 @@ writes a coach's read of each study and answers typed questions by calling
 the same analysis functions as tools (`GolfDash/AI`); it never makes up a
 number. Elsewhere the deep dive works without it.
 
+**Practice routines** (also on Home) grade a session against a plan. A
+drill is a club, a number of balls and one to three targets measured by
+TrackMan (carry 150 ±5 yd, face to path within ±2°, club speed at least
+100 mph); a shot hits when it meets all of them. A routine is an ordered
+list of drills, built from scratch or from the ready-made drills and
+routines. Attach a synced practice session and the app matches its shots to
+the drills in order by club, treating extra shots before a drill as
+warm-up; any shot can be moved to another drill or left out. Each run shows
+every drill's hit rate and misses (short or long, left or right), an overall
+score (the average of the drills' hit rates), the score over time, and a
+short coach's note written on device. The grading lives in
+`TrackManKit/Practice`; routines and runs are stored on the phone and are
+kept when the TrackMan cache is cleared.
+
 Tapping a day on the Home calendar shows that day's rounds, sessions and
 per-club averages. Only finished rounds count anywhere: completed in
 TrackMan, or a full 9 or 18 holes.

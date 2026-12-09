@@ -120,6 +120,27 @@ enum OnDeviceAI {
         throw Failure.unavailable(statusMessage)
     }
 
+    /// A short note on one graded run of a practice routine, written from
+    /// the facts the grader computed. No tools: every number is in the facts.
+    static func routineNote(routine: String, facts: [String], history: String?) async throws -> Writeup {
+        #if canImport(FoundationModels)
+        if #available(iOS 26, *), isAvailable {
+            let session = LanguageModelSession(instructions: coachInstructions)
+            var prompt = """
+            The golfer ran their practice routine "\(routine)". Each drill has targets; a shot hits when it meets them.
+            Facts:
+            \(facts.map { "- \($0)" }.joined(separator: "\n"))
+            """
+            if let history, !history.isEmpty { prompt += "\nEarlier runs of this routine: \(history)" }
+            prompt += "\nWrite a short note: what went well, the main miss, and what to work on next session."
+            let response = try await session.respond(to: prompt, generating: GeneratedWriteup.self)
+            let content = response.content
+            return Writeup(headline: content.headline, summary: content.summary, tips: content.practiceTips)
+        }
+        #endif
+        throw Failure.unavailable(statusMessage)
+    }
+
     /// A question (or follow-up) in `session`, answered with the tools.
     static func answer(_ question: String, kit: ShotToolkit, in session: AnyObject?) async throws -> Answer {
         #if canImport(FoundationModels)
