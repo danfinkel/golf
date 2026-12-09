@@ -202,6 +202,20 @@ struct MonthCalendarCard: View {
         return (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
     }
 
+    /// The weekday letters, then blanks up to the 1st. One ForEach with
+    /// string ids: the grid flattens its ForEach loops into one list, and the
+    /// old separate loops both used 0, 1, 2… ("ID used by multiple child
+    /// views"), which broke the grid and crashed opening a day's session.
+    private struct HeaderCell: Identifiable {
+        let id: String
+        let symbol: String?
+    }
+
+    private var headerCells: [HeaderCell] {
+        weekdaySymbols.enumerated().map { HeaderCell(id: "weekday-\($0.offset)", symbol: $0.element) }
+            + (0..<leadingBlanks).map { HeaderCell(id: "blank-\($0)", symbol: nil) }
+    }
+
     private var weekdaySymbols: [String] {
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         let start = calendar.firstWeekday - 1
@@ -226,10 +240,13 @@ struct MonthCalendarCard: View {
             }
             .buttonStyle(.borderless)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(headerCells) { cell in
+                    if let symbol = cell.symbol {
+                        Text(symbol).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    } else {
+                        Color.clear.frame(height: 34)
+                    }
                 }
-                ForEach(0..<leadingBlanks, id: \.self) { _ in Color.clear.frame(height: 34) }
                 ForEach(log) { day in
                     let cell = DayCell(day: day, intensity: Double(day.swings) / Double(maxSwings),
                                        isToday: calendar.isDateInToday(day.day))
