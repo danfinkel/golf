@@ -19,6 +19,7 @@ struct RoundsView: View {
 /// Every finished round, newest first, with scoring averages on top.
 struct RoundsListView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
+    @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
 
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
     private var eighteens: [Int] { rounds.filter { $0.holesPlayed == 18 }.compactMap(\.grossScore) }
@@ -38,9 +39,10 @@ struct RoundsListView: View {
     }
 
     var body: some View {
+            let handicapStatuses = HandicapRounds.statuses(rounds: rounds, history: history)
             List {
                 Section {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    TileGrid {
                         StatTile(label: "Rounds", value: "\(rounds.count)",
                                  detail: "\(eighteens.count) of 18, \(nines.count) of 9")
                         StatTile(label: "Best score", value: eighteens.min().map { "\($0)" } ?? "–",
@@ -89,7 +91,7 @@ struct RoundsListView: View {
                             NavigationLink {
                                 RoundDetailView(round: round)
                             } label: {
-                                RoundRow(round: round)
+                                RoundRow(round: round, handicapStatus: handicapStatuses[round.id])
                             }
                         }
                     }
@@ -108,6 +110,8 @@ struct RoundsListView: View {
 
 struct RoundRow: View {
     let round: StoredRound
+    /// Whether the round counted toward the handicap; nil when that isn't known.
+    var handicapStatus: HandicapRounds.Status? = nil
 
     var body: some View {
         HStack {
@@ -117,6 +121,19 @@ struct RoundRow: View {
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                if round.courseHandicap != nil || handicapStatus != nil {
+                    HStack(spacing: 8) {
+                        if let course = round.courseHandicap {
+                            Text("Course hcp \(Format.handicap(course))")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let handicapStatus {
+                            HandicapStatusBadge(status: handicapStatus)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 0) {
@@ -126,6 +143,45 @@ struct RoundRow: View {
                 }
             }
         }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "Counted" with the score differential, or "Not counted", for the handicap.
+struct HandicapStatusBadge: View {
+    let status: HandicapRounds.Status
+
+    var body: some View {
+        switch status {
+        case .counted(let differential):
+            Label {
+                Text(differential.map { "Counted · diff \($0.formatted(.number.precision(.fractionLength(1))))" } ?? "Counted")
+            } icon: {
+                Image(systemName: "checkmark.seal.fill")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.pine)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Theme.pine.opacity(0.12), in: Capsule())
+            .accessibilityLabel("Counted toward handicap")
+        case .notCounted:
+            Label("Not counted", systemImage: "minus.circle")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Color.secondary.opacity(0.12), in: Capsule())
+                .accessibilityLabel("Not counted toward handicap")
+        }
+    }
+}
+
+extension HandicapRounds {
+    /// Counted or not for each finished round, from the stored handicap history.
+    static func statuses(rounds: [StoredRound], history: [StoredHandicap]) -> [String: Status] {
+        statuses(rounds: rounds.filter(\.isFinished).map { Round(id: $0.id, date: $0.date) },
+                 updates: history.map { Update(id: $0.id, date: $0.date, scoreDifferential: $0.scoreDifferential) })
     }
 }
 
@@ -421,6 +477,9 @@ struct DayDetailView: View {
     @Query private var activities: [StoredActivity]
     @Query private var rounds: [StoredRound]
     @Query private var shots: [StoredShot]
+    /// Every round and the handicap history, to tell whether this day's rounds counted.
+    @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
+    @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @State private var showDeepDive = false
 
     init(day: Date) {
@@ -440,7 +499,7 @@ struct DayDetailView: View {
     var body: some View {
         List {
             Section {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                TileGrid {
                     StatTile(label: "Swings", value: swings.formatted(), detail: "Putting not counted")
                     StatTile(label: "Sessions", value: "\(sessions.count)",
                              detail: finishedRounds.isEmpty ? "No rounds" : "\(finishedRounds.count) \(finishedRounds.count == 1 ? "round" : "rounds")")
@@ -449,12 +508,13 @@ struct DayDetailView: View {
                 .listRowBackground(Color.clear)
             }
             if !finishedRounds.isEmpty {
+                let handicapStatuses = HandicapRounds.statuses(rounds: allRounds, history: history)
                 Section("Rounds") {
                     ForEach(finishedRounds) { round in
                         NavigationLink {
                             RoundDetailView(round: round)
                         } label: {
-                            RoundRow(round: round)
+                            RoundRow(round: round, handicapStatus: handicapStatuses[round.id])
                         }
                     }
                 }
@@ -550,7 +610,7 @@ struct HoleDetailView: View {
     var body: some View {
         List {
             Section {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                TileGrid {
                     StatTile(label: "Score", value: hole.grossScore.map { "\($0)" } ?? "–", detail: resultLabel)
                     StatTile(label: "Par", value: hole.par.map { "\($0)" } ?? "–",
                              detail: [hole.distance.map { "\(Int(Units.yards(fromMeters: $0).rounded())) yd" },

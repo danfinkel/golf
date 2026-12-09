@@ -84,7 +84,7 @@ struct ShotSnapshot: Identifiable {
     private static func format(_ metric: ShotMetric, _ value: Double) -> String {
         switch metric {
         case .carrySide, .totalSide, .curve:
-            let yards = Int(abs(value).rounded())
+            let yards = Format.whole(abs(value)) ?? 0
             return yards == 0 ? "On line" : "\(yards) yd \(value > 0 ? "R" : "L")"
         case .clubPath:
             return angle(value, positive: "in-to-out", negative: "out-to-in")
@@ -232,7 +232,7 @@ struct BallFlightCard: View {
 
     private var legend: String {
         let side = Units.yards(fromMeters: path.finish.y)
-        let sideText = abs(side) < 0.5 ? "on line" : "\(Int(abs(side).rounded())) yd \(side > 0 ? "right" : "left")"
+        let sideText = abs(side) < 0.5 ? "on line" : "\(Format.whole(abs(side)) ?? 0) yd \(side > 0 ? "right" : "left")"
         return "Finished \(yards(path.finish.x)) out, \(sideText)"
     }
 
@@ -241,7 +241,7 @@ struct BallFlightCard: View {
     }
 
     private func yards(_ meters: Double) -> String {
-        "\(Int(Units.yards(fromMeters: meters).rounded())) yd"
+        "\(Format.whole(Units.yards(fromMeters: meters)) ?? 0) yd"
     }
 }
 
@@ -352,7 +352,7 @@ struct BallFlightCanvas: View {
     }
 
     private func drawLabels(_ context: inout GraphicsContext, projection: Projection) {
-        func yards(_ meters: Double) -> String { "\(Int(Units.yards(fromMeters: meters).rounded()))" }
+        func yards(_ meters: Double) -> String { "\(Format.whole(Units.yards(fromMeters: meters)) ?? 0)" }
         func tag(_ text: String, at point: CGPoint, anchor: UnitPoint) {
             // Fixed dark text on a white chip: Theme.ink turns light in dark mode.
             let label = Text(text).font(.caption.weight(.bold)).foregroundColor(Color(white: 0.12))
@@ -687,7 +687,7 @@ struct SessionShotRow: View {
 
     private var side: String {
         guard let side = shot.carrySide.map(Units.yards(fromMeters:)) else { return "" }
-        let yards = Int(abs(side).rounded())
+        let yards = Format.whole(abs(side)) ?? 0
         return yards == 0 ? "–" : "\(yards)\(side > 0 ? "R" : "L")"
     }
 }
