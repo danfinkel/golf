@@ -13,8 +13,10 @@ public enum CoachContext {
     // MARK: - Rounds
 
     /// The round's own numbers, then the same numbers averaged over
-    /// `baseline` (the player's other recent finished rounds).
-    public static func round(_ round: RoundFacts, baseline: [RoundFacts]) -> String {
+    /// `baseline` (the player's other recent finished rounds). `compact`
+    /// leaves out the hole-by-hole scores and the strokes-gained detail, for
+    /// the on-device model's small context window.
+    public static func round(_ round: RoundFacts, baseline: [RoundFacts], compact: Bool = false) -> String {
         var lines: [String] = []
         let title = [round.courseName?.trimmingCharacters(in: .whitespaces), round.teeName.map { "\($0) tees" },
                      day(round.date), round.holesPlayed.map { "\($0) holes" }]
@@ -33,7 +35,7 @@ public enum CoachContext {
         lines.append(contentsOf: roundStats(RoundAverages([round])))
 
         if let mix = scoringMix(round) { lines.append("Scoring: \(mix).") }
-        lines.append(contentsOf: strokesLines(StrokesGained.analyze([round.holes])))
+        lines.append(contentsOf: strokesLines(StrokesGained.analyze([round.holes]), detail: !compact))
 
         let holes = round.holes.sorted { ($0.holeNumber ?? 0) < ($1.holeNumber ?? 0) }.compactMap { hole -> String? in
             guard let number = hole.holeNumber, let gross = hole.grossScore else { return nil }
@@ -42,7 +44,7 @@ public enum CoachContext {
             if let distance = hole.distance, distance > 0 { text += " \(whole(Units.yards(fromMeters: distance))) yd" }
             return text
         }
-        if !holes.isEmpty { lines.append("Holes: " + holes.joined(separator: "; ") + ".") }
+        if !holes.isEmpty, !compact { lines.append("Holes: " + holes.joined(separator: "; ") + ".") }
 
         lines.append("")
         let others = baseline.filter { $0.id != round.id }
@@ -55,7 +57,7 @@ public enum CoachContext {
             if let avg18 = averages.average18 { lines.append("18-hole score average \(one(avg18)) over \(averages.count18) rounds.") }
             if let avg9 = averages.average9 { lines.append("9-hole score average \(one(avg9)) over \(averages.count9) rounds.") }
             lines.append(contentsOf: roundStats(averages))
-            lines.append(contentsOf: strokesLines(StrokesGained.analyze(others.map(\.holes))))
+            lines.append(contentsOf: strokesLines(StrokesGained.analyze(others.map(\.holes)), detail: !compact))
         }
         return lines.joined(separator: "\n")
     }
@@ -128,7 +130,7 @@ public enum CoachContext {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    static func strokesLines(_ report: StrokesReport) -> [String] {
+    static func strokesLines(_ report: StrokesReport, detail showDetail: Bool = true) -> [String] {
         guard report.holes > 0 else { return [] }
         var lines: [String] = []
         let categories = report.categories.filter { $0.shots > 0 }
@@ -136,6 +138,7 @@ public enum CoachContext {
         lines.append("Strokes gained per 18 holes vs an approximate tour baseline, from \(report.holes) tracked holes: "
                      + (categories + ["penalties \(signed(report.penaltiesPer18))", "total \(signed(report.totalPer18))"])
                         .joined(separator: ", ") + ".")
+        guard showDetail else { return lines }
         var detail: [String] = []
         if let share = report.scrambleShare { detail.append("scrambling \(percent(share)) (\(report.scrambles) of \(report.scrambleChances))") }
         if let share = report.threePuttShare { detail.append("three-putts \(percent(share)) of holes") }
@@ -158,10 +161,18 @@ public enum CoachContext {
         .attackAngle, .clubPath, .faceAngle, .faceToPath, .carrySide, .maxHeight,
     ]
 
+    /// Fewer metrics, for the on-device model's small context window.
+    static let compactPracticeMetrics: [ShotMetric] = [
+        .carry, .ballSpeed, .clubSpeed, .smashFactor, .launchAngle, .spinRate, .clubPath, .faceToPath, .carrySide,
+    ]
+    /// Clubs kept in a compact summary, most-hit first.
+    public static let compactClubs = 4
+
     /// The session's numbers per club (average and spread), each next to the
     /// same club's numbers from `baseline` (the player's other recent
-    /// practice shots).
-    public static func practice(kind: String?, date: Date, shots: [ShotRecord], baseline: [ShotRecord]) -> String {
+    /// practice shots). `compact` keeps the most-hit clubs and fewer metrics.
+    public static func practice(kind: String?, date: Date, shots: [ShotRecord], baseline: [ShotRecord],
+                                compact: Bool = false) -> String {
         var lines: [String] = []
         let sessionIDs = Set(shots.map(\.sessionID))
         let others = baseline.filter { !sessionIDs.contains($0.sessionID) }
@@ -179,12 +190,16 @@ public enum CoachContext {
         let byClub = Dictionary(grouping: shots, by: \.club)
         let baselineByClub = Dictionary(grouping: others, by: \.club)
         let clubs = byClub.keys.sorted { (byClub[$0]!.count, $1) > (byClub[$1]!.count, $0) }
-        for club in clubs {
+        let shown = compact ? Array(clubs.prefix(compactClubs)) : clubs
+        if shown.count < clubs.count {
+            lines.append("Showing the \(shown.count) most-hit of \(clubs.count) clubs.")
+        }
+        for club in shown {
             let clubShots = byClub[club]!
             let base = baselineByClub[club] ?? []
             lines.append("\(ClubMetrics.label(club)): \(clubShots.count) shots"
                          + (base.isEmpty ? ", no baseline" : " [baseline \(base.count) shots]"))
-            for metric in practiceMetrics {
+            for metric in compact ? compactPracticeMetrics : practiceMetrics {
                 guard let mine = stats(clubShots, metric) else { continue }
                 var text = "  \(metric.label): \(describe(mine, metric))"
                 if let theirs = stats(base, metric) { text += " [\(describe(theirs, metric))]" }

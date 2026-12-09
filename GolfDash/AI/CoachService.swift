@@ -23,6 +23,38 @@ enum CoachSubject {
     }
 }
 
+/// Which model answers "Ask the coach". Chosen in Settings or the chat.
+enum CoachProvider: String, CaseIterable, Identifiable {
+    /// Apple Intelligence on this iPhone (iOS 26): free, private, no sign-in.
+    case onDevice
+    /// Google Gemini's free tier, through the ask-coach Edge Function.
+    case gemini
+
+    static let storageKey = "coachProvider"
+    static let defaultValue = CoachProvider.onDevice
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .onDevice: return "On this iPhone"
+        case .gemini: return "Google Gemini"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .onDevice:
+            return "Apple Intelligence. Free and private: nothing leaves your phone. Needs iOS 26 and gives shorter answers."
+        case .gemini:
+            return "Google's free tier. Sends the summary to Google, which may use it to improve its products. Needs the Feed tab's sign-in."
+        }
+    }
+
+    /// Uses the Edge Function, so it needs the Supabase sign-in.
+    var needsSignIn: Bool { self == .gemini }
+}
+
 /// One line of the conversation, as the ask-coach function takes it.
 struct CoachMessage: Codable, Equatable, Identifiable {
     enum Role: String, Codable { case user, assistant }
@@ -33,9 +65,9 @@ struct CoachMessage: Codable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey { case role, content }
 }
 
-/// Asks Claude about one round or practice session through the ask-coach
-/// Supabase Edge Function, which holds the API key and enforces each
-/// user's daily and monthly caps.
+/// Asks the coach about one round or practice session: on the phone with
+/// Apple Intelligence, or through the ask-coach Supabase Edge Function,
+/// which holds the Gemini key and enforces each user's daily cap.
 enum CoachService {
     struct Reply: Decodable {
         let answer: String
@@ -57,6 +89,7 @@ enum CoachService {
     }
 
     private struct Request: Encodable {
+        let provider: String
         let subject: String
         let context: String
         let messages: [CoachMessage]
@@ -67,8 +100,14 @@ enum CoachService {
         let message: String?
     }
 
-    static func ask(client: SupabaseClient?, subject: String, context: String,
-                    messages: [CoachMessage]) async throws -> Reply {
+    /// Asks `provider`. `context` is the full summary; `compactContext` is
+    /// the shorter one for the on-device model.
+    static func ask(provider: CoachProvider, client: SupabaseClient?, subject: String, context: String,
+                    compactContext: String, messages: [CoachMessage]) async throws -> Reply {
+        if provider == .onDevice {
+            let answer = try await OnDeviceAI.askCoach(context: compactContext, messages: messages)
+            return Reply(answer: answer, questionsLeftToday: nil)
+        }
         guard let client else { throw Failure.unavailable }
         guard (try? await client.auth.session) != nil else { throw Failure.signedOut }
         do {
@@ -76,7 +115,7 @@ enum CoachService {
                 "ask-coach",
                 options: FunctionInvokeOptions(
                     query: [],
-                    body: Request(subject: subject, context: context, messages: messages),
+                    body: Request(provider: provider.rawValue, subject: subject, context: context, messages: messages),
                     timeoutInterval: 90))
         } catch FunctionsError.httpError(let code, let data) {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
@@ -88,9 +127,16 @@ enum CoachService {
 
     // MARK: - Context
 
-    /// The summary sent with every question, and questions to suggest.
+    struct Context {
+        let full: String
+        let compact: String
+        let suggestions: [String]
+    }
+
+    /// The summary sent with every question (full and compact), and
+    /// questions to suggest.
     @MainActor
-    static func context(for subject: CoachSubject, in modelContext: ModelContext) -> (text: String, suggestions: [String]) {
+    static func context(for subject: CoachSubject, in modelContext: ModelContext) -> Context {
         switch subject {
         case .round(let round):
             let all = (try? modelContext.fetch(FetchDescriptor<StoredRound>(sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
@@ -100,8 +146,10 @@ enum CoachService {
             let before = others.filter { $0.date < round.date }.prefix(CoachContext.baselineRounds)
             let baseline = before.count >= 3 ? Array(before) : Array(others.prefix(CoachContext.baselineRounds))
             let facts = round.facts
-            return (CoachContext.round(facts, baseline: baseline.map(\.facts)),
-                    CoachContext.suggestedQuestions(forRound: facts))
+            let baselineFacts = baseline.map(\.facts)
+            return Context(full: CoachContext.round(facts, baseline: baselineFacts),
+                           compact: CoachContext.round(facts, baseline: baselineFacts, compact: true),
+                           suggestions: CoachContext.suggestedQuestions(forRound: facts))
 
         case .session(let session):
             let id = session.id
@@ -113,9 +161,12 @@ enum CoachService {
                 predicate: #Predicate { $0.date >= start && $0.date <= end && $0.activityID != id }))) ?? []
             let records = shots.map(\.record)
             let clubs = Dictionary(grouping: records, by: \.club).sorted { $0.value.count > $1.value.count }.map(\.key)
-            return (CoachContext.practice(kind: session.kind ?? session.typename, date: session.date,
-                                          shots: records, baseline: recent.map(\.record)),
-                    CoachContext.suggestedQuestions(forPracticeClubs: clubs))
+            let kind = session.kind ?? session.typename
+            let baseline = recent.map(\.record)
+            return Context(full: CoachContext.practice(kind: kind, date: session.date, shots: records, baseline: baseline),
+                           compact: CoachContext.practice(kind: kind, date: session.date, shots: records,
+                                                          baseline: baseline, compact: true),
+                           suggestions: CoachContext.suggestedQuestions(forPracticeClubs: clubs))
         }
     }
 }

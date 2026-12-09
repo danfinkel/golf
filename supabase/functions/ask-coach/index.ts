@@ -3,11 +3,16 @@
 // The phone sends a text summary of that round or session (with the
 // player's recent baseline for comparison) and the conversation so far.
 // This function checks who is asking, claims one question against their
-// caps, asks Claude, and records what it cost. The Anthropic API key lives
-// only here, as a Supabase secret.
+// caps, asks the model, and records what it cost.
+//
+// Two providers: Google Gemini (default; free tier) and Claude (paid,
+// only when ANTHROPIC_API_KEY is set and the app asks for it). The keys live
+// only here, as Supabase secrets.
 //
 // Secrets (supabase secrets set ...):
-//   ANTHROPIC_API_KEY            required
+//   GEMINI_API_KEY               for Gemini (from Google AI Studio)
+//   GEMINI_MODEL                 optional, default gemini-flash-latest
+//   ANTHROPIC_API_KEY            optional, for Claude
 //   AI_DAILY_QUESTIONS           optional, questions per user per 24 hours (default 20)
 //   AI_MONTHLY_BUDGET_USD        optional, dollars per user per calendar month (default 5)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
@@ -16,6 +21,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.18.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "claude-opus-5-5";
+const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
 
 // US dollars per million tokens. A refusal fallback can be served by another
 // model, so price whatever model answered, and the default model otherwise.
@@ -47,7 +53,9 @@ interface IncomingMessage {
   role: Role;
   content: string;
 }
+type Provider = "gemini" | "claude";
 interface AskRequest {
+  provider: Provider;
   subject: "round" | "practice";
   context: string;
   messages: IncomingMessage[];
@@ -72,7 +80,8 @@ function fail(status: number, error: string, message: string): Response {
 /** Checks the shape and size of the request; returns an error message or the request. */
 function parse(body: unknown): AskRequest | string {
   if (typeof body !== "object" || body === null) return "The request must be a JSON object.";
-  const { subject, context, messages } = body as Record<string, unknown>;
+  const { subject, context, messages, provider = "gemini" } = body as Record<string, unknown>;
+  if (provider !== "gemini" && provider !== "claude") return "provider must be gemini or claude.";
   if (subject !== "round" && subject !== "practice") return "subject must be round or practice.";
   if (typeof context !== "string" || context.trim().length === 0) return "context is missing.";
   if (context.length > MAX_CONTEXT_CHARS) return "context is too long.";
@@ -87,7 +96,7 @@ function parse(body: unknown): AskRequest | string {
     if (content.length > MAX_MESSAGE_CHARS * (role === "assistant" ? 4 : 1)) return "A message is too long.";
   }
   if (messages.length % 2 === 0) return "The last message must be the player's question.";
-  return { subject, context, messages: messages as IncomingMessage[] };
+  return { provider, subject, context, messages: messages as IncomingMessage[] };
 }
 
 function costMicros(model: string, usage: Anthropic.Beta.Messages.BetaUsage): number {
@@ -106,14 +115,116 @@ function numberSetting(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+/** What a provider answered, and what it cost. */
+interface Answered {
+  answer: string | null;
+  declined: boolean;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costMicros: number;
+}
+
+/** The provider is out of quota or rate limited; the message is for the player. */
+class Busy extends Error {}
+
+async function askGemini(apiKey: string, summary: string, messages: IncomingMessage[]): Promise<Answered> {
+  const model = Deno.env.get("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL;
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\n${summary}` }] },
+        contents: messages.map((message) => ({
+          role: message.role === "assistant" ? "model" : "user",
+          parts: [{ text: message.content }],
+        })),
+        generationConfig: { maxOutputTokens: 4096 },
+      }),
+    },
+  );
+  if (response.status === 429) {
+    throw new Busy("Gemini's free quota is used up for now. Try again later, or switch the coach to on-device.");
+  }
+  if (!response.ok) {
+    throw new Error(`Gemini ${response.status}: ${(await response.text()).slice(0, 500)}`);
+  }
+  const body = await response.json() as {
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+    promptFeedback?: { blockReason?: string };
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number };
+    modelVersion?: string;
+  };
+  const candidate = body.candidates?.[0];
+  const text = (candidate?.content?.parts ?? [])
+    .filter((part) => !part.thought && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("")
+    .trim();
+  const usage = body.usageMetadata ?? {};
+  return {
+    answer: text || null,
+    declined: Boolean(body.promptFeedback?.blockReason) || candidate?.finishReason === "SAFETY",
+    model: body.modelVersion ?? model,
+    inputTokens: usage.promptTokenCount ?? 0,
+    outputTokens: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0),
+    cacheReadTokens: usage.cachedContentTokenCount ?? 0,
+    cacheWriteTokens: 0,
+    // Free tier: no charge. The daily question cap still protects the quota.
+    costMicros: 0,
+  };
+}
+
+async function askClaude(apiKey: string, summary: string, messages: IncomingMessage[]): Promise<Answered> {
+  const client = new Anthropic({ apiKey });
+  let response: Anthropic.Beta.Messages.BetaMessage;
+  try {
+    response = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 8000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low" },
+      system: [
+        { type: "text", text: SYSTEM_PROMPT },
+        // Follow-up questions resend the same summary; cache it.
+        { type: "text", text: summary, cache_control: { type: "ephemeral" } },
+      ],
+      messages: messages.map((message) => ({ role: message.role, content: message.content })),
+    });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) {
+      throw new Busy("The coach is busy right now. Try again in a minute.");
+    }
+    throw error;
+  }
+  const text = response.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("\n")
+    .trim();
+  return {
+    answer: response.stop_reason === "refusal" ? null : text || null,
+    declined: response.stop_reason === "refusal",
+    model: response.model,
+    inputTokens: response.usage.input_tokens,
+    outputTokens: response.usage.output_tokens,
+    cacheReadTokens: response.usage.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: response.usage.cache_creation_input_tokens ?? 0,
+    costMicros: costMicros(response.model, response.usage),
+  };
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return fail(405, "method", "Use POST.");
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   const supabaseURL = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!apiKey || !supabaseURL || !serviceKey) {
+  if (!supabaseURL || !serviceKey) {
     return fail(503, "not_configured", "Ask the coach isn't set up on the server yet.");
   }
 
@@ -133,6 +244,11 @@ Deno.serve(async (request) => {
   }
   if (typeof parsed === "string") return fail(400, "bad_request", parsed);
   const ask = parsed;
+  const keyName = ask.provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
+  const apiKey = Deno.env.get(keyName);
+  if (!apiKey) {
+    return fail(503, "not_configured", `${ask.provider === "gemini" ? "Gemini" : "Claude"} isn't set up on the server yet.`);
+  }
 
   // Claim one question against the caps before spending anything.
   const dailyQuestions = Math.floor(numberSetting("AI_DAILY_QUESTIONS", 20));
@@ -155,61 +271,31 @@ Deno.serve(async (request) => {
   }
   const row = (claim as { usage_id: number; questions_left_today: number }[])[0];
 
-  const client = new Anthropic({ apiKey });
-  let response: Anthropic.Beta.Messages.BetaMessage;
+  const summary = `<summary kind="${ask.subject}">\n${ask.context}\n</summary>`;
+  let result: Answered;
   try {
-    response = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 8000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low" },
-      system: [
-        { type: "text", text: SYSTEM_PROMPT },
-        {
-          type: "text",
-          text: `<summary kind="${ask.subject}">\n${ask.context}\n</summary>`,
-          // Follow-up questions resend the same summary; cache it.
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: ask.messages.map((message) => ({ role: message.role, content: message.content })),
-    });
+    result = ask.provider === "gemini"
+      ? await askGemini(apiKey, summary, ask.messages)
+      : await askClaude(apiKey, summary, ask.messages);
   } catch (error) {
     await admin.rpc("ai_release_question", { p_usage_id: row.usage_id });
-    if (error instanceof Anthropic.RateLimitError) {
-      return fail(503, "busy", "The coach is busy right now. Try again in a minute.");
-    }
-    if (error instanceof Anthropic.APIError) {
-      console.error("Claude API error", error.status, error.message);
-      return fail(502, "upstream", "The coach couldn't answer just now. Try again.");
-    }
-    console.error("Claude call failed", error);
+    if (error instanceof Busy) return fail(503, "busy", error.message);
+    console.error(`${ask.provider} call failed`, error);
     return fail(502, "upstream", "The coach couldn't answer just now. Try again.");
   }
 
-  const cost = costMicros(response.model, response.usage);
   await admin.rpc("ai_finish_question", {
     p_usage_id: row.usage_id,
-    p_model: response.model,
-    p_input: response.usage.input_tokens,
-    p_output: response.usage.output_tokens,
-    p_cache_read: response.usage.cache_read_input_tokens ?? 0,
-    p_cache_write: response.usage.cache_creation_input_tokens ?? 0,
-    p_cost_micros: cost,
+    p_model: result.model,
+    p_input: result.inputTokens,
+    p_output: result.outputTokens,
+    p_cache_read: result.cacheReadTokens,
+    p_cache_write: result.cacheWriteTokens,
+    p_cost_micros: result.costMicros,
   });
 
-  if (response.stop_reason === "refusal") {
-    return reply(200, {
-      answer: "I can't help with that one. Try asking about this round or session's numbers.",
-      questionsLeftToday: row.questions_left_today,
-    });
-  }
-
-  const answer = response.content
-    .flatMap((block) => (block.type === "text" ? [block.text] : []))
-    .join("\n")
-    .trim();
+  const answer = result.answer?.trim()
+    || (result.declined ? "I can't help with that one. Try asking about this round or session's numbers." : "");
   if (!answer) {
     return fail(502, "empty", "The coach didn't have an answer. Try rephrasing.");
   }

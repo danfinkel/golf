@@ -3,50 +3,48 @@ import SwiftUI
 import TrackManKit
 
 /// A card button that opens "Ask the coach" for a round or practice session.
-/// Hidden when the app has no Supabase project configured.
 struct AskCoachButton: View {
     let subject: CoachSubject
     @State private var showSheet = false
 
     var body: some View {
-        if SocialConfig.isConfigured {
-            Button {
-                showSheet = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "sparkles")
-                        .font(.title3)
-                        .foregroundStyle(Theme.pine)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Ask the coach").font(.headline).foregroundStyle(Theme.ink)
-                        Text("Ask AI about this \(subject.noun), compared with your usual")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        Button {
+            showSheet = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.title3)
+                    .foregroundStyle(Theme.pine)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ask the coach").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Ask AI about this \(subject.noun), compared with your usual")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .padding()
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
-                .contentShape(Rectangle())
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
-            .buttonStyle(.plain)
-            .sheet(isPresented: $showSheet) {
-                AskCoachSheet(subject: subject)
-                    .themed()
-            }
+            .padding()
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showSheet) {
+            AskCoachSheet(subject: subject)
+                .themed()
         }
     }
 }
 
-/// A short conversation with Claude about one round or session.
+/// A short conversation with the coach (on-device or Gemini) about one round or session.
 struct AskCoachSheet: View {
     @EnvironmentObject private var social: SocialSession
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     let subject: CoachSubject
 
-    @State private var context: String?
+    @AppStorage(CoachProvider.storageKey) private var providerRaw = CoachProvider.defaultValue.rawValue
+    @State private var context: CoachService.Context?
     @State private var suggestions: [String] = []
     @State private var messages: [CoachMessage] = []
     @State private var draft = ""
@@ -58,16 +56,22 @@ struct AskCoachSheet: View {
     /// Matches the server's limit: six follow-ups after the first question.
     private static let maxQuestions = 7
 
-    private var signedIn: Bool {
+    private var provider: CoachProvider { CoachProvider(rawValue: providerRaw) ?? CoachProvider.defaultValue }
+
+    private var socialSignedIn: Bool {
         switch social.state {
         case .ready, .needsProfile: return true
         default: return false
         }
     }
 
+    /// Ready to ask with the chosen model.
+    private var signedIn: Bool { !provider.needsSignIn || socialSignedIn }
+
     private var questionsAsked: Int { messages.filter { $0.role == .user }.count }
     private var canAsk: Bool {
-        signedIn && context != nil && !asking && questionsAsked < Self.maxQuestions && questionsLeft != 0
+        signedIn && context != nil && !asking && questionsAsked < Self.maxQuestions
+            && (provider != .gemini || questionsLeft != 0)
     }
 
     var body: some View {
@@ -75,6 +79,7 @@ struct AskCoachSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        providerPicker
                         intro
                         ForEach(messages) { message in
                             CoachBubble(message: message).id(message.id)
@@ -125,7 +130,7 @@ struct AskCoachSheet: View {
         }
         .task {
             let built = CoachService.context(for: subject, in: modelContext)
-            context = built.text
+            context = built
             suggestions = built.suggestions
         }
     }
@@ -133,8 +138,10 @@ struct AskCoachSheet: View {
     @ViewBuilder private var intro: some View {
         if !signedIn {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Sign in to ask the coach").font(.headline).foregroundStyle(Theme.ink)
-                Text("Ask the coach uses your Trackmania account from the Feed tab, which keeps a daily limit on questions. Sign in there, then come back.")
+                Text("Sign in to use Gemini").font(.headline).foregroundStyle(Theme.ink)
+                Text(SocialConfig.isConfigured
+                     ? "Gemini goes through your Trackmania account from the Feed tab, which keeps a daily limit on questions. Sign in there, or pick On this iPhone above."
+                     : "Gemini isn't set up in this build. Pick On this iPhone above.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -142,10 +149,20 @@ struct AskCoachSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
         } else if messages.isEmpty {
-            Text("Ask anything about this \(subject.noun). The coach sees its numbers next to your recent averages, and answers from those. It's sent to Claude, Anthropic's AI; your TrackMan sign-in and individual shot positions stay on this phone.")
+            Text("Ask anything about this \(subject.noun). The coach sees its numbers next to your recent averages, and answers from those. \(provider.detail)")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private var providerPicker: some View {
+        Picker("Coach", selection: $providerRaw) {
+            ForEach(CoachProvider.allCases) { option in
+                Text(option.title).tag(option.rawValue)
+            }
+        }
+        .pickerStyle(.segmented)
+        .disabled(asking)
     }
 
     private var suggestionList: some View {
@@ -199,7 +216,7 @@ struct AskCoachSheet: View {
 
     private var footnote: String? {
         if questionsAsked >= Self.maxQuestions { return "That's the end of this chat. Tap New chat to start again." }
-        if let questionsLeft { return questionsLeft == 1 ? "1 question left today" : "\(questionsLeft) questions left today" }
+        if provider == .gemini, let questionsLeft { return questionsLeft == 1 ? "1 question left today" : "\(questionsLeft) questions left today" }
         return nil
     }
 
@@ -214,10 +231,11 @@ struct AskCoachSheet: View {
         Task {
             defer { asking = false }
             do {
-                let reply = try await CoachService.ask(client: social.client, subject: subject.kind,
-                                                       context: context, messages: conversation)
+                let reply = try await CoachService.ask(provider: provider, client: social.client, subject: subject.kind,
+                                                       context: context.full, compactContext: context.compact,
+                                                       messages: conversation)
                 messages.append(CoachMessage(role: .assistant, content: reply.answer))
-                questionsLeft = reply.questionsLeftToday
+                if let left = reply.questionsLeftToday { questionsLeft = left }
             } catch {
                 // Take the question back so it can be asked again.
                 if messages.last?.role == .user { draft = messages.removeLast().content }

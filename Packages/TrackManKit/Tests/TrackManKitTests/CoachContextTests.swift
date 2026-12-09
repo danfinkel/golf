@@ -67,6 +67,25 @@ final class CoachContextTests: XCTestCase {
         XCTAssertLessThan(text.range(of: "7 Iron")!.lowerBound, text.range(of: "Driver")!.lowerBound)
     }
 
+    func testCompactSummariesDropDetailForTheOnDeviceModel() {
+        let this = round(id: "r1", date: "2026-11-20T15:00:00Z", gross: 90, toPar: 18)
+        let compactRound = CoachContext.round(this, baseline: [this], compact: true)
+        XCTAssertFalse(compactRound.contains("Holes:"))
+        XCTAssertTrue(compactRound.contains("Score 90"))
+
+        let clubs = ["Driver", "3Wood", "5Iron", "7Iron", "9Iron", "PitchingWedge"]
+        let shots = clubs.enumerated().flatMap { index, club in
+            (0...index).map { _ in shot("s1", club, carry: 100, side: 0, path: 0) }
+        }
+        let compactSession = CoachContext.practice(kind: nil, date: utc("2026-11-20T15:00:00Z"),
+                                                   shots: shots, baseline: [], compact: true)
+        XCTAssertTrue(compactSession.contains("Showing the 4 most-hit of 6 clubs."))
+        XCTAssertTrue(compactSession.contains("Pitching Wedge: 6 shots"))
+        XCTAssertFalse(compactSession.contains("Driver:"), "the least-hit clubs are left out")
+        XCTAssertTrue(CoachContext.practice(kind: nil, date: utc("2026-11-20T15:00:00Z"), shots: shots, baseline: [])
+            .contains("Driver: 1 shots"))
+    }
+
     func testSuggestedQuestionsNameTheMainClub() {
         XCTAssertEqual(CoachContext.suggestedQuestions(forPracticeClubs: ["7Iron"])[1], "How consistent was my 7 Iron?")
     }
