@@ -11,8 +11,8 @@
 //
 // Secrets (supabase secrets set ...):
 //   GEMINI_API_KEY               for Gemini (from Google AI Studio)
-//   GEMINI_MODEL                 optional, default gemini-flash-latest
-//   GEMINI_FALLBACK_MODEL        optional, used when the main model is busy (default gemini-flash-lite-latest)
+//   GEMINI_MODELS                optional, comma-separated models to try in order
+//                                (default gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite)
 //   ANTHROPIC_API_KEY            optional, for Claude
 //   AI_DAILY_QUESTIONS           optional, questions per user per 24 hours (default 20)
 //   AI_MONTHLY_BUDGET_USD        optional, dollars per user per calendar month (default 5)
@@ -21,9 +21,14 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.18.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Shown in every response and log line, to check which version is deployed.
+const VERSION = "2026-12-09.5";
+
 const MODEL = "claude-opus-5-5";
-const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
-const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest";
+// Pinned free-tier models, tried in order: Flash, then two Flash-Lites,
+// which are usually less loaded. The "-latest" aliases can point at a brand
+// new model that is overloaded on the free tier for hours.
+const DEFAULT_GEMINI_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 // Give up on Gemini before the app (60 s) does, so the player gets a clear message.
 const GEMINI_TIMEOUT_MS = 45_000;
 
@@ -71,7 +76,7 @@ const corsHeaders = {
 };
 
 function reply(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
+  return new Response(JSON.stringify({ ...(body as object), version: VERSION }), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
@@ -152,11 +157,9 @@ function geminiMessage(body: string): string {
 const GEMINI_BUSY = new Set([429, 500, 503]);
 
 async function askGemini(apiKey: string, summary: string, messages: IncomingMessage[]): Promise<Answered> {
-  // The main model, then a lighter one that is often less loaded.
-  const models = [
-    Deno.env.get("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL,
-    Deno.env.get("GEMINI_FALLBACK_MODEL") || DEFAULT_GEMINI_FALLBACK_MODEL,
-  ].filter((model, index, all) => all.indexOf(model) === index);
+  const configured = (Deno.env.get("GEMINI_MODELS") ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+  const models = configured.length > 0 ? configured : DEFAULT_GEMINI_MODELS;
+  const tried: string[] = [];
   // One deadline for every attempt, so the app (60 s) never waits on us.
   const deadline = Date.now() + GEMINI_TIMEOUT_MS;
 
@@ -204,11 +207,13 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
       }
       if (current.status === 404) {
         console.error(`Gemini model ${model} not found; trying the next one`);
+        tried.push(`${model} 404`);
         continue attempts;
       }
       if (GEMINI_BUSY.has(current.status)) {
         const detail = await current.text();
         console.warn(`Gemini ${model} busy (${current.status}), attempt ${attempt + 1}: ${geminiMessage(detail)}`);
+        tried.push(`${model} ${current.status}`);
         continue;
       }
       response = current;
@@ -216,8 +221,8 @@ async function askGemini(apiKey: string, summary: string, messages: IncomingMess
     }
   }
   if (!response) {
-    console.error(`Gemini busy on every model: ${models.join(", ")}`);
-    throw new Busy("Gemini is busy right now. Try again in a minute, or switch the coach to On this iPhone.");
+    console.error(`Gemini busy on every model: ${tried.join(", ")}`);
+    throw new Busy(`Gemini is busy right now (tried ${tried.length} times on ${models.length} models). Try again in a minute, or switch the coach to On this iPhone.`);
   }
   if (!response.ok) {
     const detail = await response.text();
@@ -343,6 +348,7 @@ Deno.serve(async (request) => {
   const row = (claim as { usage_id: number; questions_left_today: number }[])[0];
 
   const started = Date.now();
+  console.log(`ask-coach ${VERSION}: ${ask.provider} ${ask.subject}, ${ask.messages.length} messages`);
   const summary = `<summary kind="${ask.subject}">\n${ask.context}\n</summary>`;
   let result: Answered;
   try {
