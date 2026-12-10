@@ -164,6 +164,33 @@ struct StrokesDetailView: View {
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle("Where you lose strokes")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: exportJSON(), preview: SharePreview("Strokes gained round data")) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share the round data behind these numbers")
+            }
+        }
+    }
+
+    /// The scorecards these numbers come from, as TrackMan sent them, so a
+    /// number that looks wrong can be checked shot by shot.
+    private func exportJSON() -> String {
+        struct ExportRound: Encodable {
+            let date: Date
+            let course: String?
+            let tee: String?
+            let grossScore: Int?
+            let holes: [Scorecard.Hole]
+        }
+        let export = rounds.map {
+            ExportRound(date: $0.date, course: $0.courseName, tee: $0.teeName, grossScore: $0.grossScore, holes: $0.holes)
+        }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return (try? encoder.encode(export)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 }
 
