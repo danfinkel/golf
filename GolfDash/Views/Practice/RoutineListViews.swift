@@ -2,29 +2,6 @@ import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// Home's way in to practice routines: how the last graded run went.
-struct RoutinesHomeCard: View {
-    @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
-    @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
-
-    private var latest: StoredRoutineRun? { runs.last { $0.score != nil } }
-
-    private var subtitle: String {
-        if let latest {
-            return "\(latest.routineName), \(latest.sessionDate.formatted(.dateTime.month().day()))"
-        }
-        if routines.isEmpty { return "Build drills with targets, then grade a session" }
-        return "\(routines.count) \(routines.count == 1 ? "routine" : "routines"), none graded yet"
-    }
-
-    var body: some View {
-        DashboardCard(title: "Practice routines", subtitle: subtitle,
-                      headline: Format.percent(latest?.score)) {
-            EmptyView()
-        }
-    }
-}
-
 /// Your routines, then ready-made ones to add.
 struct RoutinesView: View {
     @Environment(\.modelContext) private var context

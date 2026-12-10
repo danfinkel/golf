@@ -60,12 +60,10 @@ struct DriveChart: View {
 
 struct DriveDetailView: View {
     let rounds: [StoredRound]
-    /// Kept between visits, like the strokes time frame.
-    @AppStorage("driveWindow") private var savedWindow = RoundWindow.all.rawValue
+    /// The app-wide time frame.
+    @AppStorage(RoundWindow.storageKey) private var savedWindow: RoundWindow = .all
 
-    private var window: Binding<RoundWindow> {
-        Binding(get: { RoundWindow(rawValue: savedWindow) ?? .all }, set: { savedWindow = $0.rawValue })
-    }
+    private var window: Binding<RoundWindow> { $savedWindow }
 
     /// Rolling values are computed over all rounds first, so the first rounds
     /// inside a short range still carry their average. Oldest first.
@@ -81,7 +79,7 @@ struct DriveDetailView: View {
     var body: some View {
         List {
             Section {
-                RoundWindowPicker(window: window)
+                TimeFramePicker(window: window)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }

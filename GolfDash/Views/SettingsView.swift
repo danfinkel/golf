@@ -79,6 +79,11 @@ struct SettingsView: View {
     @ViewBuilder private var feedSection: some View {
         if let profile = social.profile {
             Section {
+                NavigationLink {
+                    SocialAccountView(profile: profile)
+                } label: {
+                    LabeledContent("Feed account", value: "@\(profile.username)")
+                }
                 Toggle("Show my unshared activity", isOn: $showUnshared)
             } header: {
                 Text("Feed")
@@ -102,7 +107,7 @@ struct SettingsView: View {
             }
         } else {
             Section("Feed") {
-                Text("Sign in on the Feed tab to share rounds and practice sessions automatically.")
+                Text("Sign in on the Feed tab to post rounds and practice sessions and follow friends.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -216,5 +221,37 @@ private struct ThemeRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The Settings button, top right on every tab, so Settings (TrackMan, the
+/// feed account, sharing, coach, theme and data) is one tap from anywhere.
+struct SettingsButton: ViewModifier {
+    @EnvironmentObject private var sync: SyncService
+    @State private var showSettings = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                    }
+                    .accessibilityLabel("Settings")
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(sync: sync)
+                    .themed()
+            }
+    }
+}
+
+extension View {
+    /// Adds the Settings button to a tab's top bar.
+    func settingsButton() -> some View {
+        modifier(SettingsButton())
     }
 }

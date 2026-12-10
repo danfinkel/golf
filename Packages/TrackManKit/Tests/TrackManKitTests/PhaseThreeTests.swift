@@ -31,6 +31,18 @@ final class DriverMetricsTests: XCTestCase {
         XCTAssertNotNil(summary.sideSpreadYards)
     }
 
+    func testSummaryAndDaysForAnotherClub() throws {
+        let shots = [
+            shot("Driver", carry: 200, side: 0),
+            shot("7Iron", carry: 140, side: -2),
+            shot("7iron", carry: 150, side: 2),
+        ]
+        let summary = DriverMetrics.summary(shots, club: "7Iron")
+        XCTAssertEqual(summary.shots, 2)
+        XCTAssertEqual(try XCTUnwrap(summary.carryYards), 145 * Units.yardsPerMeter, accuracy: 0.001)
+        XCTAssertEqual(DriverMetrics.days(shots, club: "7Iron").map(\.shots), [2])
+    }
+
     func testEmptySummary() {
         let summary = DriverMetrics.summary([])
         XCTAssertEqual(summary.shots, 0)

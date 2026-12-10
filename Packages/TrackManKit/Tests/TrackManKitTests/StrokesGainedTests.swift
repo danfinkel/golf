@@ -306,7 +306,7 @@ final class StrokesGainedTests: XCTestCase {
     /// penalty lie or a missing stroke has no penalties at all.
     func testRandomHolesAlwaysAddUp() {
         var random = SeededRandom(seed: 42)
-        let lies = ["Fairway", "Rough", "LIGHT_ROUGH", "Bunker", "Greenside bunker", "Trees", "Fringe", "Green", "Water", ""]
+        let lies = ["Fairway", "Rough", "LIGHT_ROUGH", "Bunker", "Greenside bunker", "Trees", "Fringe", "Water", ""]
         var followed = 0
         for index in 0..<2000 {
             let par = [3, 4, 4, 5][index % 4]
@@ -362,6 +362,144 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(shots[.shortGame], 1)
         XCTAssertEqual(shots[.putting], 2)
         assertAddsUp(report)
+    }
+
+    // MARK: Misread pin distances
+
+    /// distanceFromPin given where each shot started, no travel distances,
+    /// and a tee well off the scorecard length (a forward tee). Read as
+    /// "where it finished", every shot lands one shot late: the first putt
+    /// starts from where the approach was hit, 150 yards out, and putting
+    /// gains strokes on a tour pro. That's how putting came out at +10 per 18.
+    func testStartConventionWithoutTravelDoesNotInflatePutting() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 5, putts: 2,
+                                  shots: [tracked(1, from: "Tee", to: "Fairway", pin: 320, total: nil),
+                                          tracked(2, from: "Fairway", to: "Green", pin: 150, total: nil),
+                                          tracked(3, from: "Green", to: "Green", pin: 30.0 / 3, total: nil),
+                                          tracked(4, from: "Green", to: "Hole", pin: 2.0 / 3, total: nil)])
+        let finishes = PinDistances.finishes(hole.shots!, holeMeters: 400 * m).map { $0.map { ($0 / m).rounded() } }
+        XCTAssertEqual(finishes, [150, 10, 1, nil])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1, "\(report.skipped)")
+        XCTAssertEqual(report.putting.first?.label, "20–40 ft")
+        let putting = report.categories.first { $0.category == .putting }!
+        XCTAssertEqual(putting.shots, 2)
+        XCTAssertEqual(putting.strokes, 1.98 - 2, accuracy: 0.001)
+        assertAddsUp(report)
+    }
+
+    /// The same misreading with putts entered as a count: the approach can't
+    /// be placed, so the hole is left out rather than scored from 150 yards.
+    func testStartConventionWithEnteredPuttsIsLeftOut() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 5, putts: 2,
+                                  shots: [tracked(1, from: "Tee", to: "Fairway", pin: 320, total: nil),
+                                          tracked(2, from: "Fairway", to: "Green", pin: 150, total: nil),
+                                          tracked(3, from: "Fairway", to: "Green", pin: 40, total: nil)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 0)
+        XCTAssertTrue(report.categories.allSatisfy { $0.shots == 0 })
+    }
+
+    /// Whatever the reading, a putt from over 120 feet isn't believed.
+    func testImpossiblePuttIsLeftOutAndSaysWhy() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 3, putts: 1,
+                                  shots: [tracked(1, from: "Tee", to: "Fairway", pin: 150, total: 250),
+                                          tracked(2, from: "Fairway", to: "Green", pin: 90, total: 60),
+                                          tracked(3, from: "Green", to: "Hole", pin: 0, total: 90)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 0)
+        XCTAssertEqual(report.skipped.first?.reason, .puttTooLong)
+    }
+
+    /// A realistic round for a mid handicap: bogey golf with two putts from
+    /// 30 feet everywhere. Total, putting and the per-18 figure all come out
+    /// negative and believable.
+    func testBogeyRoundReadsBelowTour() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 380 * m, grossScore: 5, putts: 2,
+                                  shots: [shot(1, from: "Tee", to: "Rough", leftYards: 160),
+                                          shot(2, from: "Rough", to: "Rough", leftYards: 25),
+                                          shot(3, from: "Rough", to: "Green", leftYards: 10),
+                                          shot(4, from: "Green", to: "Green", leftYards: 1.0 / 3),
+                                          shot(5, from: "Green", to: "Hole", leftYards: 0)])
+        let report = StrokesGained.analyze([Array(repeating: hole, count: 18)])
+        XCTAssertEqual(report.holes, 18)
+        XCTAssertEqual(report.totalPer18, 18 * (StrokesBaseline.expected(.tee, yards: 380) - 5), accuracy: 0.001)
+        XCTAssertLessThan(report.totalPer18, -15)
+        let putting = report.categories.first { $0.category == .putting }!
+        XCTAssertEqual(putting.per18, 18 * (1.98 - 2), accuracy: 0.001)
+        assertAddsUp(report)
+    }
+
+    // MARK: GPS-tracked rounds (no distanceFromPin)
+
+    /// A shot as TrackMan's GPS round tracking sends it: no distance to the
+    /// pin, only the ground distance from start to finish (meters).
+    private func gps(_ n: Int, _ club: String, _ from: String, _ to: String, _ meters: Double) -> Scorecard.HoleShot {
+        Scorecard.HoleShot(shotNumber: n, club: club, launchLie: from, finalLie: to, total: meters, measurement: .init())
+    }
+
+    /// From a real round: only the holing putt is listed (7.8 m), while the
+    /// scorecard counts two putts. That stroke used to be read as a penalty,
+    /// and the putt as a one-putt from 24 yards worked out from the tee,
+    /// +1.3 strokes on the hole. Now the hole is two putts from 7.8 m.
+    func testHolingPuttOnlyCountsScorecardPutts() {
+        let hole = Scorecard.Hole(holeNumber: 10, par: 4, distance: 347, grossScore: 5, putts: 2,
+                                  shots: [gps(1, "Driver", "Tee", "Fairway", 188.6),
+                                          gps(2, "4Hybrid", "Fairway", "Fairway", 133.8),
+                                          gps(3, "56Wedge", "Fairway", "Green", 35.2),
+                                          gps(4, "Putter", "Green", "HoleCup", 7.8)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1, "\(report.skipped)")
+        XCTAssertEqual(report.penaltyStrokes, 0)
+        let putting = report.categories.first { $0.category == .putting }!
+        let feet = 7.8 * Units.yardsPerMeter * 3
+        XCTAssertEqual(putting.strokes, StrokesBaseline.expected(.green, yards: feet / 3) - 2, accuracy: 0.001)
+        XCTAssertLessThan(putting.strokes, 0)
+        XCTAssertEqual(report.putting.first?.label, "20–40 ft")
+        assertAddsUp(report)
+    }
+
+    /// From a real round: the last listed putt stops on the green and the
+    /// score leaves one stroke, a tap-in. Positions are worked back from it.
+    func testLastPuttOnGreenIsATapIn() {
+        let hole = Scorecard.Hole(holeNumber: 10, par: 5, distance: 432, grossScore: 6, putts: 2,
+                                  shots: [gps(1, "Driver", "Tee", "Fairway", 168.8),
+                                          gps(2, "5Wood", "Fairway", "Rough", 139.6),
+                                          gps(3, "PitchingWedge", "Rough", "Fairway", 83.2),
+                                          gps(4, "56Wedge", "Fairway", "Green", 6.7),
+                                          gps(5, "Putter", "Green", "Green", 3.0)])
+        let finishes = PinDistances.finishes(hole.shots!, holeMeters: 432, score: 6)
+        XCTAssertEqual(finishes.map { $0.map { ($0 * 10).rounded() / 10 } }, [233.1, 93.5, 10.3, 3.6, 0.6])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1, "\(report.skipped)")
+        XCTAssertEqual(report.categories.first { $0.category == .putting }?.shots, 2)
+        assertAddsUp(report)
+    }
+
+    /// A gap in TrackMan's shot numbers is a penalty stroke.
+    func testSkippedShotNumberIsAPenalty() {
+        let hole = Scorecard.Hole(holeNumber: 13, par: 4, distance: 338, grossScore: 7, putts: 2,
+                                  shots: [gps(1, "Driver", "Tee", "Semirough", 146.8),
+                                          gps(2, "5Wood", "Semirough", "Semirough", 125.7),
+                                          gps(4, "5Wood", "Semirough", "Sand", 146.5),
+                                          gps(5, "52Wedge", "Sand", "Green", 41.4),
+                                          gps(6, "Putter", "Green", "Green", 4.1)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 1, "\(report.skipped)")
+        XCTAssertEqual(report.penaltyStrokes, 1)
+        assertAddsUp(report)
+    }
+
+    /// The approach finishes on the green, nothing after it is listed, and
+    /// there's no distance to the pin: where the putts start is unknown, so
+    /// the hole is left out rather than guessed.
+    func testUnknownPuttStartIsLeftOut() {
+        let hole = Scorecard.Hole(holeNumber: 14, par: 4, distance: 328, grossScore: 4, putts: 2,
+                                  shots: [gps(1, "Driver", "Tee", "Fairway", 190),
+                                          gps(2, "8Iron", "Fairway", "Green", 130)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.holes, 0)
+        XCTAssertEqual(report.skipped.first?.reason, .missingDistance)
     }
 
     // MARK: Time frames

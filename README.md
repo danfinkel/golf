@@ -1,28 +1,35 @@
 # Trackmania
 
 A personal iPhone app that signs in to TrackMan and shows dashboards of your
-golf data, in four tabs along the bottom:
+golf data, in five tabs along the bottom, one per question:
 
-- **Home**: swings this month and all time, practice streak, TrackMan
-  handicap, a month calendar of TrackMan days, the latest round, and swings
-  per day.
-- **Driver**: drive distance per round with a 5-round average, longest
-  drive, fairways hit and missed left or right, and practice driver numbers
-  (carry, ball and club speed, smash, launch, spin, dispersion) for 30 days,
-  90 days or all time.
-- **Rounds**: every finished round by month; tap one for its summary and
-  scorecard. "Where you lose strokes" splits strokes gained into driving,
-  approach, short game and putting against an approximate tour baseline,
-  with approach proximity, putting by length, scrambling and par-type
-  scoring, for the last 5 rounds or a time frame (1M to all). Penalty
-  strokes get their own bar, shown only when there were any.
-- **Bag**: club gapping from practice: median carry and the middle half of
-  shots per club, gaps flagged as overlapping, tight or wide, and the least
-  consistent club.
+- **Home** (what just happened, what's next): swings, handicap, streak and
+  rounds for the month, a month calendar of TrackMan days (tap a day for its
+  rounds, sessions and per-club averages), your latest session and latest
+  round, and a **Focus next** card: the part of the game costing the most
+  strokes in your last 5 rounds, with a ready-made routine that trains it.
+- **Practice** (how did my session go): Routines, Clubs and Analyze on top,
+  then every practice session by month, newest first. A session's page has
+  its strike spread, its shots, "Grade against a routine" and Ask the coach.
+  **Clubs** is club gapping (median carry and the middle half of shots per
+  club, gaps flagged as overlapping, tight or wide); tap any club, driver
+  included, for its carry, speeds, launch, spin, carry trend and dispersion.
+  **Analyze** is the deep dive.
+- **Rounds** (how did my round go): every finished round by month; tap one
+  for its summary, scorecard, strokes gained, holes and shots.
+- **Progress** (am I improving): handicap, "Where you lose strokes" (strokes
+  gained by driving, approach, short game and putting against an
+  approximate tour baseline, with proximity, putting by length, scrambling
+  and par-type scoring), trends, driving on the course, and practice vs
+  course.
+- **Feed**: friends' posts and yours.
 
-Home also has **Practice vs course** (range driver against driver tee shots
-in rounds, and monthly swings against scoring and handicap) and **Analyze
-sessions**, the deep dive. Preset studies (path, speed, strike, shape) are
+Settings (TrackMan, the feed account, auto-share, the coach, theme and data)
+is the button at the top right of every tab. One time frame (Last 5, 1M,
+3M, 6M, 1Y, All) is shared by every page that filters by time; practice
+pages leave out Last 5. Every page pulls down to refresh.
+
+The deep dive's preset studies (path, speed, strike, shape) are
 computed in code. On iOS 26 with Apple Intelligence, the on-device model
 writes a coach's read of each study and answers typed questions by calling
 the same analysis functions as tools (`GolfDash/AI`); it never makes up a
@@ -42,8 +49,7 @@ short coach's note written on device. The grading lives in
 `TrackManKit/Practice`; routines and runs are stored on the phone and are
 kept when the TrackMan cache is cleared.
 
-Tapping a day on the Home calendar shows that day's rounds, sessions and
-per-club averages. Only finished rounds count anywhere: completed in
+Only finished rounds count anywhere: completed in
 TrackMan, or a full 9 or 18 holes.
 
 Data is cached on the phone (SwiftData) and refreshed incrementally. Practice

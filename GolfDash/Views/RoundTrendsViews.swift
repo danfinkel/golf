@@ -9,33 +9,22 @@ import TrackManKit
 struct RoundTrendsView: View {
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
-    @State private var range: TrendRange = .sixMonths
+    /// The app-wide time frame.
+    @AppStorage(RoundWindow.storageKey) private var range: RoundWindow = .all
     @State private var metric: TrendMetric = .score
 
-    enum TrendRange: String, CaseIterable, Identifiable {
-        case month = "1M", threeMonths = "3M", sixMonths = "6M", year = "1Y", all = "All"
-        var id: String { rawValue }
-
-        var start: Date? {
-            let calendar = Calendar.current
-            switch self {
-            case .month: return calendar.date(byAdding: .month, value: -1, to: Date())
-            case .threeMonths: return calendar.date(byAdding: .month, value: -3, to: Date())
-            case .sixMonths: return calendar.date(byAdding: .month, value: -6, to: Date())
-            case .year: return calendar.date(byAdding: .year, value: -1, to: Date())
-            case .all: return nil
-            }
-        }
+    private var rounds: [StoredRound] {
+        // Oldest first, as the trends expect.
+        Array(range.select(allRounds.filter(\.isFinished), date: \.date).reversed())
     }
 
-    private var rounds: [StoredRound] {
-        let finished = allRounds.filter(\.isFinished)
-        guard let start = range.start else { return finished }
-        return finished.filter { $0.date >= start }
+    /// Where the time frame starts: its date, or the first of the last 5 rounds.
+    private var start: Date? {
+        range == .last5 ? rounds.first?.date : range.start()
     }
 
     private func makeReport() -> TrendsReport {
-        let start = range.start
+        let start = self.start
         let window = history.filter { entry in start.map { entry.date >= $0 } ?? true }
         let before = start.flatMap { start in history.last { $0.date < start }?.value }
         let inputs = rounds.map { round in
@@ -51,10 +40,7 @@ struct RoundTrendsView: View {
         let report = makeReport()
         ScrollView {
             VStack(spacing: 14) {
-                Picker("Time frame", selection: $range) {
-                    ForEach(TrendRange.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                TimeFramePicker(window: $range)
 
                 if report.rounds == 0 {
                     DashboardCard(title: "No rounds", subtitle: "Nothing finished in this time frame", headline: nil, showsChevron: false) {
@@ -71,9 +57,9 @@ struct RoundTrendsView: View {
                     }
                     TrendChartCard(report: report, metric: $metric)
                     NavigationLink {
-                        StrokesDetailView(window: RoundWindow(rawValue: range.rawValue))
+                        StrokesDetailView()
                     } label: {
-                        StrokesGainedCard(report: report.strokes, showsChevron: true, window: RoundWindow(rawValue: range.rawValue))
+                        StrokesGainedCard(report: report.strokes, showsChevron: true, window: range)
                     }
                     .buttonStyle(.plain)
                     Text("Early and recent compare the first half of the rounds in this time frame with the second half. Rounds of 9 holes are scaled to 18. \(report.rounds) rounds.")

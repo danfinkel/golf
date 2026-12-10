@@ -15,7 +15,6 @@ struct FeedView: View {
     @State private var loading = false
     @State private var reachedEnd = false
     @State private var loadError: String?
-    @State private var showAccount = false
     @State private var requests: [GolferSummary] = []
     @State private var reporting: FeedItem?
     @State private var sharing: LocalActivity?
@@ -109,13 +108,7 @@ struct FeedView: View {
                     }
                     .accessibilityLabel("\(requests.count) follow requests")
                 }
-                Button { showAccount = true } label: { Image(systemName: "person.crop.circle") }
-                    .accessibilityLabel("Your feed account")
             }
-        }
-        .sheet(isPresented: $showAccount) {
-            NavigationStack { SocialAccountView(profile: profile) }
-                .themed()
         }
         .sheet(item: $reporting) { item in
             ReportSheet(target: .post(item.id), subject: "this post by @\(item.username)")
@@ -856,11 +849,12 @@ struct SocialAccountView: View {
                 Text("Signing out or deleting affects the social feed only. Your TrackMan dashboards and data on this phone stay as they are.")
             }
         }
-        .navigationTitle("Account")
+        .navigationTitle("Feed account")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { Task { await saveAndClose() } } }
-        }
+        // Saved as you change them: this page is pushed from Settings, so
+        // leaving it with Back must not lose a change.
+        .onChange(of: approveFollowers) { Task { await savePrivacy() } }
+        .onChange(of: defaultVisibility) { Task { await savePrivacy() } }
         .confirmationDialog("Delete your feed account?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete account", role: .destructive) { Task { await deleteAccount() } }
         } message: {
@@ -873,16 +867,15 @@ struct SocialAccountView: View {
         .task { blocked = (try? await social.blockedGolfers()) ?? [] }
     }
 
-    private func saveAndClose() async {
-        if approveFollowers != profile.approveFollowers || defaultVisibility != profile.defaultVisibility {
-            do {
-                try await social.updatePrivacy(approveFollowers: approveFollowers, defaultVisibility: defaultVisibility)
-            } catch {
-                errorMessage = error.localizedDescription
-                return
-            }
+    private func savePrivacy() async {
+        let saved = social.profile ?? profile
+        guard approveFollowers != saved.approveFollowers || defaultVisibility != saved.defaultVisibility else { return }
+        do {
+            try await social.updatePrivacy(approveFollowers: approveFollowers, defaultVisibility: defaultVisibility)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
         }
-        dismiss()
     }
 
     private func unblock(_ golfer: GolferSummary) async {

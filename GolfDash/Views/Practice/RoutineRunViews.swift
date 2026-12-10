@@ -234,7 +234,7 @@ struct AttachSessionView: View {
         NavigationStack {
             List {
                 if sessions.isEmpty {
-                    Text("No practice sessions with shots yet. Pull to refresh on Home after your session syncs.")
+                    Text("No practice sessions with shots yet. Pull down to refresh after your session syncs.")
                         .foregroundStyle(.secondary)
                 }
                 Section {
@@ -250,6 +250,7 @@ struct AttachSessionView: View {
                     Text("Shows your last \(Self.shown) practice sessions. Shots are matched to drills automatically; you can fix them afterwards.")
                 }
             }
+            .refreshesFromTrackMan()
             .navigationTitle("Attach a session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -294,6 +295,43 @@ struct AttachSessionView: View {
     }
 }
 
+/// Pick the routine to grade a session against, from the session's page.
+struct RoutinePickerView: View {
+    let onPick: (StoredRoutine) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if routines.isEmpty {
+                    Text("No routines yet. Add one from Practice, Routines, then grade this session against it.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(routines) { routine in
+                    Button {
+                        onPick(routine)
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(routine.name).foregroundStyle(Theme.ink)
+                            Text(routine.drills.map(\.summary).joined(separator: ", "))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Grade against a routine")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
 /// The grade for one run: overall score, each drill's hit rate and misses,
 /// the coach's note, and a way to fix which shots went to which drill.
 struct RunResultView: View {
@@ -322,7 +360,7 @@ struct RunResultView: View {
             VStack(spacing: 14) {
                 if shots.isEmpty {
                     DashboardCard(title: "Shots not on this phone",
-                                  subtitle: "Pull to refresh on Home to download this session's shots.",
+                                  subtitle: "Pull down to download this session's shots.",
                                   headline: nil, showsChevron: false) { EmptyView() }
                 } else {
                     ScoreHero(run: run, evaluation: evaluation)
@@ -345,6 +383,7 @@ struct RunResultView: View {
             .padding()
         }
         .background(Theme.ground.ignoresSafeArea())
+        .refreshesFromTrackMan()
         .navigationTitle(run.routineName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -1,8 +1,10 @@
 import SwiftData
 import SwiftUI
 
-/// The signed-in app: a tab bar along the bottom. More tabs (irons, putting,
-/// other apps) slot in here later.
+/// The signed-in app: five tabs, one per job. Home is what just happened
+/// and what's next; Practice is sessions, routines and clubs; Rounds is every
+/// round; Progress is whether you're getting better; Feed is friends.
+/// Settings is the button at the top right of every tab.
 struct MainTabView: View {
     @EnvironmentObject private var session: AppSession
     @EnvironmentObject private var social: SocialSession
@@ -14,16 +16,18 @@ struct MainTabView: View {
         TabView {
             HomeView(sync: sync)
                 .tabItem { Label("Home", systemImage: "house.fill") }
-            DriverView(sync: sync)
-                .tabItem { Label("Driver", systemImage: "figure.golf") }
+            PracticeTab()
+                .tabItem { Label("Practice", systemImage: "figure.golf") }
             RoundsView(sync: sync)
                 .tabItem { Label("Rounds", systemImage: "flag.fill") }
-            BagView(sync: sync)
-                .tabItem { Label("Bag", systemImage: "bag.fill") }
+            ProgressTab()
+                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
             SocialTab()
                 .tabItem { Label("Feed", systemImage: "person.2.fill") }
         }
         .tint(Theme.pine)
+        // Every page can pull to refresh and open Settings with the one sync.
+        .environmentObject(sync)
         // Auto-share runs after each sync, and once the feed account loads.
         .onChange(of: sync.lastSynced) { Task { await social.autoShare(context: context) } }
         .onChange(of: social.profile?.id) { Task { await social.autoShare(context: context) } }
