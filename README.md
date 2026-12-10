@@ -1,107 +1,223 @@
 # Trackmania
 
-A personal iPhone app that signs in to TrackMan and shows dashboards of your
-golf data, in five tabs along the bottom, one per question:
+A personal iPhone app that turns your TrackMan data into golf dashboards. It
+signs in to your TrackMan account, syncs every range session and every
+round, and answers four questions: how did today go, what should I practice,
+am I improving, and how far does each club go. An AI coach explains any
+round or session, and a small social feed lets friends follow along.
 
-- **Home** (what just happened, what's next): swings, handicap, streak and
-  rounds for the month, a month calendar of TrackMan days (tap a day for its
-  rounds, sessions and per-club averages), your latest session and latest
-  round, and a **Focus next** card: the part of the game costing the most
-  strokes in your last 5 rounds, with a ready-made routine that trains it.
-- **Practice** (how did my session go): Routines, Clubs and Analyze on top,
-  then every practice session by month, newest first. A session's page has
-  its strike spread, its shots, "Grade against a routine" and Ask the coach.
-  **Clubs** is club gapping (median carry and the middle half of shots per
-  club, gaps flagged as overlapping, tight or wide); tap any club, driver
-  included, for its carry, speeds, launch, spin, carry trend and dispersion.
-  **Analyze** is the deep dive.
-- **Rounds** (how did my round go): every finished round by month; tap one
-  for its summary, scorecard, strokes gained, holes and shots.
-- **Progress** (am I improving): handicap, "Where you lose strokes" (strokes
-  gained by driving, approach, short game and putting against an
-  approximate tour baseline, with proximity, putting by length, scrambling
-  and par-type scoring), trends, driving on the course, and practice vs
-  course.
-- **Feed**: friends' posts and yours.
+<p>
+  <img src="docs/screenshots/home.png" width="200" alt="Home: month tiles and the practice calendar">
+  <img src="docs/screenshots/progress.png" width="200" alt="Progress: handicap and where you lose strokes">
+  <img src="docs/screenshots/round-strike-spread.png" width="200" alt="A round's strike spread on the club face">
+  <img src="docs/screenshots/ask-the-coach.png" width="200" alt="Ask the coach about a practice session">
+</p>
 
-Settings (TrackMan, the feed account, auto-share, the coach, theme and data)
-is the button at the top right of every tab. One time frame (Last 5, 1M,
-3M, 6M, 1Y, All) is shared by every page that filters by time; practice
-pages leave out Last 5. Every page pulls down to refresh.
+It is a personal project and is not affiliated with TrackMan.
 
-The deep dive's preset studies (path, speed, strike, shape) are
-computed in code. On iOS 26 with Apple Intelligence, the on-device model
-writes a coach's read of each study and answers typed questions by calling
-the same analysis functions as tools (`GolfDash/AI`); it never makes up a
-number. Elsewhere the deep dive works without it.
+## Contents
 
-**Practice routines** (also on Home) grade a session against a plan. A
-drill is a club, a number of balls and one to three targets measured by
-TrackMan (carry 150 ±5 yd, face to path within ±2°, club speed at least
-100 mph); a shot hits when it meets all of them. A routine is an ordered
-list of drills, built from scratch or from the ready-made drills and
-routines. Attach a synced practice session and the app matches its shots to
-the drills in order by club, treating extra shots before a drill as
-warm-up; any shot can be moved to another drill or left out. Each run shows
-every drill's hit rate and misses (short or long, left or right), an overall
+- [The app, tab by tab](#the-app-tab-by-tab)
+- [Ask the coach](#ask-the-coach)
+- [How strokes gained works](#how-strokes-gained-works)
+- [Practice routines](#practice-routines)
+- [Architecture](#architecture)
+- [Data and privacy](#data-and-privacy)
+- [Set up and build](#set-up-and-build)
+- [Repository layout](#repository-layout)
+
+## The app, tab by tab
+
+Five tabs, one per question. The person icon at the top right of every tab
+opens **Settings**. One time frame (Last 5, 1M, 3M, 6M, 1Y, All) is shared
+by every page that filters by time, so a choice made on one page holds on
+all of them; practice pages leave out Last 5. Every page pulls down to
+refresh from TrackMan.
+
+### Home: what just happened, what's next
+
+- **Month tiles**: swings and practice days, TrackMan handicap, current
+  streak (days in a row with a session or round), and rounds played. Tiles
+  with a chevron open a page: swings opens practice volume by month and day,
+  handicap opens its history.
+- **Calendar**: practice days shaded by swing count, round days ringed in
+  yellow. Tap a day for its rounds, sessions and per-club averages, or
+  Analyze that day's sessions.
+- **Latest session** and **Latest round** cards, one tap to each.
+- **Focus next**: the part of the game costing the most strokes over your
+  last 5 rounds, how many per 18, and a ready-made routine that trains it
+  (putting has none, since TrackMan doesn't measure it on the range).
+
+### Practice: how did my session go
+
+- **Routines**: drills with targets, graded from a session (see
+  [Practice routines](#practice-routines)).
+- **Clubs**: club gapping from practice. Median carry and the middle half
+  of shots per club, gaps flagged as overlapping, tight, good or wide, and
+  the least consistent club. Tap any club, driver included, for its carry,
+  ball and club speed, smash, launch, spin, carry trend and dispersion.
+  The driver's page links to range vs course.
+- **Analyze**: the deep dive. Pick sessions, then a study (path, speed,
+  strike, shape) for one club or all of them. Numbers and charts are
+  computed in code; on iOS 26 with Apple Intelligence a coach writes a read
+  of each study and answers typed questions by calling the same analysis
+  functions as tools, so it never makes up a number.
+- **Every session**, newest first and grouped by month, with its routine
+  grade. A session's page shows the strike spread on the face, a routine
+  grade (or "Grade against a routine"), Ask the coach, and every shot; tap
+  a shot to replay its ball flight from behind, the side or above.
+
+### Rounds: how did my round go
+
+Scoring averages, then every finished round by month (a round counts when
+TrackMan marks it complete or when you play a full 9 or 18). A round's page
+has the score and course handicap, putts, fairways, greens and drive
+distance, the scoring mix, the scorecard, Ask the coach, strokes gained for
+that round, the strike spread when TrackMan recorded strikes, and every
+hole. A hole shows a map of its shots, and each shot opens its ball flight
+and club delivery. Share puts a round on the feed.
+
+### Progress: am I improving
+
+All under the one time frame:
+
+- **Handicap**: the current TrackMan handicap and how far it moved; tap for
+  its history, recent updates and course handicap by round.
+- **Where you lose strokes**: strokes gained by driving, approach, short
+  game, putting and penalties (see
+  [How strokes gained works](#how-strokes-gained-works)). Tap for approach
+  proximity, putting by first-putt length, scrambling, 3-putts and scoring
+  by par.
+- **Trends**: score, fairways, greens and putts round by round, early
+  rounds against recent ones, and what's moving your handicap.
+- **Driving**: average drive per round with a 5-round rolling average,
+  longest drive, fairways hit and where tee shots finish (left, fairway,
+  right).
+- **Practice and scoring**: range driver against driver tee shots on the
+  course, and monthly swings against scoring and handicap change.
+
+### Feed: friends
+
+Sign in with Google (or email and password in debug builds), pick a
+username, and follow friends. Share a round or session from its page, or
+turn on auto-share in Settings. Posts carry a summary card (score and holes
+for a round, carries by club for a session), with kudos and comments.
+Your own unshared activity shows in the feed as "Only you" until you share
+it. You can approve followers, choose who sees each post, block and report.
+
+### Settings
+
+TrackMan account and sign out; the feed account (privacy, blocked golfers,
+sign out, delete); auto-share for new rounds and sessions; which coach
+answers; five themes (Fairway, Clubhouse, Coastal, Desert, Night Range),
+each with its own colors and type and following light or dark mode; last
+sync and a full resync.
+
+## Ask the coach
+
+Round and session pages have an **Ask the coach** card that opens a short
+chat (up to seven questions). The app writes a plain-text summary of that
+round (stats, scorecard, strokes gained) or session (per-club averages,
+strike and spread), next to the same numbers from your recent rounds or the
+last 90 days of practice, so answers compare with your own norm. It
+suggests a few questions to start.
+
+Pick who answers in Settings or at the top of the chat. Both are free:
+
+| Coach | Where it runs | Notes |
+| --- | --- | --- |
+| **On this iPhone** (default) | Apple Intelligence, iOS 26 | Nothing leaves the phone. A shorter summary, to fit the on-device model's context. |
+| **Google Gemini** | `ask-coach` Supabase Edge Function | Needs the Feed sign-in. The function holds the Gemini key, caps questions per person per day, and falls back across free-tier models when one is busy. Google may use free-tier prompts to improve its products. |
+
+The summaries hold golf numbers only, no names or TrackMan ids.
+
+## How strokes gained works
+
+Strokes gained compares every shot with how many strokes a tour pro would
+expect to need from the same spot. If a pro needs 3.0 strokes from 160
+yards in the fairway and 1.9 from 20 feet on the green, a shot between
+those two gains 3.0 − 1.9 − 1 = 0.1 strokes. Add up every shot and you see
+where strokes go.
+
+- **Baseline**: approximate PGA Tour expected strokes to hole out by lie
+  (tee, fairway, rough, sand, recovery, green) and distance, after Mark
+  Broadie's published tables. It is a fixed yardstick, so the useful read
+  is which part of the game loses the most, not the size of the number.
+  Bars are usually negative; the longest one is the biggest leak.
+- **Categories**: driving is tee shots on par 4s and 5s; approach is every
+  shot from over 50 yards, including par 3 tee shots; short game is off the
+  green inside 50 yards; putting is every stroke on the green. Penalty
+  strokes (water, out of bounds, unplayable, or a drop TrackMan didn't list
+  when the tracked shots come up one short of the score) get their own bar,
+  so the categories plus penalties add up to the total.
+- **Following each hole**: TrackMan's lie names are read loosely
+  ("LIGHT_ROUGH", "Greenside bunker"). Distance to the pin may be reported
+  where a shot finished or where it started; the app checks both readings
+  against how far each ball went and keeps the one that agrees. Rounds with
+  GPS tracking but no pin distances are worked back from the cup using each
+  shot's ground distance. A hole is left out, with the reason shown, when
+  it can't be followed tee to cup: no shots, a missing distance, shots that
+  don't add up to the score, or a putt that would start over 120 feet out.
+- **Per 18**: totals are scaled to 18 holes once there are enough holes;
+  a single round or fewer than 18 holes shows totals instead.
+
+`tools/export_round_shots.py` saves your latest rounds shot by shot, with
+only the fields strokes gained reads, so a strange number can be traced.
+
+## Practice routines
+
+A **drill** is a club, a number of balls and one to three targets measured
+by TrackMan (carry 150 ±5 yd, face to path within ±2°, club speed at least
+100 mph); a shot hits when it meets all of them. A **routine** is an ordered
+list of drills, built from scratch or from ready-made ones (Wedge ladder,
+Full bag check, Ball striking).
+
+Grade a session from its page ("Grade against a routine") or from the
+routine ("Grade a session"). The app matches the session's shots to the
+drills in order by club, treating extra shots before a drill as warm-up;
+any shot can be moved to another drill or left out. A run shows every
+drill's hit rate and misses (short or long, left or right), an overall
 score (the average of the drills' hit rates), the score over time, and a
-short coach's note written on device. The grading lives in
-`TrackManKit/Practice`; routines and runs are stored on the phone and are
-kept when the TrackMan cache is cleared.
+short coach's note written on device. Routines and runs are stored on the
+phone and survive clearing the TrackMan cache.
 
-Only finished rounds count anywhere: completed in
-TrackMan, or a full 9 or 18 holes.
+## Architecture
 
-Data is cached on the phone (SwiftData) and refreshed incrementally. Practice
-shots are downloaded once per session, so the first sync after installing
-takes longer. TrackMan data never goes to a server of ours, except the
-summaries you choose to share on the feed or send to the coach (below).
-
-**Ask the coach.** A round's page and a practice session's page have an
-"Ask the coach" card. It opens a short chat about that round or session.
-The app builds a text summary (the round's stats, scorecard and strokes
-gained, or the session's per-club averages and spread) next to the same
-numbers from your recent rounds or the last 90 days of practice, so answers
-compare with your own norm. Settings (or the chat) picks who answers, both
-free:
-
-- **On this iPhone** (default): Apple Intelligence on iOS 26, with a shorter
-  summary to fit its small context window. Nothing leaves the phone.
-- **Google Gemini**: the free tier, through the `ask-coach` Supabase Edge
-  Function, which holds the Gemini key and caps questions per person per
-  day. Needs the Feed tab's sign-in. Google may use free-tier prompts to
-  improve its products. Setup is in `supabase/README.md`.
-
-The project, target and bundle id keep the working name `GolfDash`, so an
-installed copy updates in place and stays signed in. The home-screen name,
-icon and theme are Trackmania: the icon source is
-`design/app-icon.svg`, the colors are in `GolfDash/Assets.xcassets` (light
-and dark), and `GolfDash/Theme.swift` holds the fonts and the welcome-screen
-mark. The landing page is `site/index.html`.
-
-## Run it
-
-Requirements: a Mac with Xcode 15.3 or later, and an iPhone on iOS 17+.
-
-```sh
-brew install xcodegen        # once
-xcodegen generate            # creates GolfDash.xcodeproj from project.yml
-open GolfDash.xcodeproj
+```mermaid
+flowchart LR
+  subgraph Phone["iPhone app (SwiftUI, iOS 17+)"]
+    Views["Views: five tabs"] --> Store["SwiftData cache"]
+    Sync["SyncService"] --> Store
+    Kit["TrackManKit: portal session, GraphQL, metrics, strokes gained, grading"]
+    Sync --> Kit
+    Views --> Kit
+    AI["On-device coach (Foundation Models, iOS 26)"]
+    Views --> AI
+  end
+  Kit -- "bearer token, GraphQL" --> TM["TrackMan portal and API"]
+  Views -- "post summaries, follows, kudos" --> SB[("Supabase: Postgres + RLS, auth, storage")]
+  Views -- "coach question" --> EF["ask-coach Edge Function"]
+  EF --> Gemini["Google Gemini (free tier)"]
+  EF --> SB
 ```
 
-In Xcode, select the **GolfDash** target, open **Signing & Capabilities**,
-and pick your Personal Team. If Xcode says the bundle id is taken, change
-`PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` and regenerate. With free signing
-the app must be reinstalled from Xcode every 7 days.
+- **TrackManKit** (`Packages/TrackManKit`) is a Swift package with no UI:
+  the portal session and token renewal, Keychain storage, the GraphQL
+  client and queries, and every calculation (metrics, bag gapping, strokes
+  gained, round trends, strike spread, ball flight, deep dive studies,
+  routine grading, coach summaries, feed post summaries). It is unit tested
+  and runs on macOS without a simulator.
+- **The app** (`GolfDash/`) is SwiftUI over SwiftData. `SyncService` pulls
+  new rounds, sessions, shots and handicap history incrementally (a
+  session's shots are downloaded once), so the first sync after installing
+  takes longest. Pages read the cache with `@Query` and compute their
+  numbers through TrackManKit.
+- **Supabase** (`supabase/`) backs only the feed and the Gemini coach:
+  Postgres with row-level security on every table, auth (Google, Apple,
+  email in debug), an avatars bucket, and the `ask-coach` Edge Function
+  (TypeScript, Deno).
 
-Run the logic tests without a simulator:
-
-```sh
-cd Packages/TrackManKit && swift test
-```
-
-## How sign-in works
-
+### TrackMan sync
 TrackMan has no public API, and its web portal signs in on its own server
 (it holds the OAuth client secret), so the app cannot redeem a login code
 itself. Instead it signs in through the portal, like a browser:
@@ -126,15 +242,92 @@ Only **Sign out** in Settings clears the token and the saved cookies.
 This relies on undocumented portal behaviour that TrackMan could change. The
 URLs live in `Packages/TrackManKit/Sources/TrackManKit/TrackManConfig.swift`.
 
-## Layout
+## Data and privacy
+
+TrackMan data is cached on the phone and never goes to a server of ours,
+except the summaries you choose to post on the feed or send to the Gemini
+coach. Raw shots and TrackMan credentials never leave the device. The app
+never sees your TrackMan password. **Sign out** in Settings clears the token
+and cookies and deletes the cache; signing out of the feed leaves your
+dashboards alone.
+
+## Set up and build
+
+### The app
+
+Requirements: a Mac with Xcode 15.3 or later (Xcode 26 to build the
+on-device coach), and an iPhone on iOS 17 or later. The on-device coach
+needs iOS 26 with Apple Intelligence.
+
+```sh
+brew install xcodegen        # once
+xcodegen generate            # creates GolfDash.xcodeproj from project.yml
+open GolfDash.xcodeproj
+```
+
+Run `xcodegen generate` again whenever files are added, moved or removed:
+the Xcode project is generated, not committed.
+
+In Xcode, select the **GolfDash** target, open **Signing & Capabilities**
+and pick your Personal Team. If Xcode says the bundle id is taken, change
+`PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` and regenerate. With free
+signing the app must be reinstalled from Xcode every 7 days.
+
+The feed and the Gemini coach read their settings from
+`Config/Social.xcconfig`: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
+`GOOGLE_IOS_CLIENT_ID`, `GOOGLE_REVERSED_CLIENT_ID` and
+`SIGN_IN_WITH_APPLE_ENABLED`. All of these are public by design. Without a
+Supabase project the dashboards and the on-device coach still work; the
+Feed tab says it isn't set up.
+
+### Supabase (feed and Gemini coach)
+
+Full steps are in [`supabase/README.md`](supabase/README.md). In short, with
+the Supabase CLI linked to the project:
+
+```sh
+supabase db push                                  # applies supabase/migrations
+supabase secrets set GEMINI_API_KEY=...           # free key from Google AI Studio
+supabase functions deploy ask-coach --no-verify-jwt
+```
+
+Optional secrets: `GEMINI_MODELS` (models to try in order) and
+`AI_DAILY_QUESTIONS` (questions per person per day, default 20). Then set
+up Google sign-in (and Apple, once enrolled in the Apple Developer Program)
+as `supabase/README.md` describes.
+
+Secrets stay out of the repository: the Gemini key lives only as a Supabase
+secret, the service-role key never goes in the app, and `.gitignore`
+excludes TrackMan token files.
+
+### Tests and CI
+
+```sh
+cd Packages/TrackManKit && swift test     # logic tests, no simulator needed
+```
+
+`supabase/tests/rls_test.sql` checks the row-level security rules against a
+plain Postgres. GitHub Actions (`.github/workflows/checks.yml`) runs the
+database tests, the TrackManKit tests and a simulator build of the app on
+every pull request and on main.
+
+## Repository layout
 
 | Path | What |
 | --- | --- |
-| `Packages/TrackManKit` | Portal session and token renewal, Keychain, GraphQL client and queries, metrics. Unit tested. |
+| `GolfDash/Views` | The five tabs and every page: `HomeView`, `PracticeTab`, `RoundViews`, `ProgressTab`, `Social/`, plus clubs, shots, strokes, trends, the deep dive, routines, settings and the shared time-frame picker |
+| `GolfDash/Store` | SwiftData models and `SyncService` |
 | `GolfDash/Auth` | Session state and the TrackMan login sheet |
-| `GolfDash/Store` | SwiftData models and sync |
-| `GolfDash/Views` | Tab bar, Home, Driver, Rounds, Bag, detail screens, settings |
-| `GolfDash/AI` | Apple Intelligence write-ups and questions (Foundation Models, iOS 26) |
-| `tools/find_handicap_field.py` | Lists TrackMan schema fields that look like a handicap |
+| `GolfDash/AI` | The coach: on-device (Foundation Models) and Gemini |
+| `GolfDash/Social` | Feed session, posts, follows, auto-share |
+| `GolfDash/Theme.swift` | The five themes' colors and fonts |
+| `Packages/TrackManKit` | Portal session, GraphQL, and all the golf math; unit tested |
+| `supabase/` | Database migrations, RLS tests and the `ask-coach` function |
+| `tools/` | Read-only Python scripts for exploring TrackMan's API and exporting round shots |
+| `site/` | The landing page |
+| `design/app-icon.svg` | Icon source |
+| `docs/screenshots` | The screenshots above |
 
-Never commit a TrackMan token; `.gitignore` excludes the POC's `token` file.
+The project, target and bundle id keep the working name `GolfDash`, so an
+installed copy updates in place and stays signed in. The home-screen name,
+icon and theme are Trackmania.
