@@ -40,7 +40,7 @@ public enum Lie: String, Sendable, Equatable, CaseIterable {
 
 /// Why a hole with tracked shots couldn't be followed tee to cup.
 public enum SkipReason: String, CaseIterable, Sendable {
-    case noLength, noScore, noShots, missingDistance, doesNotAddUp, offGreen
+    case noLength, noScore, noShots, missingDistance, doesNotAddUp, offGreen, puttTooLong
 
     public var explanation: String {
         switch self {
@@ -50,6 +50,7 @@ public enum SkipReason: String, CaseIterable, Sendable {
         case .missingDistance: return "a shot has no distance to the pin"
         case .doesNotAddUp: return "the tracked shots don't add up to the score"
         case .offGreen: return "the last tracked shot isn't on the green"
+        case .puttTooLong: return "a putt would start over 120 feet from the pin, so the distances don't line up"
         }
     }
 }
@@ -65,7 +66,11 @@ enum PinDistances {
     ///
     /// TrackMan may report the distance where a shot finished or where it
     /// started. Both readings are checked against how far each ball went,
-    /// and the one that agrees is used. Without travel distances, a first
+    /// and the one that agrees is used. Without travel distances, a reading
+    /// that puts a ball on the green more than `maxPuttYards` out loses to
+    /// one that doesn't: read the wrong way, every shot is placed one shot
+    /// late, so the first putt starts from where the approach was hit and
+    /// putting looks far better than a tour pro's. Failing that, a first
     /// value close to the hole length means "where it started". Gaps are
     /// filled from the start distance and how far the ball went.
     static func finishes(_ shots: [Scorecard.HoleShot], holeMeters: Double) -> [Double?] {
@@ -77,8 +82,12 @@ enum PinDistances {
         let useStart: Bool
         let finishFit = misfit(asFinish, travel: travel, holeMeters: holeMeters)
         let startFit = misfit(asStart, travel: travel, holeMeters: holeMeters)
+        let finishLongPutts = longPutts(asFinish, shots: shots)
+        let startLongPutts = longPutts(asStart, shots: shots)
         if let finishFit, let startFit {
             useStart = startFit < finishFit
+        } else if (finishLongPutts == 0) != (startLongPutts == 0) {
+            useStart = startLongPutts == 0
         } else {
             useStart = shots.count > 1 && reported[0].map { abs($0 - holeMeters) / holeMeters < 0.15 } == true
         }
@@ -92,6 +101,25 @@ enum PinDistances {
             if let end = result[index] { start = end }
         }
         return result
+    }
+
+    /// Longest putt that is believable, yards (120 feet).
+    static let maxPuttYards = 40.0
+
+    /// Shots that finish on the green, or are played from it (by launch
+    /// lie, or a putter), more than `maxPuttYards` from the pin under this
+    /// reading.
+    static func longPutts(_ finishes: [Double?], shots: [Scorecard.HoleShot]) -> Int {
+        func tooFar(_ meters: Double?) -> Bool { meters.map { Units.yards(fromMeters: $0) > maxPuttYards } ?? false }
+        var count = 0
+        for index in shots.indices {
+            let shot = shots[index]
+            if Lie(trackMan: shot.finalLie) == .green, tooFar(finishes[index]) { count += 1 }
+            guard index > 0 else { continue }
+            let fromGreen = Lie(trackMan: shot.launchLie).map { $0 == .green } ?? StrokesGained.isPutter(shot.club)
+            if fromGreen, tooFar(finishes[index - 1]) { count += 1 }
+        }
+        return count
     }
 
     /// Average gap, meters, between how far each ball went and how much
@@ -352,6 +380,11 @@ public enum StrokesGained {
             else if startYards <= StrokeCategory.shortGameYards { category = .shortGame }
             else { category = .approach }
             if category == .putting && firstPuttFeet == nil { firstPuttFeet = startYards * feetPerYard }
+            // A putt from further than this means the distances are misread;
+            // counting it would make putting look better than a tour pro's.
+            if category == .putting && startYards > PinDistances.maxPuttYards {
+                return .skipped(.puttTooLong, unknownLies: unknown)
+            }
 
             let start = startLie == .tee && par == 3
                 ? StrokesBaseline.expected(.fairway, yards: startYards)
@@ -399,6 +432,7 @@ public enum StrokesGained {
             // ones. Either way the score says how many strokes are left.
             let remaining = score - swings.count - penalties
             guard startLie == .green || startYards <= 10 else { return .skipped(.offGreen, unknownLies: unknown) }
+            guard startYards <= PinDistances.maxPuttYards else { return .skipped(.puttTooLong, unknownLies: unknown) }
             guard (1...6).contains(remaining) else { return .skipped(.doesNotAddUp, unknownLies: unknown) }
             if firstPuttFeet == nil { firstPuttFeet = startYards * feetPerYard }
             putts += remaining
