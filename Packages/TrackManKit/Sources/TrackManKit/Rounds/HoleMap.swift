@@ -75,7 +75,7 @@ public enum HoleMap {
         let pin = HolePoint(x: 0, y: length)
 
         // Same reading of distanceFromPin as strokes gained.
-        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters)
+        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters, score: hole.grossScore)
 
         var position = HolePoint(x: 0, y: 0)
         var startLie: Lie? = .tee

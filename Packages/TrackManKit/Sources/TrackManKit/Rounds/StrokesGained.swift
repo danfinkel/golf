@@ -73,8 +73,11 @@ enum PinDistances {
     /// putting looks far better than a tour pro's. Failing that, a first
     /// value close to the hole length means "where it started". Gaps are
     /// filled from the start distance and how far the ball went.
-    static func finishes(_ shots: [Scorecard.HoleShot], holeMeters: Double) -> [Double?] {
+    static func finishes(_ shots: [Scorecard.HoleShot], holeMeters: Double, score: Int? = nil) -> [Double?] {
         let reported = shots.map { $0.measurement?.distanceFromPin }
+        if reported.allSatisfy({ $0 == nil }) {
+            return backFromCup(shots, score: score)
+        }
         let travel = shots.map { $0.measurement?.total ?? $0.total ?? $0.measurement?.carry }
         let asFinish = reported
         let asStart = Array(reported.dropFirst()) + [nil]
@@ -101,6 +104,45 @@ enum PinDistances {
             if let end = result[index] { start = end }
         }
         return result
+    }
+
+    /// Where a ball is left for a tap-in after the last tracked putt, meters
+    /// (2 feet).
+    static let tapInMeters = 0.6
+
+    /// Without any distanceFromPin, positions are worked back from the cup
+    /// with each shot's ground distance (TrackMan's GPS `total`, start to
+    /// finish): a shot starts its own length plus the next start from the
+    /// pin. Adding up from the tee instead piles every shot's sideways miss
+    /// onto the putts, which then start 20 to 40 yards out and make putting
+    /// look better than a tour pro's.
+    ///
+    /// The anchor is the cup when the last shot was holed, or a tap-in when
+    /// it was a putt and the score leaves one stroke. Otherwise where the
+    /// ball sits on the green is unknown, and every finish is nil.
+    static func backFromCup(_ shots: [Scorecard.HoleShot], score: Int?) -> [Double?] {
+        guard let last = shots.last else { return [] }
+        var result = [Double?](repeating: nil, count: shots.count)
+        let lastNumber = last.shotNumber ?? shots.count
+        let lastFromGreen = Lie(trackMan: last.launchLie) == .green || StrokesGained.isPutter(last.club)
+        if Lie.isHoled(last.finalLie) {
+            result[shots.count - 1] = 0
+        } else if lastFromGreen, let score, score - lastNumber == 1 {
+            result[shots.count - 1] = tapInMeters
+        } else {
+            return result
+        }
+        for index in stride(from: shots.count - 1, to: 0, by: -1) {
+            guard let after = result[index], let moved = groundDistance(shots[index]) else { break }
+            result[index - 1] = after + moved
+        }
+        return result
+    }
+
+    /// How far a shot went over the ground, meters: TrackMan's own start to
+    /// finish distance, else the launch monitor's total or carry.
+    static func groundDistance(_ shot: Scorecard.HoleShot) -> Double? {
+        shot.total ?? shot.measurement?.total ?? shot.measurement?.carry
     }
 
     /// Longest putt that is believable, yards (120 feet).
@@ -341,7 +383,7 @@ public enum StrokesGained {
             return parsed
         }
 
-        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters)
+        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters, score: score)
         // A tracked swing. Its strokes gained waits until the next start is
         // known, so the swings of a hole add up exactly to the score: each one
         // is worth what it started from less what the next is played from.
@@ -358,8 +400,10 @@ public enum StrokesGained {
         var firstPuttFeet: Double?
         var holed = false
         var guessed = 0
-        // Penalty strokes: balls that finished in a penalty lie.
-        var penalties = 0
+        // Penalty strokes: balls that finished in a penalty lie, and gaps in
+        // TrackMan's shot numbers (it numbers a penalty but lists no shot).
+        let numbers = shots.compactMap(\.shotNumber)
+        var penalties = numbers.count == shots.count ? max(0, (numbers.max() ?? 0) - shots.count) : 0
 
         for (index, shot) in shots.enumerated() {
             if index > 0 {
@@ -420,10 +464,21 @@ public enum StrokesGained {
         // Expected strokes left after the last tracked swing.
         var tailExpected = 0.0
         var tail: [Step] = []
+        // Putts the scorecard has that no tracked shot accounts for, played
+        // from where the holing stroke started.
+        var extraPutts = 0
         if holed {
-            // One stroke short is a penalty drop TrackMan didn't list; more
-            // than that is missing shots, which would read as big "penalties".
-            let gap = score - swings.count - penalties
+            // Strokes the tracked shots don't account for. TrackMan often
+            // lists only the holing putt, so first they're the putts the
+            // scorecard counts; then one more is a penalty drop it didn't
+            // list; more than that is missing shots, which would read as big
+            // "penalties".
+            var gap = score - swings.count - penalties
+            if gap > 0, let counted = hole.putts {
+                extraPutts = min(gap, max(0, counted - putts))
+                gap -= extraPutts
+                putts += extraPutts
+            }
             guard (0...1).contains(gap) else { return .skipped(.doesNotAddUp, unknownLies: unknown) }
             penalties += gap
         } else {
@@ -442,7 +497,8 @@ public enum StrokesGained {
         let steps = swings.indices.map { index -> Step in
             let swing = swings[index]
             let next = index + 1 < swings.count ? swings[index + 1].startExpected : tailExpected
-            return Step(category: swing.category, gained: swing.startExpected - next - 1,
+            let strokes = 1 + (index == swings.count - 1 ? extraPutts : 0)
+            return Step(category: swing.category, gained: swing.startExpected - next - Double(strokes),
                         startYards: swing.startYards, endYards: swing.endYards, endLie: swing.endLie)
         } + tail
         return .followed(steps: steps, penalties: penalties, firstPuttFeet: firstPuttFeet,
