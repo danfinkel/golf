@@ -17,8 +17,8 @@ It is a personal project and is not affiliated with TrackMan.
 
 ## Contents
 
-- [The app, tab by tab](#the-app-tab-by-tab)
 - [Try it without TrackMan](#try-it-without-trackman)
+- [The app, tab by tab](#the-app-tab-by-tab)
 - [Ask the coach](#ask-the-coach)
 - [How strokes gained works](#how-strokes-gained-works)
 - [Practice routines](#practice-routines)
