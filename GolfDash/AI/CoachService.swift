@@ -53,6 +53,23 @@ enum CoachProvider: String, CaseIterable, Identifiable {
 
     /// Uses the Edge Function, so it needs the Supabase sign-in.
     var needsSignIn: Bool { self == .gemini }
+
+    /// Sends data off the phone to a third-party AI, so it needs the
+    /// player's permission first (App Store guideline 5.1.2(i)).
+    var needsConsent: Bool { self == .gemini }
+}
+
+/// The player's permission to send round and session summaries to Google
+/// Gemini. Asked once, before the first question goes to Gemini, and
+/// withdrawn from Settings. Bump `currentVersion` when what is sent or who
+/// receives it changes, so everyone is asked again.
+enum GeminiConsent {
+    static let storageKey = "geminiConsentVersion"
+    static let currentVersion = 1
+
+    static func isGranted(_ stored: Int) -> Bool { stored >= currentVersion }
+
+    static var isGranted: Bool { isGranted(UserDefaults.standard.integer(forKey: storageKey)) }
 }
 
 /// One line of the conversation, as the ask-coach function takes it.
@@ -77,11 +94,13 @@ enum CoachService {
     enum Failure: LocalizedError {
         case signedOut
         case unavailable
+        case needsConsent
         case server(String)
 
         var errorDescription: String? {
             switch self {
             case .signedOut: return "Sign in on the Feed tab to ask the coach."
+            case .needsConsent: return "Allow sending this summary to Google Gemini first, or pick On this iPhone."
             case .unavailable: return "Ask the coach isn't set up yet."
             case .server(let message): return message
             }
@@ -108,6 +127,8 @@ enum CoachService {
             let answer = try await OnDeviceAI.askCoach(context: compactContext, messages: messages)
             return Reply(answer: answer, questionsLeftToday: nil)
         }
+        // Nothing goes to a third-party AI without the player's permission.
+        if provider.needsConsent && !GeminiConsent.isGranted { throw Failure.needsConsent }
         guard let client else { throw Failure.unavailable }
         guard (try? await client.auth.session) != nil else { throw Failure.signedOut }
         do {

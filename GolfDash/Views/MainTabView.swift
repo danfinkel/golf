@@ -29,8 +29,15 @@ struct MainTabView: View {
         // Every page can pull to refresh and open Settings with the one sync.
         .environmentObject(sync)
         // Auto-share runs after each sync, and once the feed account loads.
-        .onChange(of: sync.lastSynced) { Task { await social.autoShare(context: context) } }
-        .onChange(of: social.profile?.id) { Task { await social.autoShare(context: context) } }
+        // Sample data is never auto-shared.
+        .onChange(of: sync.lastSynced) {
+            guard !session.isDemo else { return }
+            Task { await social.autoShare(context: context) }
+        }
+        .onChange(of: social.profile?.id) {
+            guard !session.isDemo else { return }
+            Task { await social.autoShare(context: context) }
+        }
         .task {
             let stale = sync.lastSynced.map { Date().timeIntervalSince($0) > 15 * 60 } ?? true
             if stale || rounds.isEmpty {

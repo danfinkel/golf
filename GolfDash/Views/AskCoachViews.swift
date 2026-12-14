@@ -52,6 +52,11 @@ struct AskCoachSheet: View {
     @State private var errorMessage: String?
     @State private var questionsLeft: Int?
     @FocusState private var fieldFocused: Bool
+    @AppStorage(GeminiConsent.storageKey) private var consentVersion = 0
+    /// Shows the "Send to Google Gemini?" sheet.
+    @State private var askingConsent = false
+    /// The question waiting on that sheet's answer.
+    @State private var pendingQuestion: String?
 
     /// Matches the server's limit: six follow-ups after the first question.
     private static let maxQuestions = 7
@@ -132,7 +137,27 @@ struct AskCoachSheet: View {
             let built = CoachService.context(for: subject, in: modelContext)
             context = built
             suggestions = built.suggestions
+            if needsConsent { askingConsent = true }
         }
+        .onChange(of: providerRaw) {
+            if needsConsent { askingConsent = true }
+        }
+        .sheet(isPresented: $askingConsent) {
+            GeminiConsentSheet { allowed in
+                let question = pendingQuestion
+                pendingQuestion = nil
+                if !allowed {
+                    providerRaw = CoachProvider.onDevice.rawValue
+                } else if let question {
+                    send(question)
+                }
+            }
+        }
+    }
+
+    /// Gemini is picked but the player hasn't allowed sending to Google yet.
+    private var needsConsent: Bool {
+        provider.needsConsent && !GeminiConsent.isGranted(consentVersion)
     }
 
     @ViewBuilder private var intro: some View {
@@ -223,6 +248,11 @@ struct AskCoachSheet: View {
     private func send(_ text: String) {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canAsk, !question.isEmpty, let context else { return }
+        if needsConsent {
+            pendingQuestion = question
+            askingConsent = true
+            return
+        }
         draft = ""
         errorMessage = nil
         messages.append(CoachMessage(role: .user, content: String(question.prefix(2000))))

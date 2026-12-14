@@ -18,6 +18,7 @@ It is a personal project and is not affiliated with TrackMan.
 ## Contents
 
 - [The app, tab by tab](#the-app-tab-by-tab)
+- [Try it without TrackMan](#try-it-without-trackman)
 - [Ask the coach](#ask-the-coach)
 - [How strokes gained works](#how-strokes-gained-works)
 - [Practice routines](#practice-routines)
@@ -25,6 +26,14 @@ It is a personal project and is not affiliated with TrackMan.
 - [Data and privacy](#data-and-privacy)
 - [Set up and build](#set-up-and-build)
 - [Repository layout](#repository-layout)
+
+## Try it without TrackMan
+
+The welcome screen's **Try with sample data** opens the app on about four
+months of made-up rounds, practice sessions and handicap updates for a
+mid-handicap golfer (`Packages/TrackManKit/Sources/TrackManKit/Demo`). Every
+page works as it does with real data. **Leave sample data** in Settings goes
+back to the TrackMan sign-in. App Review uses this too.
 
 ## The app, tab by tab
 
@@ -122,7 +131,10 @@ strike and spread), next to the same numbers from your recent rounds or the
 last 90 days of practice, so answers compare with your own norm. It
 suggests a few questions to start.
 
-Pick who answers in Settings or at the top of the chat. Both are free:
+Pick who answers in Settings or at the top of the chat. Both are free.
+The first time Gemini is picked, a sheet says what is sent, to whom, and
+that Google may use it, and nothing goes to Gemini until the player allows
+it (App Store guideline 5.1.2(i)). Settings can withdraw it.
 
 | Coach | Where it runs | Notes |
 | --- | --- | --- |
@@ -299,6 +311,14 @@ as `supabase/README.md` describes.
 Secrets stay out of the repository: the Gemini key lives only as a Supabase
 secret, the service-role key never goes in the app, and `.gitignore`
 excludes TrackMan token files.
+
+### On-device data
+
+SwiftData's schema is versioned (`GolfDash/Store/AppSchema.swift`), frozen
+at version 1. Routines and graded runs exist only on the phone, so a model
+change needs a new schema version and a migration stage; the file's
+comment lists the steps. `GolfDash/PrivacyInfo.xcprivacy` declares the
+data the Feed collects and the `UserDefaults` use.
 
 ### Tests and CI
 

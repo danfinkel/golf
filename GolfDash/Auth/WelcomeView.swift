@@ -18,7 +18,7 @@ struct WelcomeView: View {
                 .foregroundStyle(Theme.ink)
             Text(session.sessionEnded
                  ? "Your TrackMan session ended. Sign in again to pick up where you left off."
-                 : "Sign in with your TrackMan account to see your drive distance and practice volume.")
+                 : "Your rounds, practice sessions and progress from TrackMan, as simple dashboards. Sign in with your TrackMan account, or look around with sample data first.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -41,7 +41,15 @@ struct WelcomeView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(isSaving)
-            Text("Tip: on the TrackMan login page, tap the key above the keyboard to fill your password from the Passwords app.")
+            Button {
+                session.startDemo()
+            } label: {
+                Text("Try with sample data").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .disabled(isSaving)
+            Text("Your password goes only to TrackMan; this app never sees it. Tip: on the TrackMan login page, tap the key above the keyboard to fill your password from the Passwords app.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

@@ -10,6 +10,8 @@ struct SettingsView: View {
     @AppStorage(AutoShare.visibilityKey) private var autoShareVisibility = ""
     @AppStorage(LocalActivityFeed.showKey) private var showUnshared = true
     @AppStorage(CoachProvider.storageKey) private var coachProvider = CoachProvider.defaultValue.rawValue
+    @AppStorage(GeminiConsent.storageKey) private var geminiConsent = 0
+    @State private var askingGeminiConsent = false
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var sync: SyncService
@@ -17,8 +19,18 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("TrackMan account") {
-                    Text(session.displayName ?? "Signed in")
+                if session.isDemo {
+                    Section {
+                        Text("Sample data")
+                    } header: {
+                        Text("TrackMan account")
+                    } footer: {
+                        Text("You're looking at made-up rounds and sessions. Sign out below, then sign in with TrackMan to see your own.")
+                    }
+                } else {
+                    Section("TrackMan account") {
+                        Text(session.displayName ?? "Signed in")
+                    }
                 }
                 feedSection
                 appearanceSection
@@ -53,7 +65,7 @@ struct SettingsView: View {
                     Text("Refresh fetches only new rounds and sessions. Full resync downloads your whole history again.")
                 }
                 Section {
-                    Button("Sign out", role: .destructive) {
+                    Button(session.isDemo ? "Leave sample data" : "Sign out", role: .destructive) {
                         sync.clearCache(context: context)
                         Task {
                             await session.signOut()
@@ -61,7 +73,19 @@ struct SettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("Signing out removes your TrackMan tokens from the Keychain and deletes the cached data on this phone.")
+                    Text(session.isDemo
+                         ? "Removes the sample data and goes back to the TrackMan sign-in."
+                         : "Signing out removes your TrackMan tokens from the Keychain and deletes the cached data on this phone.")
+                }
+            }
+            .onChange(of: coachProvider) { _, raw in
+                if CoachProvider(rawValue: raw)?.needsConsent == true && !GeminiConsent.isGranted(geminiConsent) {
+                    askingGeminiConsent = true
+                }
+            }
+            .sheet(isPresented: $askingGeminiConsent) {
+                GeminiConsentSheet { allowed in
+                    if !allowed { coachProvider = CoachProvider.onDevice.rawValue }
                 }
             }
             .onChange(of: autoShareRounds) { _, on in toggled(on) }
@@ -128,6 +152,12 @@ struct SettingsView: View {
             .labelsHidden()
             if coachProvider == CoachProvider.onDevice.rawValue, case .unavailable(let reason) = OnDeviceAI.status {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
+            }
+            if GeminiConsent.isGranted(geminiConsent) {
+                Button("Stop sending to Google Gemini", role: .destructive) {
+                    geminiConsent = 0
+                    coachProvider = CoachProvider.onDevice.rawValue
+                }
             }
         } header: {
             Text("Ask the coach")

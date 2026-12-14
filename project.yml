@@ -24,7 +24,12 @@ targets:
     type: application
     platform: iOS
     sources:
-      - GolfDash
+      - path: GolfDash
+        excludes:
+          - PrivacyInfo.xcprivacy
+      # The privacy manifest ships as a resource at the bundle's root.
+      - path: GolfDash/PrivacyInfo.xcprivacy
+        buildPhase: resources
     # A shared scheme, so xcodebuild resolves Swift packages the way Xcode does.
     scheme: {}
     configFiles:
@@ -37,6 +42,8 @@ targets:
         SupabasePublishableKey: $(SUPABASE_PUBLISHABLE_KEY)
         GIDClientID: $(GOOGLE_IOS_CLIENT_ID)
         SignInWithAppleEnabled: $(SIGN_IN_WITH_APPLE_ENABLED)
+        # HTTPS only, which is exempt: skips the export compliance question on every upload.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: GoogleSignIn
             CFBundleURLSchemes:
