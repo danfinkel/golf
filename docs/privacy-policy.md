@@ -94,7 +94,7 @@ app before anything new is sent.
 
 ## Contact
 
-Questions or requests: **CONTACT_EMAIL**
+Questions or requests: **dan.finkel@gmail.com**
 
 The app's source code is public at
 [github.com/danfinkel/golf](https://github.com/danfinkel/golf).

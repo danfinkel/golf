@@ -1,6 +1,6 @@
 # TestFlight and App Store text
 
-Copy these into App Store Connect. Replace CONTACT_EMAIL first.
+Copy these into App Store Connect.
 
 ## TestFlight: Test Information
 
@@ -31,7 +31,7 @@ Copy these into App Store Connect. Replace CONTACT_EMAIL first.
 > looks wrong, confusing or slow, especially the first sync after signing
 > in. Shake your phone or take a screenshot to send feedback from TestFlight.
 
-**Feedback Email:** CONTACT_EMAIL
+**Feedback Email:** dan.finkel@gmail.com
 
 **Marketing URL:** https://github.com/danfinkel/golf
 
@@ -43,7 +43,7 @@ https://github.com/danfinkel/golf/blob/main/docs/privacy-policy.md
 **Sign-in required:** No. Leave the username and password empty; the app
 has a demo mode.
 
-**Contact:** your name, phone and CONTACT_EMAIL.
+**Contact:** your name, phone and dan.finkel@gmail.com.
 
 **Review Notes**
 
