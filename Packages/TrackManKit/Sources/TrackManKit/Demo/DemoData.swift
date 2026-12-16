@@ -164,7 +164,11 @@ struct DemoGenerator {
         let launchDirection = 0.8 * face + 0.2 * path
         let launch = random.normal(club.launch, 1.2)
         let spin = max(1500, random.normal(club.spin, club.spin * 0.07))
-        let speedRatio = ballSpeed / (club.clubSpeed * club.smash)
+        // Carry is set for a typical strike (about half the miss above, on
+        // average), so the median shot carries the club's stated distance and
+        // centered strikes go a little further.
+        let typicalSmash = club.smash - 0.06
+        let speedRatio = ballSpeed / (club.clubSpeed * typicalSmash)
         let carry = max(10, club.carry * pow(speedRatio, 1.6) * effort + random.normal(0, 2.5))
         let total = carry + max(0, random.normal(club.roll, club.roll * 0.3 + 1))
         // Start line plus curve from face to path, both in yards.
