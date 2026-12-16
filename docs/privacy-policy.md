@@ -1,12 +1,12 @@
-# Carry Card privacy policy
+# D-Plane privacy policy
 
 _Last updated: December 16, 2026_
 
-Carry Card is a free, open-source iPhone app that shows your TrackMan golf
+D-Plane is a free, open-source iPhone app that shows your TrackMan golf
 data as dashboards. It has no ads, no analytics and no tracking. This policy
 says what the app does with your data, in plain terms.
 
-Carry Card is a personal project. It is not made by or affiliated with
+D-Plane is a personal project. It is not made by or affiliated with
 TrackMan.
 
 ## Your TrackMan data stays on your phone
@@ -83,7 +83,7 @@ problems.
 
 ## Children
 
-Carry Card isn't meant for children under 13, and the Google Gemini coach is
+D-Plane isn't meant for children under 13, and the Google Gemini coach is
 only for people 18 and over.
 
 ## Changes

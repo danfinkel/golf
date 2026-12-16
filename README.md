@@ -1,4 +1,4 @@
-# Trackmania
+# D-Plane
 
 A personal iPhone app that turns your TrackMan data into golf dashboards. It
 signs in to your TrackMan account, syncs every range session and every
@@ -352,4 +352,4 @@ checks > Run workflow). Run `swift test` locally before merging.
 
 The project, target and bundle id keep the working name `GolfDash`, so an
 installed copy updates in place and stays signed in. The home-screen name,
-icon and theme are Trackmania.
+icon and theme are D-Plane.

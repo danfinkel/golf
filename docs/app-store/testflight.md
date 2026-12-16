@@ -6,7 +6,7 @@ Copy these into App Store Connect. Replace CONTACT_EMAIL first.
 
 **Beta App Description** (shown to testers, up to 4,000 characters)
 
-> Carry Card turns your TrackMan rounds and practice sessions into simple
+> D-Plane turns your TrackMan rounds and practice sessions into simple
 > dashboards on your iPhone. See how today went, what to practice next,
 > whether you're improving, and how far each club really goes.
 >
@@ -22,7 +22,7 @@ Copy these into App Store Connect. Replace CONTACT_EMAIL first.
 > You need a TrackMan account to see your own data. No TrackMan account?
 > Tap "Try with sample data" to look around with made-up rounds.
 >
-> Carry Card is free, open source, and not affiliated with TrackMan.
+> D-Plane is free, open source, and not affiliated with TrackMan.
 
 **What to Test** (shown to testers with each build)
 
@@ -70,7 +70,7 @@ has a demo mode.
 
 ## App Store listing (for later)
 
-**Name:** Carry Card
+**Name:** D-Plane
 
 **Subtitle** (30 characters): Range and round golf stats
 

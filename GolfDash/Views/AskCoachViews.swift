@@ -165,7 +165,7 @@ struct AskCoachSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Sign in to use Gemini").font(.headline).foregroundStyle(Theme.ink)
                 Text(SocialConfig.isConfigured
-                     ? "Gemini goes through your Trackmania account from the Feed tab, which keeps a daily limit on questions. Sign in there, or pick On this iPhone above."
+                     ? "Gemini goes through your D-Plane account from the Feed tab, which keeps a daily limit on questions. Sign in there, or pick On this iPhone above."
                      : "Gemini isn't set up in this build. Pick On this iPhone above.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

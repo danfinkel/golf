@@ -80,7 +80,7 @@ Release builds never show this form; real users use Google or Apple.
 ### Google
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project
-   and configure the OAuth consent screen (External, app name Trackmania).
+   and configure the OAuth consent screen (External, app name D-Plane).
 2. Under Credentials, create an **OAuth client ID** of type **iOS** with bundle id
    `com.danfinkel.golfdash`. Note its client id and its "iOS URL scheme"
    (the reversed id that starts with `com.googleusercontent.apps.`).
