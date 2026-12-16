@@ -5,6 +5,7 @@ import SwiftUI
 struct GolfDashApp: App {
     @StateObject private var session = AppSession()
     @StateObject private var social = SocialSession()
+    private let container = LocalStore.makeContainer()
 
     init() {
         // UIKit bars and controls take the theme's font before the first screen.
@@ -20,8 +21,7 @@ struct GolfDashApp: App {
                 .onOpenURL { social.handle(url: $0) }
                 .task { social.start() }
         }
-        .modelContainer(for: [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self,
-                             StoredRoutine.self, StoredDrill.self, StoredRoutineRun.self])
+        .modelContainer(container)
     }
 }
 
@@ -69,7 +69,7 @@ struct SplashView: View {
                 BallFlightMark()
                     .frame(width: 112, height: 112)
                     .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
-                Text("Trackmania")
+                Text("D-Plane")
                     .font(Theme.display())
                     .foregroundStyle(.white)
                 Text("Know where your strokes go.")

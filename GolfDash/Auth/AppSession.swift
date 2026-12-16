@@ -14,6 +14,12 @@ final class AppSession: ObservableObject {
     /// the welcome screen reopens the login sheet. The saved TrackMan login
     /// usually lets that sheet finish without the password.
     @Published private(set) var sessionEnded = false
+    /// Demo mode: made-up sample data instead of a TrackMan account, for
+    /// App Review and for anyone who wants to look around first.
+    @Published private(set) var isDemo = UserDefaults.standard.bool(forKey: AppSession.demoKey)
+
+    static let demoKey = "demoMode"
+    static let demoName = "Sample golfer"
 
     let config: TrackManConfig
     let tokens: TokenProvider
@@ -59,13 +65,28 @@ final class AppSession: ObservableObject {
 
     func restore() async {
         guard state == .loading else { return }
+        if isDemo {
+            displayName = Self.demoName
+            state = .signedIn
+            return
+        }
         await restoreSavedCookies()
         let current = await tokens.current
         apply(current)
     }
 
+    /// Opens the app on sample data, with no TrackMan account.
+    func startDemo() {
+        isDemo = true
+        UserDefaults.standard.set(true, forKey: Self.demoKey)
+        sessionEnded = false
+        displayName = Self.demoName
+        state = .signedIn
+    }
+
     /// Called by the login sheet once the portal has handed over a token.
     func completeSignIn(with newTokens: TokenSet) async throws {
+        endDemo()
         try await tokens.signIn(with: newTokens)
         await saveWebCookies()
         sessionEnded = false
@@ -75,6 +96,7 @@ final class AppSession: ObservableObject {
     /// Forgets the token, the saved cookies and the web view's TrackMan
     /// data, so the next sign-in asks for credentials again.
     func signOut() async {
+        endDemo()
         await tokens.signOut()
         try? cookieStore.clear()
         let store = WKWebsiteDataStore.default()
@@ -89,6 +111,7 @@ final class AppSession: ObservableObject {
     /// TrackMan login cookies are kept, so signing back in is usually one
     /// tap with no password.
     func handle(_ error: Error) async {
+        guard !isDemo else { return }
         if let auth = error as? AuthError, auth == .reauthenticationRequired || auth == .notSignedIn {
             await tokens.signOut()
             sessionEnded = true
@@ -115,6 +138,11 @@ final class AppSession: ObservableObject {
         let relevant = PortalCookies.relevant(live, domain: config.cookieDomain)
         guard !relevant.isEmpty else { return }
         try? cookieStore.save(relevant.map(StoredCookie.init))
+    }
+
+    private func endDemo() {
+        isDemo = false
+        UserDefaults.standard.removeObject(forKey: Self.demoKey)
     }
 
     private func apply(_ tokens: TokenSet?) {

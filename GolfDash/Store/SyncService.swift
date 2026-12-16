@@ -33,6 +33,11 @@ final class SyncService: ObservableObject {
         guard !isSyncing else { return }
         isSyncing = true
         lastError = nil
+        if session.isDemo {
+            loadDemo(context: context, fullResync: fullResync)
+            isSyncing = false
+            return
+        }
         // Run in a task of its own: SwiftUI cancels a pull-to-refresh or
         // .task when the view updates or goes away, which used to abort long
         // syncs with "cancelled" and throw away the rounds fetched so far.
@@ -86,6 +91,52 @@ final class SyncService: ObservableObject {
             lastError = error.localizedDescription
             await session.handle(error)
         }
+    }
+
+    /// Fills the store with sample data in demo mode: on the first sync,
+    /// on a full resync, and when the sample rounds have gone stale, so the
+    /// time filters always have recent data.
+    private func loadDemo(context: ModelContext, fullResync: Bool) {
+        var newest = FetchDescriptor<StoredRound>(sortBy: [SortDescriptor(\StoredRound.date, order: .reverse)])
+        newest.fetchLimit = 1
+        let latest = (try? context.fetch(newest))?.first?.date
+        let stale = latest.map { Date().timeIntervalSince($0) > 10 * 24 * 3600 } ?? true
+        if fullResync || stale {
+            try? context.delete(model: StoredRound.self)
+            try? context.delete(model: StoredActivity.self)
+            try? context.delete(model: StoredShot.self)
+            try? context.delete(model: StoredHandicap.self)
+            let demo = DemoData()
+            for card in demo.scorecards {
+                guard let date = card.date else { continue }
+                let round = StoredRound(id: card.id, date: date)
+                context.insert(round)
+                round.update(from: card, date: date)
+            }
+            for activity in demo.activities {
+                guard let date = activity.date else { continue }
+                let stored = StoredActivity(id: activity.id, typename: activity.typename, date: date)
+                context.insert(stored)
+                stored.update(from: activity, date: date)
+                for (number, stroke) in (demo.strokes[activity.id] ?? []).enumerated() {
+                    context.insert(StoredShot(activityID: activity.id, index: number, sessionDate: date, stroke: stroke))
+                }
+                stored.shotsFetched = true
+                stored.shotFieldsVersion = Self.shotFieldsVersion
+            }
+            for record in demo.handicapHistory {
+                guard let date = record.date, let value = record.hcpNew else { continue }
+                context.insert(StoredHandicap(record: record, date: date, value: value))
+            }
+            try? context.save()
+            handicap = demo.currentHandicap
+            UserDefaults.standard.set(demo.currentHandicap, forKey: Self.handicapKey)
+            courseClubData = nil
+            handicapIssue = nil
+        }
+        let now = Date()
+        lastSynced = now
+        UserDefaults.standard.set(now, forKey: Self.lastSyncedKey)
     }
 
     private func recordCourseClubData(cards: [Scorecard], rejection: String?) {
