@@ -35,7 +35,10 @@ jobs:
 
   trackmankit:
     name: TrackManKit tests
-    runs-on: macos-15
+    # macOS 26 is GitHub's current macOS image; macos-15 jobs went unassigned
+    # for lack of runners (Dec 2026).
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Swift tests
@@ -44,7 +47,10 @@ jobs:
 
   app:
     name: Build the iOS app
-    runs-on: macos-15
+    # macOS 26 is GitHub's current macOS image; macos-15 jobs went unassigned
+    # for lack of runners (Dec 2026).
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode (FoundationModels needs the iOS 26 SDK)
