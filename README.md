@@ -327,9 +327,11 @@ cd Packages/TrackManKit && swift test     # logic tests, no simulator needed
 ```
 
 `supabase/tests/rls_test.sql` checks the row-level security rules against a
-plain Postgres. GitHub Actions (`.github/workflows/checks.yml`) runs the
-database tests, the TrackManKit tests and a simulator build of the app on
-every pull request and on main.
+plain Postgres. GitHub Actions runs the database tests on every pull request and on main
+(`.github/workflows/checks.yml`). The TrackManKit tests and a simulator
+build of the app need macOS runners, which have been unreliable, so they
+run only on demand (`.github/workflows/mac-checks.yml`: Actions > Mac
+checks > Run workflow). Run `swift test` locally before merging.
 
 ## Repository layout
 
