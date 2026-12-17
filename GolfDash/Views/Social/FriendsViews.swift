@@ -1,39 +1,104 @@
 import SwiftUI
 import TrackManKit
 
-/// Search golfers by username.
+/// Find golfers by name or username. Before you type, it lists everyone
+/// on the app, newest first, and shows your own username to send a friend.
 struct FindGolfersView: View {
     @EnvironmentObject private var social: SocialSession
     @State private var text = ""
     @State private var results: [GolferSummary] = []
+    @State private var everyone: [GolferSummary] = []
     @State private var searched = false
+    @State private var loadError: String?
+
+    private var isSearching: Bool { GolferSearch.cleaned(text).count >= GolferSearch.minimumLength }
 
     var body: some View {
         List {
-            ForEach(results) { golfer in
-                NavigationLink {
-                    GolferProfileView(golfer: golfer)
-                } label: {
-                    GolferRow(golfer: golfer)
+            if isSearching {
+                ForEach(results) { golfer in golferLink(golfer) }
+                if let loadError {
+                    Text(loadError).foregroundStyle(.red)
+                } else if searched && results.isEmpty {
+                    Text("No golfers match “\(text)”.").foregroundStyle(.secondary)
                 }
-            }
-            if searched && results.isEmpty {
-                Text("No golfers start with “\(text)”.").foregroundStyle(.secondary)
+            } else {
+                if let profile = social.profile {
+                    Section {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("@\(profile.username)").font(.subheadline.weight(.semibold))
+                                Text("Friends can search for this or your name.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            ShareLink(item: "Follow me on D-Plane: I'm @\(profile.username) in the Feed tab.") {
+                                Image(systemName: "square.and.arrow.up")
+                            }
+                            .accessibilityLabel("Share your username")
+                        }
+                    } header: {
+                        Text("Your username")
+                    }
+                }
+                Section {
+                    ForEach(everyone) { golfer in golferLink(golfer) }
+                    if everyone.isEmpty && loadError == nil {
+                        Text("No one else has joined yet.").foregroundStyle(.secondary)
+                    }
+                    if let loadError {
+                        Text(loadError).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Golfers on D-Plane")
+                }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle("Find golfers")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Username")
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name or username")
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
+        .refreshable { await loadEveryone() }
+        .task { if everyone.isEmpty { await loadEveryone() } }
         .task(id: text) {
+            searched = false
+            guard isSearching else {
+                results = []
+                return
+            }
             // Wait for typing to pause before searching.
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            results = (try? await social.searchGolfers(text)) ?? []
-            searched = !Username.normalized(text).isEmpty
+            do {
+                results = try await social.searchGolfers(text)
+                loadError = nil
+            } catch {
+                results = []
+                loadError = error.localizedDescription
+            }
+            guard !Task.isCancelled else { return }
+            searched = true
+        }
+    }
+
+    private func golferLink(_ golfer: GolferSummary) -> some View {
+        NavigationLink {
+            GolferProfileView(golfer: golfer)
+        } label: {
+            GolferRow(golfer: golfer)
+        }
+    }
+
+    private func loadEveryone() async {
+        do {
+            everyone = try await social.recentGolfers()
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
         }
     }
 }

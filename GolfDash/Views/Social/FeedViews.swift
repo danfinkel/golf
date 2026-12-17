@@ -50,6 +50,13 @@ struct FeedView: View {
                     Label("No posts yet", systemImage: "flag.checkered")
                 } description: {
                     Text(loadError ?? "Your finished rounds and practice sessions show up here once they sync, along with posts from golfers you follow.")
+                } actions: {
+                    NavigationLink {
+                        FindGolfersView()
+                    } label: {
+                        Label("Find friends", systemImage: "person.badge.plus")
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
                 .listRowBackground(Color.clear)
             }
