@@ -61,6 +61,10 @@ To ship a new version, bump `MARKETING_VERSION` in `project.yml`.
 
 ## Day to day
 
+To check the pipeline end to end, merge any small PR (even a docs change)
+and watch for a new build in Xcode > Report navigator > Cloud.
+
+
 - Merge a PR into `main`. About 15 to 20 minutes later the build appears in
   TestFlight on your phone, after Apple's processing.
 - Builds and logs: Xcode > Report navigator > Cloud, or App Store Connect >
