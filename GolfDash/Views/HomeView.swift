@@ -14,6 +14,8 @@ struct HomeView: View {
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
     @State private var month = Date()
+    /// Whose game strokes gained is measured against, from Settings.
+    @AppStorage(StrokesBaselineLevel.storageKey) private var baseline: StrokesBaselineLevel = .tour
 
     @Query(sort: \StoredHandicap.date) private var handicapHistory: [StoredHandicap]
 
@@ -115,7 +117,7 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    FocusCard(report: StrokesGained.analyze(RoundWindow.last5.select(rounds, date: \.date).map(\.holes)),
+                    FocusCard(report: StrokesGained.analyze(RoundWindow.last5.select(rounds, date: \.date).map(\.holes), against: baseline),
                               routines: routines)
                 }
                 .padding()
@@ -165,6 +167,7 @@ struct LatestSessionCard: View {
 struct FocusCard: View {
     let report: StrokesReport
     let routines: [StoredRoutine]
+    @AppStorage(StrokesDisplay.storageKey) private var display: StrokesDisplay = .strokesGained
 
     /// The ready-made routine for each part of the game; putting has none,
     /// because TrackMan doesn't measure it on the range.
@@ -177,16 +180,30 @@ struct FocusCard: View {
         }
     }
 
+    /// The biggest leak, read the way strokes gained pages are showing it.
+    private var focus: StrokeCategory? {
+        display == .handicap ? report.handicaps.weakest?.category : report.weakest?.category
+    }
+
+    private func amount(_ category: StrokeCategory) -> String {
+        if display == .handicap, let handicap = report.handicaps.handicap(category) {
+            let overall = report.handicaps.total.map { ", against \(handicapText($0)) overall" } ?? ""
+            return "Plays to about \(handicapWithArticle(handicap)) handicap\(overall)."
+        }
+        guard let gain = report.categories.first(where: { $0.category == category }) else { return "" }
+        let strokes = report.holes < 18
+            ? "\(TrendFormat.signed(gain.strokes)) strokes over \(report.holes) holes"
+            : "\(TrendFormat.signed(gain.per18)) strokes per 18"
+        return "\(strokes) against \(report.baseline.phrase)."
+    }
+
     var body: some View {
-        if let weakest = report.weakest, report.holes > 0 {
-            let amount = report.holes < 18
-                ? "\(TrendFormat.signed(weakest.strokes)) strokes over \(report.holes) holes"
-                : "\(TrendFormat.signed(weakest.per18)) strokes per 18"
-            let template = templateID(for: weakest.category).flatMap { id in DrillLibrary.routines.first { $0.id == id } }
+        if let weakest = focus, report.holes > 0 {
+            let template = templateID(for: weakest).flatMap { id in DrillLibrary.routines.first { $0.id == id } }
             DashboardCard(title: "Focus next", subtitle: "Your biggest leak in the last 5 rounds",
-                          headline: weakest.category.title, showsChevron: false) {
+                          headline: weakest.title, showsChevron: false) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("\(amount) against a tour baseline. \(weakest.category.blurb).")
+                    Text("\(amount(weakest)) \(weakest.blurb).")
                         .font(.subheadline)
                         .foregroundStyle(Theme.ink)
                     if let template {

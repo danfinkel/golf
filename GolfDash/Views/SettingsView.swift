@@ -11,6 +11,8 @@ struct SettingsView: View {
     @AppStorage(LocalActivityFeed.showKey) private var showUnshared = true
     @AppStorage(CoachProvider.storageKey) private var coachProvider = CoachProvider.defaultValue.rawValue
     @AppStorage(GeminiConsent.storageKey) private var geminiConsent = 0
+    @AppStorage(StrokesBaselineLevel.storageKey) private var strokesBaseline: StrokesBaselineLevel = .tour
+    @AppStorage(StrokesDisplay.storageKey) private var strokesDisplay: StrokesDisplay = .strokesGained
     @State private var askingGeminiConsent = false
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -34,6 +36,7 @@ struct SettingsView: View {
                 }
                 feedSection
                 appearanceSection
+                strokesSection
                 coachSection
                 Section {
                     if let last = sync.lastSynced {
@@ -134,6 +137,21 @@ struct SettingsView: View {
                 Text("Sign in on the Feed tab to post rounds and practice sessions and follow friends.")
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private var strokesSection: some View {
+        Section {
+            Picker("Compare with", selection: $strokesBaseline) {
+                ForEach(StrokesBaselineLevel.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Show as", selection: $strokesDisplay) {
+                ForEach(StrokesDisplay.allCases) { Text($0.title).tag($0) }
+            }
+        } header: {
+            Text("Strokes gained")
+        } footer: {
+            Text("Strokes gained counts the strokes you gain or lose on each shot against the golfer you pick. A tour pro is the usual yardstick; scratch or your own level reads closer to home. Handicap shows the handicap each part of your game plays to instead, whichever golfer is picked. The amateur levels are approximate.")
         }
     }
 

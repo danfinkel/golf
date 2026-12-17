@@ -170,10 +170,12 @@ public enum RoundTrends {
     /// Trends, strokes gained and the handicap story for a set of rounds.
     /// `handicap` is the history (any order); `before` is the handicap just
     /// before the window opened, when known.
-    public static func analyze(rounds input: [RoundInput], handicap: [(date: Date, value: Double)], before: Double?) -> TrendsReport {
+    /// `baseline` is whose game the strokes gained card is measured against.
+    public static func analyze(rounds input: [RoundInput], handicap: [(date: Date, value: Double)], before: Double?,
+                               baseline: StrokesBaselineLevel = .tour) -> TrendsReport {
         let rounds = input.sorted { $0.date < $1.date }
         let trends = TrendMetric.allCases.map { trend($0, rounds) }
-        let strokes = StrokesGained.analyze(rounds.map(\.holes))
+        let strokes = StrokesGained.analyze(rounds.map(\.holes), against: baseline)
         let story = story(rounds: rounds, trends: trends, handicap: handicap.sorted { $0.date < $1.date }, before: before)
         return TrendsReport(rounds: rounds.count, trends: trends, strokes: strokes, story: story)
     }

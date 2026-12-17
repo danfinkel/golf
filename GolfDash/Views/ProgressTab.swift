@@ -11,6 +11,7 @@ struct ProgressTab: View {
     @Query(filter: #Predicate<StoredShot> { $0.club == "Driver" }) private var drives: [StoredShot]
     /// The app-wide time frame.
     @AppStorage(RoundWindow.storageKey) private var window: RoundWindow = .all
+    @AppStorage(StrokesBaselineLevel.storageKey) private var baseline: StrokesBaselineLevel = .tour
 
     private var finished: [StoredRound] { allRounds.filter(\.isFinished) }
     /// The rounds in the time frame, newest first.
@@ -53,7 +54,7 @@ struct ProgressTab: View {
                         NavigationLink {
                             StrokesDetailView()
                         } label: {
-                            StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes)), showsChevron: true, window: window)
+                            StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes), against: baseline), showsChevron: true, window: window)
                         }
                         .buttonStyle(.plain)
 

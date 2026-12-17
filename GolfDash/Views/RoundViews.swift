@@ -164,6 +164,7 @@ extension HandicapRounds {
 /// One round: the score, the key stats and the scorecard.
 struct RoundDetailView: View {
     let round: StoredRound
+    @AppStorage(StrokesBaselineLevel.storageKey) private var baseline: StrokesBaselineLevel = .tour
 
     private var fairways: String? {
         guard let hit = round.fairwaysHit else { return nil }
@@ -193,7 +194,7 @@ struct RoundDetailView: View {
                 ScorecardView(holes: round.holes)
                 // Your round first, then the coach.
                 AskCoachButton(subject: .round(round))
-                let strokes = StrokesGained.analyze([round.holes])
+                let strokes = StrokesGained.analyze([round.holes], against: baseline)
                 if strokes.holes > 0 {
                     StrokesGainedCard(report: strokes, perRound: true)
                 }
