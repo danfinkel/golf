@@ -51,6 +51,10 @@ struct SocialSignInView: View {
                 Text("Post a summary of a round or practice session, follow friends and trade kudos. Your shots stay on this phone.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
+                Text("The Feed has its own account, separate from your TrackMan sign-in. Friends can only find you once you've made one.")
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
 
                 VStack(spacing: 12) {
                     if SocialConfig.appleSignInEnabled {
@@ -97,7 +101,7 @@ struct SocialSignInView: View {
 
     private var emailPasswordForm: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Email and password (debug builds only)")
+            Text("Sign in with email")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
             TextField("you@example.com", text: $email)

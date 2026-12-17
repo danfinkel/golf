@@ -64,18 +64,21 @@ it leaves nothing behind.
 The app reads its Supabase and Google settings from `Config/Social.xcconfig`.
 All of those values are public by design.
 
-### Email and password (debug builds only, works today)
+### Email and password (works today, including TestFlight)
 
 Supabase only lets you edit email templates with a custom SMTP server, so
-debug builds use email and password instead of an emailed code:
+the app uses email and password instead of an emailed code:
 
 1. In Supabase, open Authentication, then Sign In / Providers, then **Email**.
 2. Turn off **Confirm email** and save.
-3. The app's debug build shows email and password fields on the Feed tab.
+3. The Feed tab shows email and password fields. Debug builds always do;
+   TestFlight and App Store builds do while `EMAIL_SIGN_IN_ENABLED = YES`
+   in `Config/Social.xcconfig`.
    "Create account" signs you straight in.
 
 Turn **Confirm email** back on (with custom SMTP) before real users arrive.
-Release builds never show this form; real users use Google or Apple.
+Set `EMAIL_SIGN_IN_ENABLED = NO` once Google or Apple sign-in works if
+you want to hide it.
 
 ### Google
 

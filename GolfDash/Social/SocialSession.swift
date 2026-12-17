@@ -149,7 +149,7 @@ final class SocialSession: ObservableObject {
         }
     }
 
-    // MARK: Email and password (debug builds)
+    // MARK: Email and password
 
     /// Signs in, or creates the account first when `create` is true. Needs
     /// "Confirm email" turned off in Supabase while there is no custom SMTP.
@@ -161,7 +161,7 @@ final class SocialSession: ObservableObject {
             if create {
                 let response = try await client.auth.signUp(email: email, password: password)
                 if response.session == nil {
-                    errorMessage = "Account created, but Supabase wants the email confirmed first. Turn off Confirm email under Sign In / Providers, then sign in."
+                    errorMessage = "Account created. Open the confirmation email we sent, then come back and tap Sign in."
                 }
             } else {
                 _ = try await client.auth.signIn(email: email, password: password)
