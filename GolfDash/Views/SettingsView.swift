@@ -21,65 +21,13 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if session.isDemo {
-                    Section {
-                        Text("Sample data")
-                    } header: {
-                        Text("TrackMan account")
-                    } footer: {
-                        Text("You're looking at made-up rounds and sessions. Sign out below, then sign in with TrackMan to see your own.")
-                    }
-                } else {
-                    Section("TrackMan account") {
-                        Text(session.displayName ?? "Signed in")
-                    }
-                }
+                accountSection
                 feedSection
                 appearanceSection
                 strokesSection
                 coachSection
-                Section {
-                    if let last = sync.lastSynced {
-                        LabeledContent("Last synced") {
-                            Text(last, format: .dateTime.month().day().hour().minute())
-                        }
-                    }
-                    if let club = sync.courseClubData {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Course shot club data")
-                            Text(club).font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                    Button {
-                        Task { await sync.sync(session: session, context: context, fullResync: true) }
-                    } label: {
-                        HStack {
-                            Text("Full resync")
-                            if sync.isSyncing {
-                                Spacer()
-                                ProgressView()
-                            }
-                        }
-                    }
-                    .disabled(sync.isSyncing)
-                } header: {
-                    Text("Data")
-                } footer: {
-                    Text("Refresh fetches only new rounds and sessions. Full resync downloads your whole history again.")
-                }
-                Section {
-                    Button(session.isDemo ? "Leave sample data" : "Sign out", role: .destructive) {
-                        sync.clearCache(context: context)
-                        Task {
-                            await session.signOut()
-                            dismiss()
-                        }
-                    }
-                } footer: {
-                    Text(session.isDemo
-                         ? "Removes the sample data and goes back to the TrackMan sign-in."
-                         : "Signing out removes your TrackMan tokens from the Keychain and deletes the cached data on this phone.")
-                }
+                dataSection
+                signOutSection
             }
             .onChange(of: coachProvider) { _, raw in
                 if CoachProvider(rawValue: raw)?.needsConsent == true && !GeminiConsent.isGranted(geminiConsent) {
@@ -100,6 +48,72 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+        }
+    }
+
+    // Split out of `body`, which grew too big for the compiler to
+    // type-check in reasonable time.
+    @ViewBuilder private var accountSection: some View {
+        if session.isDemo {
+            Section {
+                Text("Sample data")
+            } header: {
+                Text("TrackMan account")
+            } footer: {
+                Text("You're looking at made-up rounds and sessions. Sign out below, then sign in with TrackMan to see your own.")
+            }
+        } else {
+            Section("TrackMan account") {
+                Text(session.displayName ?? "Signed in")
+            }
+        }
+    }
+
+    private var dataSection: some View {
+        Section {
+            if let last = sync.lastSynced {
+                LabeledContent("Last synced") {
+                    Text(last, format: .dateTime.month().day().hour().minute())
+                }
+            }
+            if let club = sync.courseClubData {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Course shot club data")
+                    Text(club).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Button {
+                Task { await sync.sync(session: session, context: context, fullResync: true) }
+            } label: {
+                HStack {
+                    Text("Full resync")
+                    if sync.isSyncing {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(sync.isSyncing)
+        } header: {
+            Text("Data")
+        } footer: {
+            Text("Refresh fetches only new rounds and sessions. Full resync downloads your whole history again.")
+        }
+    }
+
+    private var signOutSection: some View {
+        Section {
+            Button(session.isDemo ? "Leave sample data" : "Sign out", role: .destructive) {
+                sync.clearCache(context: context)
+                Task {
+                    await session.signOut()
+                    dismiss()
+                }
+            }
+        } footer: {
+            Text(session.isDemo
+                 ? "Removes the sample data and goes back to the TrackMan sign-in."
+                 : "Signing out removes your TrackMan tokens from the Keychain and deletes the cached data on this phone.")
         }
     }
 
