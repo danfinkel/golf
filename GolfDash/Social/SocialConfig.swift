@@ -19,13 +19,14 @@ enum SocialConfig {
 
     static var appleSignInEnabled: Bool { string("SignInWithAppleEnabled")?.uppercased() == "YES" }
 
-    /// Email and password sign-in is a developer convenience until Google
-    /// and Apple are set up; release builds never show it.
+    /// Email and password sign-in, the only Feed sign-in that works until
+    /// Google or Apple is set up. Debug builds always show it; other builds
+    /// (TestFlight, App Store) follow EMAIL_SIGN_IN_ENABLED.
     static var emailPasswordEnabled: Bool {
         #if DEBUG
         return true
         #else
-        return false
+        return string("EmailSignInEnabled")?.uppercased() == "YES"
         #endif
     }
 

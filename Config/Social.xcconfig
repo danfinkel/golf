@@ -14,6 +14,10 @@ SUPABASE_PUBLISHABLE_KEY = sb_publishable_5f2bBcEjuwYGTPMkF38RUg_KesaWmZ1
 GOOGLE_IOS_CLIENT_ID =
 GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.not-configured
 
+// Email and password sign-in for the Feed, in every build including
+// TestFlight. Turn off once Sign in with Apple or Google works.
+EMAIL_SIGN_IN_ENABLED = YES
+
 // Turn on after joining the Apple Developer Program and adding the
 // Sign in with Apple capability.
 SIGN_IN_WITH_APPLE_ENABLED = NO

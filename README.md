@@ -107,7 +107,7 @@ All under the one time frame:
 
 ### Feed: friends
 
-Sign in with Google (or email and password in debug builds), pick a
+Sign in with email and password (or Google once it is set up), pick a
 username, and follow friends. Share a round or session from its page, or
 turn on auto-share in Settings. Posts carry a summary card (score and holes
 for a round, carries by club for a session), with kudos and comments.
