@@ -346,6 +346,10 @@ build of the app need macOS runners, which have been unreliable, so they
 run only on demand (`.github/workflows/mac-checks.yml`: Actions > Mac
 checks > Run workflow). Run `swift test` locally before merging.
 
+Every merge to `main` is archived by Xcode Cloud and sent to the internal
+TestFlight group. `ci_scripts/ci_post_clone.sh` generates the project there;
+setup is in [docs/app-store/xcode-cloud.md](docs/app-store/xcode-cloud.md).
+
 ## Repository layout
 
 | Path | What |
