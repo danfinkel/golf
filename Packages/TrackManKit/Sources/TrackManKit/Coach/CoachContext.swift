@@ -138,6 +138,11 @@ public enum CoachContext {
         lines.append("Strokes gained per 18 holes vs an approximate tour baseline, from \(report.holes) tracked holes: "
                      + (categories + ["penalties \(signed(report.penaltiesPer18))", "total \(signed(report.totalPer18))"])
                         .joined(separator: ", ") + ".")
+        let handicaps = report.handicaps.categories.map { "\($0.category.title.lowercased()) \(handicapText($0.handicap))" }
+        if !handicaps.isEmpty {
+            lines.append("Each part of the game as the handicap of a golfer who'd typically play it that way (approximate; + is a plus handicap): "
+                         + handicaps.joined(separator: ", ") + (report.handicaps.total.map { "; overall \(handicapText($0))" } ?? "") + ".")
+        }
         guard showDetail else { return lines }
         var detail: [String] = []
         if let share = report.scrambleShare { detail.append("scrambling \(percent(share)) (\(report.scrambles) of \(report.scrambleChances))") }
@@ -270,6 +275,8 @@ public enum CoachContext {
     static func fixed(_ value: Double, _ digits: Int) -> String { String(format: "%.\(digits)f", value) }
     static func whole(_ value: Double) -> String { fixed(value, 0) }
     static func one(_ value: Double) -> String { fixed(value, 1) }
+    /// A handicap, with plus handicaps written "+1.2".
+    static func handicapText(_ value: Double) -> String { value < 0 ? "+" + one(-value) : one(value) }
     static func two(_ value: Double) -> String { fixed(value, 2) }
     static func percent(_ share: Double) -> String { fixed(share * 100, 0) + "%" }
     static func signed(_ value: Double) -> String {

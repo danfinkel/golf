@@ -528,6 +528,99 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(["1M", "3M", "6M", "1Y", "All"].compactMap(RoundWindow.init(rawValue:)),
                        [.month, .threeMonths, .sixMonths, .year, .all])
     }
+
+    // MARK: - Baselines and handicaps
+
+    private var bogeyHole: Scorecard.Hole {
+        Scorecard.Hole(holeNumber: 1, par: 4, distance: 380 * m, grossScore: 5, putts: 2,
+                       shots: [shot(1, from: "Tee", to: "Rough", leftYards: 160),
+                               shot(2, from: "Rough", to: "Rough", leftYards: 25),
+                               shot(3, from: "Rough", to: "Green", leftYards: 10),
+                               shot(4, from: "Green", to: "Green", leftYards: 1.0 / 3),
+                               shot(5, from: "Green", to: "Hole", leftYards: 0)])
+    }
+
+    func testBaselinesGetEasierWithHandicap() {
+        for lie in Lie.allCases {
+            for yards in [3.0, 30, 150, 400] {
+                let tour = StrokesBaseline.expected(lie, yards: yards)
+                XCTAssertEqual(StrokesBaseline.expected(lie, yards: yards, handicap: StrokesBaseline.tourHandicap), tour)
+                var last = tour
+                for level in StrokesBaselineLevel.allCases.dropFirst() {
+                    let value = StrokesBaseline.expected(lie, yards: yards, handicap: level.handicap)
+                    XCTAssertGreaterThan(value, last, "\(lie) \(yards) \(level)")
+                    last = value
+                }
+            }
+        }
+        // A tap-in is a tap-in for everyone.
+        XCTAssertEqual(StrokesBaseline.expected(.green, yards: 1.0 / 3, handicap: 20), 1.0, accuracy: 0.001)
+    }
+
+    /// Over a typical 6,800 yard par 72, each handicap point is worth about
+    /// a stroke, from a plus 3 tour pro.
+    func testTypicalCourseCostsAboutAStrokePerHandicapPoint() {
+        func course(_ handicap: Double) -> Double {
+            10 * StrokesBaseline.expected(.tee, yards: 400, handicap: handicap)
+                + 4 * StrokesBaseline.expected(.tee, yards: 520, handicap: handicap)
+                + 4 * StrokesBaseline.expected(.fairway, yards: 180, handicap: handicap)
+        }
+        let tour = course(StrokesBaseline.tourHandicap)
+        for handicap in [0.0, 10, 18, 25] {
+            XCTAssertEqual(course(handicap) - tour, handicap - StrokesBaseline.tourHandicap, accuracy: 1.5, "\(handicap)")
+        }
+    }
+
+    func testEasierBaselineGainsMoreAndStillAddsUp() {
+        let rounds = [Array(repeating: bogeyHole, count: 18)]
+        let tour = StrokesGained.analyze(rounds)
+        let scratch = StrokesGained.analyze(rounds, against: .scratch)
+        let fifteen = StrokesGained.analyze(rounds, against: .fifteen)
+        XCTAssertEqual(tour.baseline, .tour)
+        XCTAssertEqual(scratch.baseline, .scratch)
+        XCTAssertGreaterThan(scratch.totalPer18, tour.totalPer18)
+        XCTAssertGreaterThan(fifteen.totalPer18, scratch.totalPer18)
+        // Bogey golf loses strokes to a scratch golfer, about breaks even with a 15.
+        XCTAssertLessThan(scratch.totalPer18, -10)
+        XCTAssertEqual(fifteen.totalPer18, 0, accuracy: 3)
+        for report in [tour, scratch, fifteen] { assertAddsUp(report) }
+        // Handicaps don't depend on the baseline.
+        XCTAssertEqual(tour.handicaps, scratch.handicaps)
+    }
+
+    /// The handicap for a part of the game is the baseline that makes its
+    /// strokes gained zero.
+    func testHandicapZeroesStrokesGained() {
+        let rounds = [Array(repeating: bogeyHole, count: 18)]
+        let handicaps = StrokesGained.analyze(rounds).handicaps
+        let total = try! XCTUnwrap(handicaps.total)
+        // Bogey golf on every hole is a mid-teens handicap.
+        XCTAssertEqual(total, 16, accuracy: 3)
+        XCTAssertEqual(StrokesGained.report(rounds, handicap: total).totalPer18, 0, accuracy: 0.001)
+        XCTAssertFalse(handicaps.categories.isEmpty)
+        for category in handicaps.categories where category.handicap > -10 && category.handicap < 54 {
+            let report = StrokesGained.report(rounds, handicap: category.handicap)
+            let gain = report.categories.first { $0.category == category.category }!
+            XCTAssertEqual(gain.strokes, 0, accuracy: 0.001, "\(category.category)")
+        }
+        XCTAssertEqual(handicaps.weakest?.handicap, handicaps.categories.map(\.handicap).max())
+        // No penalties is better than a tour pro's average.
+        XCTAssertLessThan(try! XCTUnwrap(handicaps.penalties), StrokesBaseline.tourHandicap)
+    }
+
+    func testPenaltyHandicapRoundTrips() {
+        for handicap in [-3.0, 0, 12, 30] {
+            let per18 = StrokesBaseline.penaltiesPer18(handicap: handicap)
+            XCTAssertEqual(StrokesBaseline.handicap(penaltiesPer18: per18), handicap, accuracy: 1e-9)
+        }
+    }
+
+    func testNoHandicapsWithoutRounds() {
+        let handicaps = StrokesGained.analyze([]).handicaps
+        XCTAssertTrue(handicaps.categories.isEmpty)
+        XCTAssertNil(handicaps.total)
+        XCTAssertNil(handicaps.penalties)
+    }
 }
 
 /// A small repeatable generator so random tests fail the same way twice.

@@ -11,6 +11,7 @@ struct RoundTrendsView: View {
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     /// The app-wide time frame.
     @AppStorage(RoundWindow.storageKey) private var range: RoundWindow = .all
+    @AppStorage(StrokesBaselineLevel.storageKey) private var baseline: StrokesBaselineLevel = .tour
     @State private var metric: TrendMetric = .score
 
     private var rounds: [StoredRound] {
@@ -33,7 +34,7 @@ struct RoundTrendsView: View {
                        fairwaysMissed: round.fairwaysHit == nil ? nil : (round.fairwaysLeft ?? 0) + (round.fairwaysRight ?? 0),
                        greensInRegulation: round.greensInRegulation, putts: round.putts, holes: round.holes)
         }
-        return RoundTrends.analyze(rounds: inputs, handicap: window.map { (date: $0.date, value: $0.value) }, before: before)
+        return RoundTrends.analyze(rounds: inputs, handicap: window.map { (date: $0.date, value: $0.value) }, before: before, baseline: baseline)
     }
 
     var body: some View {

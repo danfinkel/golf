@@ -118,7 +118,8 @@ it. You can approve followers, choose who sees each post, block and report.
 
 TrackMan account and sign out; the feed account (privacy, blocked golfers,
 sign out, delete); auto-share for new rounds and sessions; which coach
-answers; five themes (Fairway, Clubhouse, Coastal, Desert, Night Range),
+answers; the strokes gained baseline (tour pro, scratch, or a 5 to 25
+handicap) and whether strokes gained pages show strokes or handicaps; five themes (Fairway, Clubhouse, Coastal, Desert, Night Range),
 each with its own colors and type and following light or dark mode; last
 sync and a full resync.
 
@@ -153,9 +154,21 @@ where strokes go.
 
 - **Baseline**: approximate PGA Tour expected strokes to hole out by lie
   (tee, fairway, rough, sand, recovery, green) and distance, after Mark
-  Broadie's published tables. It is a fixed yardstick, so the useful read
-  is which part of the game loses the most, not the size of the number.
-  Bars are usually negative; the longest one is the biggest leak.
+  Broadie's published tables. Settings can switch it to a scratch golfer or
+  a 5, 10, 15, 20 or 25 handicap. Those add strokes to the tour tables by
+  lie and distance in proportion to handicap, shaped after Broadie's tour
+  vs 90-shooter comparisons and sized so a typical 6,800 yard course costs
+  about one stroke per handicap point over a plus 3 tour pro. They are
+  approximate, so the useful read is which part of the game loses the
+  most, not the size of the number. Against a tour pro bars are usually
+  negative; the longest one is the biggest leak.
+- **Handicap view**: every strokes gained card has a Strokes gained /
+  Handicap toggle (one choice for the whole app). Handicap shows the
+  handicap each part of the game plays to: the handicap whose typical
+  golfer would gain nothing against you there. Strokes gained is linear in
+  the baseline's handicap, so this is solved exactly from two baselines.
+  Penalties read against typical penalty strokes per round for each
+  handicap. It doesn't depend on the baseline picked in Settings.
 - **Categories**: driving is tee shots on par 4s and 5s; approach is every
   shot from over 50 yards, including par 3 tee shots; short game is off the
   green inside 50 yards; putting is every stroke on the green. Penalty
