@@ -20,6 +20,38 @@ struct GolferStats: Decodable, Equatable, Sendable {
     let posts: Int
 }
 
+/// Cleans and ranks golfer searches.
+enum GolferSearch {
+    static let minimumLength = 2
+
+    /// Lowercase letters, digits and underscores, with any run of other
+    /// characters turned into one space. That keeps the text safe to quote
+    /// inside a PostgREST filter, which treats , . : ( ) " specially.
+    static func cleaned(_ text: String) -> String {
+        let kept = text.lowercased().map { ch -> Character in
+            ch.isLetter || ch.isNumber || ch == "_" ? ch : " "
+        }
+        return String(kept).split(separator: " ").joined(separator: " ")
+    }
+
+    /// Exact username, then username starts with, then a word of the name
+    /// starts with, then anything that contains it.
+    static func ranked(_ golfers: [GolferSummary], for query: String) -> [GolferSummary] {
+        let compact = query.replacingOccurrences(of: " ", with: "")
+        func rank(_ golfer: GolferSummary) -> Int {
+            let name = cleaned(golfer.displayName)
+            if golfer.username == compact { return 0 }
+            if golfer.username.hasPrefix(compact) { return 1 }
+            if name.hasPrefix(query) || name.split(separator: " ").contains(where: { $0.hasPrefix(query) }) { return 2 }
+            return 3
+        }
+        return golfers
+            .map { ($0, rank($0)) }
+            .sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.username < $1.0.username }
+            .map(\.0)
+    }
+}
+
 /// Where you stand with another golfer.
 enum FollowState: Equatable, Sendable {
     case none, requested, following
@@ -40,17 +72,36 @@ extension SocialSession {
 
     // MARK: Search and profiles
 
-    /// Golfers whose username starts with the text, excluding you.
+    /// Golfers whose username or display name contains the text, excluding
+    /// you, best matches first: "dan", "finkel" and "Dan Finkel" all find
+    /// @danfinkel.
     func searchGolfers(_ text: String) async throws -> [GolferSummary] {
         let (client, myID) = try me()
-        let query = Username.normalized(text).filter { $0.isLetter || $0.isNumber || $0 == "_" }
-        guard !query.isEmpty else { return [] }
+        let query = GolferSearch.cleaned(text)
+        guard query.count >= GolferSearch.minimumLength else { return [] }
+        // Usernames have no spaces, so "dan finkel" looks for "danfinkel".
+        // Values are quoted; cleaning left only letters, digits, _ and spaces.
+        let username = query.replacingOccurrences(of: " ", with: "")
         let response = try await client.from("profiles")
             .select("id, username, display_name")
-            .filter("username", operator: "ilike", value: "\(query)*")
+            .or("username.ilike.\"*\(username)*\",display_name.ilike.\"*\(query)*\"")
             .neq("id", value: Self.key(myID))
             .order("username", ascending: true)
-            .limit(20)
+            .limit(50)
+            .execute()
+        let golfers = try rows([GolferSummary].self, response.data)
+        return GolferSearch.ranked(golfers, for: query)
+    }
+
+    /// Everyone on the app, newest first, so a small group of friends can
+    /// find each other without knowing usernames.
+    func recentGolfers(limit: Int = 50) async throws -> [GolferSummary] {
+        let (client, myID) = try me()
+        let response = try await client.from("profiles")
+            .select("id, username, display_name")
+            .neq("id", value: Self.key(myID))
+            .order("created_at", ascending: false)
+            .limit(limit)
             .execute()
         return try rows([GolferSummary].self, response.data)
     }
