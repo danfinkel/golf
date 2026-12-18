@@ -18,12 +18,14 @@ final class FaceStrikeSpreadTests: XCTestCase {
         // Toe values 2, 10, 6, -2 around 4: sample SD sqrt(80/3).
         XCTAssertEqual(spread.spreadToe, (80.0 / 3).squareRoot(), accuracy: 1e-9)
         XCTAssertEqual(spread.spreadHigh, (24.0 / 3).squareRoot(), accuracy: 1e-9)
+        XCTAssertEqual(spread.sigmaRadius, (104.0 / 3).squareRoot(), accuracy: 1e-9)
         XCTAssertEqual(spread.summary, "2 of 4 centered, on average 4 mm toward the toe. Most strikes land within 5 mm heel to toe and 3 mm up and down of that.")
     }
 
     func testOneStrikeHasNoScatter() throws {
         let spread = try XCTUnwrap(FaceStrikeSpread([FaceStrike(toe: 0, high: 0)]))
         XCTAssertEqual(spread.spreadToe, 0)
+        XCTAssertEqual(spread.sigmaRadius, 0)
         XCTAssertEqual(spread.grade, "Tight")
         XCTAssertEqual(spread.summary, "1 of 1 centered, on average right at the center.")
     }
