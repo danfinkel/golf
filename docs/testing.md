@@ -1,0 +1,78 @@
+# Testing changes before TestFlight
+
+Code for this app is often written without a Mac, so nothing on a phone
+proves a change compiles or works until it reaches TestFlight. This
+process catches that on the pull request instead.
+
+## What runs on every pull request
+
+| Check | Where | What it proves |
+| --- | --- | --- |
+| **Database migration and RLS tests** (`checks.yml`) | GitHub, Linux | Migrations apply; row-level security holds |
+| **iOS build and acceptance tests** (`mac-checks.yml`) | GitHub, macOS | TrackManKit's unit tests pass, the app compiles for iOS, and a fresh install can be walked through on a simulator without crashing |
+| **Post screenshots on the PR** (`mac-checks.yml`) | GitHub, Linux | Posts one comment on the PR with a screenshot of every step, updated on each push |
+
+The acceptance test (`GolfDashUITests/AcceptanceTests.swift`) does what a
+tester would do on a new phone: welcome screen, **Try with sample data**,
+each of the five tabs, the first round and Settings. A crash, a missing
+tab or a screen that never appears fails the check. It uses the app's
+sample data, so it needs no TrackMan account and no secrets.
+
+The screenshots are the "look at it" part of acceptance: open the PR,
+scroll to the **Acceptance screenshots** comment and check the change looks
+right. Images live on the `ci-screenshots` branch (CI writes it; it's safe
+to delete).
+
+## Order of operations
+
+1. A PR is opened. Both workflows start automatically.
+2. If **iOS build and acceptance tests** fails, the run's **Show compile
+   errors** step lists the errors, and the failing run uploads the build log
+   and test results as artifacts. Whoever wrote the PR fixes it and pushes.
+3. When it's green, look at the screenshots comment.
+4. Merge. Xcode Cloud ships `main` to TestFlight, for checking on the phone
+   with real TrackMan data.
+
+## Adding to the acceptance test
+
+Add steps to `testSampleDataTour`, or a new `test...` method, in
+`GolfDashUITests/AcceptanceTests.swift`. Call `snapshot("Name")` wherever a
+screenshot helps. Find elements by what the user sees (button titles, tab
+names, `accessibilityLabel`); add an `accessibilityIdentifier` in the view
+only when there's no stable label. New screens should get a step here in the
+same PR that adds them.
+
+Locally: `xcodegen generate`, open the project and press ⌘U with an iPhone
+simulator selected. Or from Terminal:
+
+```sh
+xcodebuild test -project GolfDash.xcodeproj -scheme GolfDash \
+  -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+```
+
+## macOS runners
+
+GitHub's arm64 macOS pool often left jobs unassigned in December 2026, so
+the Mac job runs on the Intel pool (`macos-26-intel`). If that pool gets
+slow too, set the repository variable `MAC_RUNNER` (Settings > Secrets and
+variables > Actions > Variables) to another label, such as `macos-26`, with
+no code change. A run whose job was never picked up can be re-run from the
+Actions tab.
+
+If GitHub's runners stay unreliable, Xcode Cloud can run the same tests on
+Apple's machines: add a workflow that starts on **Pull Request Changes**
+with a **Test** action on the **GolfDash** scheme and an iOS simulator
+destination. It reports a check on the PR, but its logs live in App Store
+Connect, and every run spends the 25 monthly compute hours that TestFlight
+builds also use.
+
+## One-time setup (repository settings)
+
+1. **Make `main` the default branch.** Settings > General > Default branch.
+   A workflow's **Run workflow** button only appears for workflows on the
+   default branch, and new PRs target it.
+2. **Require the checks before merging.** Settings > Rules > Rulesets >
+   New branch ruleset: target `main`, turn on **Require status checks to
+   pass**, and add `iOS build and acceptance tests` and `Database migration
+   and RLS tests`. Leave yourself in the bypass list so a stuck runner never
+   blocks a merge for good.

@@ -44,7 +44,14 @@ jobs:
 
       - name: Generate the Xcode project
         run: |
-          brew install xcodegen
+          # The release binary takes seconds; brew took 6 minutes.
+          if curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+             && unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-release; then
+            export PATH="/tmp/xcodegen-release/xcodegen/bin:$PATH"
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
           xcodegen generate
 
       - name: Cache Swift packages
