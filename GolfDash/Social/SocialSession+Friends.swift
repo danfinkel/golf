@@ -22,7 +22,8 @@ struct GolferStats: Decodable, Equatable, Sendable {
 
 /// Cleans and ranks golfer searches.
 enum GolferSearch {
-    static let minimumLength = 2
+    /// Three characters, so a search can't page through everyone on the app.
+    static let minimumLength = 3
 
     /// Lowercase letters, digits and underscores, with any run of other
     /// characters turned into one space. That keeps the text safe to quote
@@ -87,23 +88,10 @@ extension SocialSession {
             .or("username.ilike.\"*\(username)*\",display_name.ilike.\"*\(query)*\"")
             .neq("id", value: Self.key(myID))
             .order("username", ascending: true)
-            .limit(50)
+            .limit(20)
             .execute()
         let golfers = try rows([GolferSummary].self, response.data)
         return GolferSearch.ranked(golfers, for: query)
-    }
-
-    /// Everyone on the app, newest first, so a small group of friends can
-    /// find each other without knowing usernames.
-    func recentGolfers(limit: Int = 50) async throws -> [GolferSummary] {
-        let (client, myID) = try me()
-        let response = try await client.from("profiles")
-            .select("id, username, display_name")
-            .neq("id", value: Self.key(myID))
-            .order("created_at", ascending: false)
-            .limit(limit)
-            .execute()
-        return try rows([GolferSummary].self, response.data)
     }
 
     func stats(for id: UUID) async throws -> GolferStats? {
@@ -142,6 +130,7 @@ extension SocialSession {
             enum CodingKeys: String, CodingKey { case followeeID = "followee_id" }
         }
         try await client.from("follows").insert(NewFollow(followeeID: Self.key(id))).execute()
+        followsVersion += 1
         return try await followState(with: id)
     }
 
@@ -152,6 +141,19 @@ extension SocialSession {
             .eq("follower_id", value: Self.key(myID))
             .eq("followee_id", value: Self.key(id))
             .execute()
+        followsVersion += 1
+    }
+
+    /// Whether they follow you (approved), for a Follow back button.
+    func followsMe(_ id: UUID) async throws -> Bool {
+        let (client, myID) = try me()
+        let response = try await client.from("follows")
+            .select("status")
+            .eq("follower_id", value: Self.key(id))
+            .eq("followee_id", value: Self.key(myID))
+            .eq("status", value: "accepted")
+            .execute()
+        return !(try rows([FollowRow].self, response.data)).isEmpty
     }
 
     private struct RequestRow: Decodable {
@@ -177,6 +179,7 @@ extension SocialSession {
             .eq("follower_id", value: Self.key(followerID))
             .eq("followee_id", value: Self.key(myID))
             .execute()
+        followsVersion += 1
     }
 
     /// Declines a request, or removes an existing follower.
@@ -186,6 +189,7 @@ extension SocialSession {
             .eq("follower_id", value: Self.key(followerID))
             .eq("followee_id", value: Self.key(myID))
             .execute()
+        followsVersion += 1
     }
 
     // MARK: Blocking and reporting
@@ -199,6 +203,7 @@ extension SocialSession {
         try await client.from("blocks")
             .upsert(NewBlock(blockedID: Self.key(id)), onConflict: "blocker_id,blocked_id", ignoreDuplicates: true)
             .execute()
+        followsVersion += 1
     }
 
     func unblock(_ id: UUID) async throws {

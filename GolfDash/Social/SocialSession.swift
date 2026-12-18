@@ -22,6 +22,9 @@ final class SocialSession: ObservableObject {
 
     @Published private(set) var state: State = .loading
     @Published var errorMessage: String?
+    /// Goes up whenever you follow, unfollow, approve or remove someone, so
+    /// the feed knows to reload.
+    @Published var followsVersion = 0
 
     let client: SupabaseClient?
     private var authTask: Task<Void, Never>?

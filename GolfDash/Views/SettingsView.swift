@@ -217,10 +217,10 @@ struct SettingsView: View {
 
     private var autoShareFooter: String {
         guard autoShareRounds || autoShareSessions else {
-            return "Post finished rounds and practice sessions to your feed as soon as they sync, without opening the share sheet."
+            return "Post finished rounds and practice sessions to your feed as soon as they sync, without opening the share sheet. Turning this on also shares the past week. Followers only see what you share."
         }
-        let since = AutoShare.since.map { $0.formatted(.dateTime.month(.wide).day()) } ?? "today"
-        return "Shares anything played from \(since) on, after it syncs. Your older history isn't posted. You can delete any post from the feed."
+        let since = AutoShare.since.map { $0.formatted(.dateTime.month(.wide).day()) } ?? "a week ago"
+        return "Shares anything played from \(since) on, after it syncs, so followers see your past week straight away. Older history isn't posted. You can delete any post from the feed."
     }
 
     private func visibility(default fallback: PostVisibility) -> Binding<PostVisibility> {

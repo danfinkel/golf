@@ -9,16 +9,35 @@ enum AutoShare {
     static let sessionsKey = "autoShareSessions"
     static let visibilityKey = "autoShareVisibility"
     /// Only rounds and sessions played on or after this day are shared, so
-    /// turning it on doesn't post your whole history.
+    /// turning it on posts the past week, not your whole history.
     static let sinceKey = "autoShareSince"
+    /// How far back turning auto-share on reaches, so followers have
+    /// something to see straight away.
+    static let backfillDays = 7
 
     static var since: Date? { UserDefaults.standard.object(forKey: sinceKey) as? Date }
 
     /// Starts the clock the first time either switch goes on, at the start
-    /// of today, so a round played this morning still counts.
+    /// of the day a week ago, so the past week is shared too.
     static func switchedOn() {
         guard since == nil else { return }
-        UserDefaults.standard.set(Calendar.current.startOfDay(for: .now), forKey: sinceKey)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let start = calendar.date(byAdding: .day, value: -backfillDays, to: today) ?? today
+        UserDefaults.standard.set(start, forKey: sinceKey)
+    }
+
+    static var isOn: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.bool(forKey: roundsKey) || defaults.bool(forKey: sessionsKey)
+    }
+
+    /// Turns on both switches, e.g. from the prompt after approving a follower.
+    static func turnOnAll() {
+        let defaults = UserDefaults.standard
+        defaults.set(true, forKey: roundsKey)
+        defaults.set(true, forKey: sessionsKey)
+        switchedOn()
     }
 
     /// Clears the clock once both switches are off.
