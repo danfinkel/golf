@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 
 /// The signed-in app: five tabs, one per job. Home is what just happened
-/// and what's next; Practice is sessions, routines and clubs; Rounds is every
-/// round; Progress is whether you're getting better; Feed is friends.
+/// and what's next; Rounds is every round on the course; Practice is
+/// sessions, routines and clubs; Progress is whether you're getting better; Feed is friends.
 /// Settings is the button at the top right of every tab. Each tab keeps its
 /// place when you switch away, and tapping the tab you're on goes back to
 /// its first page (see `TabRouter`).
@@ -20,12 +20,12 @@ struct MainTabView: View {
             HomeView(sync: sync)
                 .appTab(.home, router: router)
                 .tabItem { Label("Home", systemImage: "house.fill") }
-            PracticeTab()
-                .appTab(.practice, router: router)
-                .tabItem { Label("Practice", systemImage: "figure.golf") }
             RoundsView(sync: sync)
                 .appTab(.rounds, router: router)
                 .tabItem { Label("Rounds", systemImage: "flag.fill") }
+            PracticeTab()
+                .appTab(.practice, router: router)
+                .tabItem { Label("Practice", systemImage: "figure.golf") }
             ProgressTab()
                 .appTab(.progress, router: router)
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }

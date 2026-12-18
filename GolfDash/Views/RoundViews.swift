@@ -91,10 +91,12 @@ struct RoundRow: View {
     var handicapStatus: HandicapRounds.Status? = nil
 
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
+            ActivityKindIcon(kind: .round)
             VStack(alignment: .leading, spacing: 2) {
                 Text(round.courseName ?? "Course round").foregroundStyle(Theme.ink)
-                Text([round.date.formatted(.dateTime.weekday().month().day()), round.holesPlayed.map { "\($0) holes" }, round.teeName.map { "\($0) tees" }]
+                Text([round.date.formatted(.dateTime.weekday().month().day()), round.holesPlayed.map { "\($0) holes" },
+                      round.yardageLabel, round.teeName.map { "\($0) tees" }]
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -231,7 +233,8 @@ struct RoundDetailView: View {
                 Text(round.courseName ?? "Course round").font(Theme.display(.title2)).foregroundStyle(Theme.ink)
                 Text([round.date.formatted(.dateTime.weekday(.wide).month().day().year()),
                       round.teeName.map { "\($0) tees" },
-                      round.holesPlayed.map { "\($0) holes" }].compactMap { $0 }.joined(separator: " · "))
+                      round.holesPlayed.map { "\($0) holes" },
+                      round.yardageLabel].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let hcp = round.courseHandicap {
@@ -581,7 +584,8 @@ struct SessionRowLabel: View {
     let session: StoredActivity
 
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
+            ActivityKindIcon(kind: .practice)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Metrics.kindLabel(session.kind ?? session.typename))
                 Text(session.date, format: .dateTime.hour().minute())

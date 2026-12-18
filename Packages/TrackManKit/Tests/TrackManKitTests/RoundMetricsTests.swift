@@ -17,6 +17,18 @@ final class RoundMetricsTests: XCTestCase {
         XCTAssertEqual(RoundMetrics.toParLabel(-2), "-2")
     }
 
+    func testYardsPlayedCountsOnlyHolesWithAScore() {
+        let holes = [
+            Scorecard.Hole(holeNumber: 1, par: 4, distance: 365.76, grossScore: 5),   // 400 yds
+            Scorecard.Hole(holeNumber: 2, par: 3, distance: 137.16, grossScore: 3),   // 150 yds
+            Scorecard.Hole(holeNumber: 3, par: 5, distance: 457.2, grossScore: nil),  // not played
+            Scorecard.Hole(holeNumber: 4, par: 4, distance: nil, grossScore: 4),      // no length
+        ]
+        XCTAssertEqual(RoundMetrics.yardsPlayed(holes), 550)
+        XCTAssertNil(RoundMetrics.yardsPlayed([Scorecard.Hole(holeNumber: 1, par: 4, distance: nil, grossScore: 4)]))
+        XCTAssertNil(RoundMetrics.yardsPlayed([]))
+    }
+
     func testHoleResults() {
         XCTAssertEqual(RoundMetrics.result(score: 3, par: 5), .eagleOrBetter)
         XCTAssertEqual(RoundMetrics.result(score: 3, par: 4), .birdie)

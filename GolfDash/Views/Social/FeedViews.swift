@@ -369,14 +369,15 @@ struct PostKindBadge: View {
 
     var body: some View {
         switch body_ {
-        case .round: badge("Round", "flag.fill", Theme.pine)
-        case .practice: badge("Practice", "target", Theme.range)
+        case .round: badge(.round)
+        case .practice: badge(.practice)
         case .unknown: EmptyView()
         }
     }
 
-    private func badge(_ text: String, _ symbol: String, _ tint: Color) -> some View {
-        Label(text, systemImage: symbol)
+    private func badge(_ kind: ActivityKind) -> some View {
+        let tint = kind.tint
+        return Label(kind.label, systemImage: kind.symbol)
             .font(.caption.weight(.bold))
             .textCase(.uppercase)
             .tracking(0.4)
@@ -539,7 +540,8 @@ struct PostSummaryView: View {
     }
 
     private func roundSubtitle(_ r: RoundSummary) -> String {
-        let parts = [r.tee.map { "\($0) tees" }, r.holesPlayed.map { "\($0) holes" }, r.par.map { "Par \($0)" }]
+        let parts = [r.tee.map { "\($0) tees" }, r.holesPlayed.map { "\($0) holes" }, r.yards.map(RoundMetrics.yardageLabel),
+                     r.par.map { "Par \($0)" }]
         return parts.compactMap { $0 }.joined(separator: " · ")
     }
 

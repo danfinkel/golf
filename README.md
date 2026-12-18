@@ -38,7 +38,8 @@ back to the TrackMan sign-in. App Review uses this too.
 ## The app, tab by tab
 
 Five tabs, one per question. The person icon at the top right of every tab
-opens **Settings**. One time frame (Last 5, 1M, 3M, 6M, 1Y, All) is shared
+opens **Settings**. Wherever rounds and practice sessions are listed, a
+green flag marks a round and a blue target a practice session. One time frame (Last 5, 1M, 3M, 6M, 1Y, All) is shared
 by every page that filters by time, so a choice made on one page holds on
 all of them; practice pages leave out Last 5. Every page pulls down to
 refresh from TrackMan.
@@ -56,6 +57,17 @@ refresh from TrackMan.
 - **Focus next**: the part of the game costing the most strokes over your
   last 5 rounds, how many per 18, and a ready-made routine that trains it
   (putting has none, since TrackMan doesn't measure it on the range).
+
+### Rounds: how did my round go
+
+Scoring averages, then every finished round by month (a round counts when
+TrackMan marks it complete or when you play a full 9 or 18), each with the
+total yardage of the holes played. A round's page has the score and course
+handicap, putts, fairways, greens and drive
+distance, the scoring mix, the scorecard, Ask the coach, strokes gained for
+that round, the strike spread when TrackMan recorded strikes, and every
+hole. A hole shows a map of its shots, and each shot opens its ball flight
+and club delivery. Share puts a round on the feed.
 
 ### Practice: how did my session go
 
@@ -75,16 +87,6 @@ refresh from TrackMan.
   grade. A session's page shows the strike spread on the face, a routine
   grade (or "Grade against a routine"), Ask the coach, and every shot; tap
   a shot to replay its ball flight from behind, the side or above.
-
-### Rounds: how did my round go
-
-Scoring averages, then every finished round by month (a round counts when
-TrackMan marks it complete or when you play a full 9 or 18). A round's page
-has the score and course handicap, putts, fairways, greens and drive
-distance, the scoring mix, the scorecard, Ask the coach, strokes gained for
-that round, the strike spread when TrackMan recorded strikes, and every
-hole. A hole shows a map of its shots, and each shot opens its ball flight
-and club delivery. Share puts a round on the feed.
 
 ### Progress: am I improving
 

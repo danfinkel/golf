@@ -131,6 +131,8 @@ public struct RoundSummary: Codable, Sendable, Equatable {
     public var tee: String?
     public var holesPlayed: Int?
     public var par: Int?
+    /// Total length of the holes played, in yards.
+    public var yards: Int?
     public var gross: Int?
     public var toPar: Int?
     public var outScore: Int?
@@ -148,7 +150,7 @@ public struct RoundSummary: Codable, Sendable, Equatable {
     // Explicit snake_case keys, so the JSON is the same whatever encoder
     // (ours or the Supabase SDK's) writes it.
     enum CodingKeys: String, CodingKey {
-        case course, tee, par, gross, net, fairways, gir, putts, scoring, holes
+        case course, tee, par, yards, gross, net, fairways, gir, putts, scoring, holes
         case holesPlayed = "holes_played"
         case toPar = "to_par"
         case outScore = "out_score"
@@ -245,6 +247,7 @@ public enum PostSummaries {
             tee: round.teeName,
             holesPlayed: round.holesPlayed,
             par: RoundMetrics.total(sortedHoles, \.par),
+            yards: RoundMetrics.yardsPlayed(sortedHoles),
             gross: round.grossScore,
             toPar: round.toPar,
             outScore: round.outScore,

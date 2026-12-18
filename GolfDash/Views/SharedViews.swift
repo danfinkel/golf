@@ -50,11 +50,16 @@ struct DashboardCard<Content: View>: View {
     let subtitle: String
     let headline: String?
     var showsChevron = true
+    /// A round or practice mark before the title, for cards that stand for one.
+    var kind: ActivityKind? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: kind == nil ? .firstTextBaseline : .center) {
+                if let kind {
+                    ActivityKindIcon(kind: kind, size: 36)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline).foregroundStyle(Theme.ink)
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
@@ -202,5 +207,47 @@ struct SectionTitle: View {
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 8)
+    }
+}
+
+/// Rounds and practice sessions, told apart by the same flag and target
+/// marks wherever they're listed: Home, Rounds, Practice and the Feed.
+enum ActivityKind {
+    case round, practice
+
+    var symbol: String {
+        switch self {
+        case .round: return "flag.fill"
+        case .practice: return "target"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .round: return Theme.pine
+        case .practice: return Theme.range
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .round: return "Round"
+        case .practice: return "Practice"
+        }
+    }
+}
+
+/// A small tinted tile with the round or practice mark, to lead a row or card.
+struct ActivityKindIcon: View {
+    let kind: ActivityKind
+    var size: CGFloat = 28
+
+    var body: some View {
+        Image(systemName: kind.symbol)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(kind.tint)
+            .frame(width: size, height: size)
+            .background(kind.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .accessibilityLabel(kind.label)
     }
 }

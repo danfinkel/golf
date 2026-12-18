@@ -124,7 +124,8 @@ struct PracticeSessionRow: View {
     var score: Double?
 
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
+            ActivityKindIcon(kind: .practice)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.date, format: .dateTime.weekday(.abbreviated).month().day())
                     .foregroundStyle(Theme.ink)

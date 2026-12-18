@@ -88,6 +88,9 @@ final class StoredRound {
 
     var toParLabel: String? { toPar.map(RoundMetrics.toParLabel) }
 
+    /// "6,412 yds": the length of the holes played, when TrackMan sent hole lengths.
+    var yardageLabel: String? { RoundMetrics.yardsPlayed(holes).map(RoundMetrics.yardageLabel) }
+
     var sample: RoundSample { RoundSample(id: id, date: date, driveAverageMeters: driveAverageMeters) }
 }
 

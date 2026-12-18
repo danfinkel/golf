@@ -4,7 +4,7 @@ import XCTest
 final class PostSummaryTests: XCTestCase {
     private func sampleRound(completed: Bool = true, holesPlayed: Int = 18) -> RoundFacts {
         let holes = (1...18).reversed().map { n in
-            Scorecard.Hole(holeNumber: n, par: n % 3 == 0 ? 3 : 4, grossScore: 5, putts: 2,
+            Scorecard.Hole(holeNumber: n, par: n % 3 == 0 ? 3 : 4, distance: 320.04, grossScore: 5, putts: 2,
                            shots: [Scorecard.HoleShot(shotNumber: 1, club: "Driver", total: 230)])
         }
         return RoundFacts(id: "round-123", date: utc("2026-11-20T15:00:00Z"), isCompleted: completed,
@@ -21,6 +21,7 @@ final class PostSummaryTests: XCTestCase {
         XCTAssertEqual(summary.course, "Pine Hills")
         XCTAssertEqual(summary.par, 66)                       // six par 3s and twelve par 4s
         XCTAssertEqual(summary.gross, 90)
+        XCTAssertEqual(summary.yards, 6300)                   // eighteen 350-yard holes
         XCTAssertEqual(summary.fairways, RoundSummary.Fairways(hit: 7, left: 4, right: 3))
         XCTAssertEqual(summary.scoring?.triplesPlus, 1)
         XCTAssertEqual(summary.holes?.map(\.number), Array(1...18))
