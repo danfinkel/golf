@@ -4,28 +4,37 @@ import SwiftUI
 /// The signed-in app: five tabs, one per job. Home is what just happened
 /// and what's next; Practice is sessions, routines and clubs; Rounds is every
 /// round; Progress is whether you're getting better; Feed is friends.
-/// Settings is the button at the top right of every tab.
+/// Settings is the button at the top right of every tab. Each tab keeps its
+/// place when you switch away, and tapping the tab you're on goes back to
+/// its first page (see `TabRouter`).
 struct MainTabView: View {
     @EnvironmentObject private var session: AppSession
     @EnvironmentObject private var social: SocialSession
     @Environment(\.modelContext) private var context
     @StateObject private var sync = SyncService()
+    @StateObject private var router = TabRouter()
     @Query private var rounds: [StoredRound]
 
     var body: some View {
-        TabView {
+        TabView(selection: router.selection) {
             HomeView(sync: sync)
+                .appTab(.home, router: router)
                 .tabItem { Label("Home", systemImage: "house.fill") }
             PracticeTab()
+                .appTab(.practice, router: router)
                 .tabItem { Label("Practice", systemImage: "figure.golf") }
             RoundsView(sync: sync)
+                .appTab(.rounds, router: router)
                 .tabItem { Label("Rounds", systemImage: "flag.fill") }
             ProgressTab()
+                .appTab(.progress, router: router)
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
             SocialTab()
+                .appTab(.feed, router: router)
                 .tabItem { Label("Feed", systemImage: "person.2.fill") }
         }
         .tint(Theme.pine)
+        .environmentObject(router)
         // Every page can pull to refresh and open Settings with the one sync.
         .environmentObject(sync)
         // Auto-share runs after each sync, and once the feed account loads.

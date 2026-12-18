@@ -665,15 +665,20 @@ struct StrikeSpreadCard: View {
                     .pickerStyle(.menu)
                     .tint(Theme.pine)
                 }
-                ClubFaceView(kind: kind, strikes: shown, spread: spread)
-                    .frame(height: 200)
+                HStack(spacing: 8) {
+                    ClubFaceView(kind: kind, strikes: shown, spread: spread)
+                        .frame(maxWidth: .infinity)
+                    StrikeBullseyeView(strikes: shown, spread: spread)
+                        .frame(width: 150)
+                }
+                .frame(height: 170)
                 HStack(spacing: 12) {
                     StatTile(label: "Pattern", value: spread.grade, detail: "Avg \(Int(spread.averageMiss.rounded())) mm from center")
                     StatTile(label: "Average strike", value: spread.average.isCentered ? "Center" : shortOffset(spread.average),
                              detail: "\(spread.count) \(spread.count == 1 ? "shot" : "shots")")
                 }
                 Text(spread.summary).font(.footnote).foregroundStyle(.secondary)
-                Text("Green dots were centered, red were not. The diamond is your average strike; about two thirds land inside the ring." +
+                Text("Green dots were centered, red were not. The diamond is your average strike. The bullseye puts every strike on rings 5 mm apart around the sweet spot; the dark circle is 1 sigma, where about two thirds land." +
                      (club == nil && clubs.count > 1 ? " All clubs are drawn on a \(ClubMetrics.label(clubs.first ?? "")) face." : ""))
                     .font(.caption).foregroundStyle(.tertiary)
             }
@@ -687,6 +692,91 @@ struct StrikeSpreadCard: View {
         if across >= 1 { parts.append("\(across) \(strike.toe > 0 ? "toe" : "heel")") }
         if upDown >= 1 { parts.append("\(upDown) \(strike.high > 0 ? "high" : "low")") }
         return parts.isEmpty ? "Center" : parts.joined(separator: ", ")
+    }
+}
+
+/// The same strikes as the club face, on a target centered on the sweet
+/// spot: rings every 5 mm (10 mm for wide patterns), the green bull is the
+/// "centered" zone, and a 1-sigma circle sits on the average strike. Heel
+/// is on the left and toe on the right, matching the face.
+struct StrikeBullseyeView: View {
+    let strikes: [FaceStrike]
+    let spread: FaceStrikeSpread
+
+    /// The outer ring's radius in mm: at least 20, and wide enough for the
+    /// strikes and the sigma circle, up to 40. Strikes past it sit on the rim.
+    private var outerRing: Double {
+        let far = strikes.map { ($0.toe * $0.toe + $0.high * $0.high).squareRoot() }.max() ?? 0
+        let avg = (spread.average.toe * spread.average.toe + spread.average.high * spread.average.high).squareRoot()
+        let needed = max(far, avg + spread.sigmaRadius) + 2
+        return min(40, max(20, (needed / 5).rounded(.up) * 5))
+    }
+
+    var body: some View {
+        let outer = outerRing
+        let step = outer > 25 ? 10.0 : 5.0
+        Canvas { context, size in
+            let radius = min(size.width, size.height - 18) / 2 - 2
+            let center = CGPoint(x: size.width / 2, y: (size.height - 18) / 2)
+            let px = Double(radius) / outer
+            func point(_ toe: Double, _ high: Double) -> CGPoint {
+                // Clamp anything past the outer ring onto it.
+                let d = (toe * toe + high * high).squareRoot()
+                let k = d > outer ? outer / d : 1
+                return CGPoint(x: center.x + CGFloat(toe * k * px), y: center.y - CGFloat(high * k * px))
+            }
+            func circle(_ c: CGPoint, _ r: CGFloat) -> Path {
+                Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+            }
+
+            // Rings, outside in, alternating shades; the bull is green.
+            var ringRadii: [Double] = []
+            var r = outer
+            while r > FaceStrike.centeredWithin + 0.01 { ringRadii.append(r); r -= step }
+            for (i, mm) in ringRadii.enumerated() {
+                context.fill(circle(center, CGFloat(mm * px)),
+                             with: .color(Color(white: i.isMultiple(of: 2) ? 0.9 : 0.8)))
+                context.stroke(circle(center, CGFloat(mm * px)), with: .color(Color(white: 0.6)), lineWidth: 0.75)
+            }
+            let bull = circle(center, CGFloat(FaceStrike.centeredWithin * px))
+            context.fill(bull, with: .color(Theme.pine.opacity(0.35)))
+            context.stroke(bull, with: .color(Theme.pine.opacity(0.8)), lineWidth: 1)
+            context.stroke(Path { p in
+                p.move(to: CGPoint(x: center.x - radius, y: center.y)); p.addLine(to: CGPoint(x: center.x + radius, y: center.y))
+                p.move(to: CGPoint(x: center.x, y: center.y - radius)); p.addLine(to: CGPoint(x: center.x, y: center.y + radius))
+            }, with: .color(Color(white: 0.45).opacity(0.5)), lineWidth: 0.5)
+
+            for strike in strikes {
+                let p = point(strike.toe, strike.high)
+                context.fill(circle(p, 3.5), with: .color((strike.isCentered ? Theme.pine : Theme.flag).opacity(0.85)))
+            }
+
+            // The 1-sigma circle on the average strike, and the average as a diamond.
+            let c = point(spread.average.toe, spread.average.high)
+            if spread.count > 1 {
+                let sigma = circle(c, CGFloat(max(spread.sigmaRadius, 1) * px))
+                context.fill(sigma, with: .color(Theme.ink.opacity(0.12)))
+                context.stroke(sigma, with: .color(Theme.ink.opacity(0.8)), lineWidth: 1.5)
+            }
+            let d: CGFloat = 5
+            let diamond = Path { p in
+                p.move(to: CGPoint(x: c.x, y: c.y - d)); p.addLine(to: CGPoint(x: c.x + d, y: c.y))
+                p.addLine(to: CGPoint(x: c.x, y: c.y + d)); p.addLine(to: CGPoint(x: c.x - d, y: c.y))
+                p.closeSubpath()
+            }
+            context.fill(diamond, with: .color(Theme.ink))
+            context.stroke(diamond, with: .color(.white), lineWidth: 1.5)
+
+            let labelY = size.height - 8
+            context.draw(Text("Heel").font(.caption2.weight(.semibold)).foregroundColor(.secondary),
+                         at: CGPoint(x: center.x - radius, y: labelY), anchor: .leading)
+            context.draw(Text("\(Int(outer)) mm").font(.caption2).foregroundColor(.secondary),
+                         at: CGPoint(x: center.x, y: labelY), anchor: .center)
+            context.draw(Text("Toe").font(.caption2.weight(.semibold)).foregroundColor(.secondary),
+                         at: CGPoint(x: center.x + radius, y: labelY), anchor: .trailing)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Strike bullseye: \(spread.centered) of \(spread.count) in the center ring; 1 sigma is \(Int(spread.sigmaRadius.rounded())) mm around the average strike")
     }
 }
 

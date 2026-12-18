@@ -18,6 +18,9 @@ struct FeedView: View {
     @State private var requests: [GolferSummary] = []
     @State private var reporting: FeedItem?
     @State private var sharing: LocalActivity?
+    /// How many golfers you follow; nil until loaded. At zero the feed
+    /// leads with a nudge to find friends.
+    @State private var following: Int?
 
     /// A post from the server, or your own activity that isn't posted yet.
     private enum Entry: Identifiable {
@@ -60,6 +63,12 @@ struct FeedView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+            if following == 0 && !entries.isEmpty {
+                FindFriendsPrompt()
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
             ForEach(entries) { entry in
                 Group {
                     switch entry {
@@ -83,7 +92,11 @@ struct FeedView: View {
         .scrollContentBackground(.hidden)
         .refreshable { await reload() }
         .task { if items.isEmpty { await reload() } }
-        .onAppear { refreshUnshared() }
+        .onAppear {
+            refreshUnshared()
+            // Back from Find golfers: drop the prompt once you follow someone.
+            if following == 0 { Task { await refreshFollowing() } }
+        }
         .navigationDestination(for: UUID.self) { id in
             if let index = items.firstIndex(where: { $0.id == id }) {
                 PostDetailView(item: $items[index], myID: profile.id)
@@ -154,6 +167,7 @@ struct FeedView: View {
         loading = true
         defer { loading = false }
         requests = (try? await social.followRequests()) ?? requests
+        await refreshFollowing()
         do {
             items = try await social.feedPage()
             reachedEnd = items.count < SocialSession.feedPageSize
@@ -162,6 +176,10 @@ struct FeedView: View {
             loadError = error.localizedDescription
         }
         refreshUnshared()
+    }
+
+    private func refreshFollowing() async {
+        if let stats = try? await social.stats(for: profile.id) { following = stats.following }
     }
 
     private func loadMore() async {
@@ -184,6 +202,39 @@ struct FeedView: View {
             refreshUnshared()
         } catch {
             loadError = error.localizedDescription
+        }
+    }
+}
+
+/// The first thing a new member sees above their own activity: the feed
+/// is only social once you follow someone.
+private struct FindFriendsPrompt: View {
+    var body: some View {
+        // A hidden link under the card, so the List doesn't add its own chevron.
+        ZStack {
+            NavigationLink { FindGolfersView() } label: { EmptyView() }.opacity(0)
+            HStack(spacing: 14) {
+                Image(systemName: "person.badge.plus")
+                    .font(.title2)
+                    .foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .background(Theme.pine, in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Find your friends")
+                        .font(.headline)
+                        .foregroundStyle(Theme.ink)
+                    Text("Follow golfers you know to see their rounds here. Everyone on the app is listed, or search by name.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(16)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 }

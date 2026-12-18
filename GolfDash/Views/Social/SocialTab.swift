@@ -27,6 +27,7 @@ struct SocialTab: View {
             .background(Theme.ground.ignoresSafeArea())
             .navigationTitle("Feed")
             .settingsButton()
+            .tabRoot()
         }
     }
 }
@@ -37,6 +38,17 @@ struct SocialSignInView: View {
     @State private var busy = false
     @State private var email = ""
     @State private var password = ""
+    /// New golfers far outnumber returning ones here, so start on Create.
+    @State private var emailMode: EmailMode = .create
+    @FocusState private var focus: Field?
+
+    private enum Field { case email, password }
+
+    enum EmailMode: String, CaseIterable, Identifiable {
+        case create, signIn
+        var id: Self { self }
+        var title: String { self == .create ? "Create account" : "Sign in" }
+    }
 
     var body: some View {
         ScrollView {
@@ -100,34 +112,58 @@ struct SocialSignInView: View {
     }
 
     private var emailPasswordForm: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Sign in with email")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-            TextField("you@example.com", text: $email)
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Account", selection: $emailMode) {
+                ForEach(EmailMode.allCases) { mode in Text(mode.title).tag(mode) }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: emailMode) { social.errorMessage = nil }
+
+            TextField("Email", text: $email)
                 .textContentType(.username)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .submitLabel(.next)
+                .focused($focus, equals: .email)
+                .onSubmit { focus = .password }
                 .textFieldStyle(.roundedBorder)
-            SecureField("Password (8+ characters)", text: $password)
-                .textContentType(.password)
+            SecureField(emailMode == .create ? "New password (8+ characters)" : "Password", text: $password)
+                .textContentType(emailMode == .create ? .newPassword : .password)
+                .submitLabel(.go)
+                .focused($focus, equals: .password)
+                .onSubmit { if canSubmit { submitEmail() } }
                 .textFieldStyle(.roundedBorder)
-            HStack {
-                Button("Sign in") {
-                    run { await social.signInWithPassword(email: email, password: password, create: false) }
+
+            Button(action: submitEmail) {
+                Group {
+                    if busy { ProgressView() } else { Text(emailMode.title) }
                 }
-                .buttonStyle(.borderedProminent)
-                Button("Create account") {
-                    run { await social.signInWithPassword(email: email, password: password, create: true) }
-                }
-                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
             }
-            .disabled(!email.contains("@") || password.count < 8)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!canSubmit)
+
+            Text(emailMode == .create
+                 ? "Use any email and a new password. Next you'll pick a username friends can find you by."
+                 : "Use the email and password you made your Feed account with.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(16)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .disabled(busy)
+    }
+
+    private var canSubmit: Bool {
+        !busy && email.contains("@") && password.count >= 8
+    }
+
+    private func submitEmail() {
+        focus = nil
+        let create = emailMode == .create
+        run { await social.signInWithPassword(email: email, password: password, create: create) }
     }
 
     private func run(_ work: @escaping () async -> Void) {
@@ -141,16 +177,35 @@ struct SocialSignInView: View {
 
 struct ProfileSetupView: View {
     @EnvironmentObject private var social: SocialSession
+    @EnvironmentObject private var session: AppSession
     let email: String?
     @State private var username = ""
     @State private var displayName = ""
     @State private var saving = false
+    /// True or false once checked; nil while typing or when it couldn't check.
+    @State private var available: Bool?
+    /// The last username filled in for you. The suggestion follows your name
+    /// until you type a different username.
+    @State private var suggested = ""
+
+    private var cleaned: String { Username.normalized(username) }
+    private var canContinue: Bool {
+        !saving && Username.isValid(cleaned) && available != false
+            && !displayName.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
         Form {
             Section {
-                TextField("Display name", text: $displayName)
+                TextField("Your name", text: $displayName)
                     .textContentType(.name)
+                    .onChange(of: displayName) { _, new in
+                        guard username.isEmpty || username == suggested else { return }
+                        let suggestion = Username.suggestion(from: new)
+                        guard suggestion.count >= 3 else { return }
+                        suggested = suggestion
+                        username = suggestion
+                    }
                 HStack(spacing: 2) {
                     Text("@").foregroundStyle(.secondary)
                     TextField("username", text: $username)
@@ -160,11 +215,12 @@ struct ProfileSetupView: View {
                             let cleaned = Username.normalized(new)
                             if cleaned != new { username = cleaned }
                         }
+                    availabilityBadge
                 }
             } header: {
-                Text("Pick a username")
+                Text("How friends will see you")
             } footer: {
-                Text("Friends find you by username: 3 to 20 lowercase letters, numbers or underscores. New followers need your approval, and posts are visible to followers unless you choose otherwise.")
+                Text("Friends find you by your name or @username. Usernames are 3 to 20 lowercase letters, numbers or underscores. You approve new followers, and nothing is posted until you share it.")
             }
             if let message = social.errorMessage {
                 Section { Text(message).foregroundStyle(.red) }
@@ -177,17 +233,53 @@ struct ProfileSetupView: View {
                         saving = false
                     }
                 } label: {
-                    if saving { ProgressView() } else { Text("Continue") }
+                    HStack {
+                        Spacer()
+                        if saving { ProgressView() } else { Text("Join the Feed").bold() }
+                        Spacer()
+                    }
                 }
-                .disabled(saving || !Username.isValid(Username.normalized(username)) || displayName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!canContinue)
             }
             Section {
-                Button("Sign out", role: .destructive) { Task { await social.signOut() } }
+                Button("Use a different account") { Task { await social.signOut() } }
+                    .font(.footnote)
+            } footer: {
+                if let email { Text("Signed in as \(email)") }
             }
         }
         .scrollContentBackground(.hidden)
         .onAppear {
-            if username.isEmpty, let email { username = Username.suggestion(from: email) }
+            if displayName.isEmpty, !session.isDemo, let name = session.displayName {
+                displayName = name
+            }
+            if username.isEmpty, let email {
+                suggested = Username.suggestion(from: email)
+                username = suggested
+            }
+        }
+        .task(id: cleaned) {
+            available = nil
+            guard Username.isValid(cleaned) else { return }
+            // Wait for typing to pause before checking.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            let result = await social.isUsernameAvailable(cleaned)
+            guard !Task.isCancelled else { return }
+            available = result
+        }
+    }
+
+    @ViewBuilder
+    private var availabilityBadge: some View {
+        if !cleaned.isEmpty && !Username.isValid(cleaned) {
+            Text(cleaned.count < 3 ? "Too short" : "Not allowed")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if available == true {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.pine)
+                .accessibilityLabel("Available")
+        } else if available == false {
+            Text("Taken").font(.caption.weight(.semibold)).foregroundStyle(.red)
         }
     }
 }

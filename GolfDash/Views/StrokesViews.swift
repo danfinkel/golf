@@ -99,15 +99,6 @@ struct StrokesGainedCard: View {
         showsHandicap ? report.handicaps.weakest?.category.rawValue : report.weakest?.category.rawValue
     }
 
-    /// The x range with room either side for the value labels, which would
-    /// otherwise be cut off at the ends of the longest bars.
-    private var domain: ClosedRange<Double> {
-        let low = min(bars.map(\.value).min() ?? 0, 0)
-        let high = max(bars.map(\.value).max() ?? 0, 0)
-        let pad = max((high - low) * 0.3, 0.5)
-        return (low < 0 ? low - pad : -0.1)...(high > 0 ? high + pad : 0.1)
-    }
-
     private var subtitle: String {
         if showsHandicap {
             return perRound ? "The handicap each part of your game played to this round"
@@ -141,23 +132,11 @@ struct StrokesGainedCard: View {
                 if bars.isEmpty {
                     EmptyChartText("Not enough tracked shots yet to read a handicap for each part of the game.")
                 } else {
-                    Chart(bars) { bar in
-                        BarMark(x: .value(showsHandicap ? "Handicap" : "Strokes", bar.value), y: .value("Part", bar.title), height: .ratio(0.6))
-                            .foregroundStyle(bar.id == weakestID ? Theme.flag : Theme.fairway)
-                            .cornerRadius(4)
-                            .annotation(position: bar.value < 0 ? .leading : .trailing, spacing: 4) {
-                                Text(showsHandicap ? handicapText(bar.value) : signed(bar.value))
-                                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                            }
-                    }
-                    .chartXScale(domain: domain)
-                    .chartXAxis {
-                        AxisMarks { _ in
-                            AxisGridLine()
-                            AxisValueLabel()
-                        }
-                    }
-                    .frame(height: CGFloat(bars.count) * 36 + 24)
+                    DivergingBars(rows: bars.map { bar in
+                        DivergingBars.Row(id: bar.id, title: bar.title, value: bar.value,
+                                          valueText: showsHandicap ? handicapText(bar.value) : signed(bar.value),
+                                          highlighted: bar.id == weakestID)
+                    })
                 }
                 Text(caption)
                     .font(.footnote)
@@ -199,6 +178,211 @@ struct StrokesGainedCard: View {
     }
 }
 
+/// Horizontal bars either side of zero, one row per item, with the name in
+/// a column on the left and the value at the end of the bar. Laid out row
+/// by row, so each name sits level with its own bar.
+struct DivergingBars: View {
+    struct Row: Identifiable {
+        let id: String
+        let title: String
+        let value: Double
+        let valueText: String
+        var highlighted = false
+    }
+
+    let rows: [Row]
+    var labelWidth: CGFloat = 88
+
+    private let rowHeight: CGFloat = 28
+    private let barHeight: CGFloat = 16
+
+    /// The value range, with room either side for the value labels, which
+    /// would otherwise be cut off at the ends of the longest bars.
+    private var domain: ClosedRange<Double> {
+        let low = min(rows.map(\.value).min() ?? 0, 0)
+        let high = max(rows.map(\.value).max() ?? 0, 0)
+        let pad = max((high - low) * 0.35, 0.5)
+        return (low < 0 ? low - pad : -0.1)...(high > 0 ? high + pad : 0.1)
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(rows) { row in
+                HStack(spacing: 8) {
+                    Text(row.title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(width: labelWidth, alignment: .leading)
+                    GeometryReader { geo in
+                        track(row, width: geo.size.width)
+                    }
+                    .frame(height: rowHeight)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.title)
+                .accessibilityValue(row.valueText.replacingOccurrences(of: "−", with: "minus "))
+            }
+        }
+    }
+
+    private func track(_ row: Row, width: CGFloat) -> some View {
+        let span = domain.upperBound - domain.lowerBound
+        func x(_ value: Double) -> CGFloat { CGFloat((value - domain.lowerBound) / span) * width }
+        let zero = x(0)
+        let end = x(row.value)
+        let left = min(zero, end)
+        let right = max(zero, end)
+        return ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(Theme.ink.opacity(0.25))
+                .frame(width: 1, height: rowHeight)
+                .offset(x: zero)
+            RoundedRectangle(cornerRadius: 4)
+                .fill(row.highlighted ? Theme.flag : Theme.fairway)
+                .frame(width: max(right - left, 2), height: barHeight)
+                .offset(x: left, y: (rowHeight - barHeight) / 2)
+            // The value just past the end of the bar, level with it.
+            Group {
+                if row.value < 0 {
+                    Text(row.valueText)
+                        .frame(width: max(left - 4, 0), height: rowHeight, alignment: .trailing)
+                } else {
+                    Text(row.valueText)
+                        .frame(width: max(width - right - 4, 0), height: rowHeight, alignment: .leading)
+                        .offset(x: right + 4)
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.ink)
+            .lineLimit(1)
+        }
+        .frame(width: width, height: rowHeight, alignment: .topLeading)
+    }
+}
+
+/// Strokes gained for one part of the game, split by how far from the pin
+/// each shot started: which approach distances, chip lengths or putt
+/// lengths cost the most.
+struct StrokesByDistanceCard: View {
+    let report: StrokesReport
+    /// One round shows its own totals; many rounds show a per-18 average.
+    var perRound = false
+    @State private var picked: StrokeCategory?
+
+    private var showsTotals: Bool { perRound || report.holes < 18 }
+
+    private var available: [StrokeCategory] {
+        StrokeCategory.allCases.filter { !report.distances($0).isEmpty }
+    }
+
+    /// The part picked, else the biggest leak, else the first with shots.
+    private var category: StrokeCategory? {
+        if let picked, available.contains(picked) { return picked }
+        if let weakest = report.weakest?.category, available.contains(weakest) { return weakest }
+        return available.first
+    }
+
+    private var ranges: [DistanceGain] { category.map { report.distances($0) } ?? [] }
+
+    private func value(_ range: DistanceGain) -> Double { showsTotals ? range.strokes : range.per18 }
+
+    /// The range losing the most, when any range loses strokes at all.
+    private var worst: DistanceGain? {
+        ranges.filter { value($0) < 0 }.min { value($0) < value($1) }
+    }
+
+    private var subtitle: String {
+        let against = "vs \(report.baseline.phrase)"
+        if perRound { return "Strokes gained by starting distance this round, \(against)" }
+        if showsTotals { return "Strokes gained by starting distance over \(report.holes) holes, \(against)" }
+        return "Strokes gained by starting distance per 18 holes, \(against)"
+    }
+
+    var body: some View {
+        DashboardCard(title: "By distance", subtitle: subtitle, headline: worst?.label, showsChevron: false) {
+            if available.isEmpty {
+                EmptyChartText("Needs holes that could be followed tee to cup.")
+            } else {
+                Picker("Part of the game", selection: Binding(get: { category ?? .approach }, set: { picked = $0 })) {
+                    ForEach(available) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                DivergingBars(rows: ranges.map { range in
+                    DivergingBars.Row(id: range.id, title: range.label, value: value(range),
+                                      valueText: signed(value(range)), highlighted: range.id == worst?.id)
+                })
+
+                VStack(spacing: 6) {
+                    HStack {
+                        Text("From").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Shots").frame(width: 52, alignment: .trailing)
+                        Text("Per shot").frame(width: 72, alignment: .trailing)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    ForEach(ranges) { range in
+                        HStack {
+                            Text(range.label).frame(maxWidth: .infinity, alignment: .leading)
+                                .foregroundStyle(Theme.ink)
+                            Text("\(range.shots)").frame(width: 52, alignment: .trailing)
+                                .foregroundStyle(.secondary)
+                            Text(perShotText(range.perShot))
+                                .frame(width: 72, alignment: .trailing)
+                                .foregroundStyle(range.id == worst?.id ? Theme.flag : Theme.pine)
+                        }
+                        .font(.subheadline.monospacedDigit())
+                    }
+                }
+                .padding(.top, 4)
+
+                Text(caption)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Two places, as per-shot numbers are small: "+0.12", "−0.35".
+    private func perShotText(_ value: Double) -> String {
+        let text = abs(value).formatted(.number.precision(.fractionLength(2)))
+        return value >= 0 ? "+\(text)" : "−\(text)"
+    }
+
+    private var caption: String {
+        guard let category else { return "" }
+        let measure: String
+        switch category {
+        case .driving: measure = "Tee shots are grouped by hole length."
+        case .putting: measure = "Every putt is grouped by its own length, not just the first putt on the hole."
+        default: measure = "Each shot is grouped by how far it was from the pin before it was hit."
+        }
+        let few = ranges.contains { $0.shots < 5 } ? " Ranges with only a few shots swing a lot from round to round." : ""
+        return "\(category.blurb). \(measure) Per shot is the average strokes gained on one shot from that range.\(few)"
+    }
+}
+
+/// One round's strokes gained, by part of the game and then by distance.
+struct RoundStrokesView: View {
+    let report: StrokesReport
+    let title: String
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                StrokesGainedCard(report: report, perRound: true)
+                StrokesByDistanceCard(report: report, perRound: true)
+            }
+            .padding()
+        }
+        .background(Theme.ground.ignoresSafeArea())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// The full breakdown across rounds: strokes gained plus approach
 /// proximity, putting by length, scrambling and par-type scoring.
 struct StrokesDetailView: View {
@@ -233,6 +417,7 @@ struct StrokesDetailView: View {
                 TimeFramePicker(window: $window)
 
                 StrokesGainedCard(report: report, window: window)
+                StrokesByDistanceCard(report: report)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     leakTile(label: "Biggest leak", gain: report.weakest, handicap: report.handicaps.weakest, holes: report.holes)
                     leakTile(label: "Best part", gain: report.strongest, handicap: report.handicaps.strongest, holes: report.holes)

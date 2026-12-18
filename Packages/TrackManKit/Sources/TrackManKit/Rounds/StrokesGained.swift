@@ -387,6 +387,23 @@ public struct ProximityBand: Sendable, Equatable, Identifiable {
     public var id: String { label }
 }
 
+/// Strokes gained by one part of the game from one range of starting
+/// distances: where in, say, approach play the strokes go.
+public struct DistanceGain: Sendable, Equatable, Identifiable {
+    public let category: StrokeCategory
+    /// The range, as "100–150 yd" or "5–10 ft" for putts.
+    public let label: String
+    public let shots: Int
+    /// Strokes gained in total over the holes analysed.
+    public let strokes: Double
+    /// Strokes gained per 18 holes analysed.
+    public let per18: Double
+    public var id: String { "\(category.rawValue) \(label)" }
+
+    /// Strokes gained on an average shot from this range.
+    public var perShot: Double { shots > 0 ? strokes / Double(shots) : 0 }
+}
+
 /// How first putts go, by length.
 public struct PuttBand: Sendable, Equatable, Identifiable {
     public let label: String
@@ -468,6 +485,14 @@ public struct StrokesReport: Sendable, Equatable {
     public let scrambles: Int
     public let scrambleChances: Int
     public let parTypes: [ParTypeScore]
+    /// Strokes gained by part of the game and starting distance, in the
+    /// order of `StrokeCategory.allCases`, nearest range last within each.
+    /// Only ranges with shots. The ranges of a part add up to its total.
+    public let distances: [DistanceGain]
+
+    public func distances(_ category: StrokeCategory) -> [DistanceGain] {
+        distances.filter { $0.category == category }
+    }
 
     public var weakest: CategoryGain? { categories.filter { $0.shots > 0 }.min { $0.per18 < $1.per18 } }
     public var strongest: CategoryGain? { categories.filter { $0.shots > 0 }.max { $0.per18 < $1.per18 } }
@@ -688,6 +713,7 @@ public enum StrokesGained {
         var putts: [String: [Int]] = [:]
         var threePutts = 0, puttingHoles = 0, scrambles = 0, scrambleChances = 0
         var parType: [Int: [Int]] = [:]
+        var byDistance: [String: (strokes: Double, shots: Int)] = [:]
 
         for holes in rounds {
             var countedHere = false
@@ -725,6 +751,9 @@ public enum StrokesGained {
                 for step in result.steps {
                     byCategory[step.category, default: (0, 0)].strokes += step.gained
                     byCategory[step.category, default: (0, 0)].shots += 1
+                    let band = distanceBand(step.category, yards: step.startYards)
+                    byDistance["\(step.category.rawValue) \(band)", default: (0, 0)].strokes += step.gained
+                    byDistance["\(step.category.rawValue) \(band)", default: (0, 0)].shots += 1
                     if step.category == .approach, let end = step.endYards {
                         approachEnds[approachBand(step.startYards), default: []].append((end * feetPerYard, step.endLie == .green || end == 0))
                     }
@@ -740,6 +769,14 @@ public enum StrokesGained {
         let categories = StrokeCategory.allCases.map { category -> CategoryGain in
             let value = byCategory[category] ?? (0, 0)
             return CategoryGain(category: category, strokes: value.strokes, shots: value.shots, per18: value.strokes * scale)
+        }
+
+        let distances = StrokeCategory.allCases.flatMap { category in
+            distanceBands(category).compactMap { label -> DistanceGain? in
+                guard let value = byDistance["\(category.rawValue) \(label)"], value.shots > 0 else { return nil }
+                return DistanceGain(category: category, label: label, shots: value.shots,
+                                    strokes: value.strokes, per18: value.strokes * scale)
+            }
         }
 
         let proximity = approachBands.compactMap { label -> ProximityBand? in
@@ -771,7 +808,8 @@ public enum StrokesGained {
             totalPer18: totalGained * scale,
             proximity: proximity, putting: putting,
             threePutts: threePutts, puttingHoles: puttingHoles,
-            scrambles: scrambles, scrambleChances: scrambleChances, parTypes: parTypes
+            scrambles: scrambles, scrambleChances: scrambleChances, parTypes: parTypes,
+            distances: distances
         )
     }
 
@@ -782,6 +820,47 @@ public enum StrokesGained {
         case ..<150: return approachBands[1]
         case ..<200: return approachBands[2]
         default: return approachBands[3]
+        }
+    }
+
+    /// The starting distance ranges each part of the game is broken into,
+    /// furthest first.
+    static func distanceBands(_ category: StrokeCategory) -> [String] {
+        switch category {
+        case .driving: return drivingBands
+        case .approach: return approachBands.reversed()
+        case .shortGame: return shortGameBands
+        case .putting: return puttBands.reversed()
+        }
+    }
+
+    static func distanceBand(_ category: StrokeCategory, yards: Double) -> String {
+        switch category {
+        case .driving: return drivingBand(yards)
+        case .approach: return approachBand(yards)
+        case .shortGame: return shortGameBand(yards)
+        case .putting: return puttBand(yards * feetPerYard)
+        }
+    }
+
+    /// Tee shots by hole length.
+    static let drivingBands = ["500+ yd", "425–500 yd", "350–425 yd", "Under 350 yd"]
+    static func drivingBand(_ yards: Double) -> String {
+        switch yards {
+        case ..<350: return drivingBands[3]
+        case ..<425: return drivingBands[2]
+        case ..<500: return drivingBands[1]
+        default: return drivingBands[0]
+        }
+    }
+
+    static let shortGameBands = ["30–50 yd", "20–30 yd", "10–20 yd", "Under 10 yd"]
+    static func shortGameBand(_ yards: Double) -> String {
+        switch yards {
+        case ..<10: return shortGameBands[3]
+        case ..<20: return shortGameBands[2]
+        case ..<30: return shortGameBands[1]
+        default: return shortGameBands[0]
         }
     }
 

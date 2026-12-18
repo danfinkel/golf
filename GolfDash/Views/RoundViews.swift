@@ -13,6 +13,7 @@ struct RoundsView: View {
             RoundsListView()
                 .refreshable { await sync.sync(session: session, context: context) }
                 .settingsButton()
+                .tabRoot()
         }
     }
 }
@@ -181,6 +182,9 @@ struct RoundDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 header
+                if round.isFinished {
+                    RoundSummaryCard(round: round)
+                }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     StatTile(label: "Putts", value: round.putts.map { "\($0)" } ?? "–",
                              detail: perHole(round.putts).map { "\($0) per hole" })
@@ -196,7 +200,12 @@ struct RoundDetailView: View {
                 AskCoachButton(subject: .round(round))
                 let strokes = StrokesGained.analyze([round.holes], against: baseline)
                 if strokes.holes > 0 {
-                    StrokesGainedCard(report: strokes, perRound: true)
+                    NavigationLink {
+                        RoundStrokesView(report: strokes, title: round.courseName ?? "Round")
+                    } label: {
+                        StrokesGainedCard(report: strokes, perRound: true, showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
                 roundStrikes
                 HoleListCard(holes: round.holes, courseName: round.courseName)
