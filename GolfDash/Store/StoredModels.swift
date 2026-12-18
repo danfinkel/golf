@@ -89,9 +89,36 @@ final class StoredRound {
     var toParLabel: String? { toPar.map(RoundMetrics.toParLabel) }
 
     /// "6,412 yds": the length of the holes played, when TrackMan sent hole lengths.
-    var yardageLabel: String? { RoundMetrics.yardsPlayed(holes).map(RoundMetrics.yardageLabel) }
+    /// List rows read this on every redraw, so it's cached rather than
+    /// decoding the whole scorecard, shots included, each time.
+    var yardageLabel: String? { RoundYardage.yards(for: self).map(RoundMetrics.yardageLabel) }
 
     var sample: RoundSample { RoundSample(id: id, date: date, driveAverageMeters: driveAverageMeters) }
+}
+
+/// Yards played per round, worked out once per scorecard. Only a hole's
+/// length and score are decoded, not its shots.
+enum RoundYardage {
+    private struct HoleLength: Decodable {
+        let distance: Double?
+        let grossScore: Int?
+    }
+
+    /// Keyed by round id; the scorecard's size tells when it was re-synced.
+    private nonisolated(unsafe) static var cache: [String: (size: Int, yards: Int?)] = [:]
+    private static let lock = NSLock()
+
+    static func yards(for round: StoredRound) -> Int? {
+        guard let data = round.holesData else { return nil }
+        let id = round.id
+        if let hit = lock.withLock({ cache[id] }), hit.size == data.count { return hit.yards }
+        let holes = (try? JSONDecoder().decode([HoleLength].self, from: data)) ?? []
+        let yards = RoundMetrics.yardsPlayed(holes.map {
+            Scorecard.Hole(holeNumber: nil, par: nil, distance: $0.distance, grossScore: $0.grossScore)
+        })
+        lock.withLock { cache[id] = (data.count, yards) }
+        return yards
+    }
 }
 
 @Model

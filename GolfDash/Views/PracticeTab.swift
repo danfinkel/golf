@@ -145,10 +145,9 @@ struct PracticeSessionRow: View {
     var run: StoredRoutineRun?
 
     var body: some View {
-        HStack(spacing: 12) {
-            ActivityKindIcon(kind: .practice)
+        HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.date, format: .dateTime.weekday(.abbreviated).month().day())
+                Text("\(ActivityKind.practice.glyph) \(session.date.formatted(.dateTime.weekday(.abbreviated).month().day()))")
                     .foregroundStyle(Theme.ink)
                 Text("\(Metrics.kindLabel(session.kind ?? session.typename)) · \(session.date.formatted(.dateTime.hour().minute()))")
                     .font(.footnote).foregroundStyle(.secondary)
