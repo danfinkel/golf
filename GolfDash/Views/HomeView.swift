@@ -132,6 +132,7 @@ struct HomeView: View {
             .navigationTitle(session.displayName.map { "Hi, \($0)" } ?? "Home")
             .refreshable { await sync.sync(session: session, context: context) }
             .settingsButton()
+            .tabRoot()
         }
     }
 }

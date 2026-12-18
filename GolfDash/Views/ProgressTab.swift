@@ -102,6 +102,7 @@ struct ProgressTab: View {
             .refreshesFromTrackMan()
             .navigationTitle("Progress")
             .settingsButton()
+            .tabRoot()
         }
     }
 

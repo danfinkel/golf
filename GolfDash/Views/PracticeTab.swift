@@ -93,6 +93,7 @@ struct PracticeTab: View {
             .refreshesFromTrackMan()
             .navigationTitle("Practice")
             .settingsButton()
+            .tabRoot()
             .fullScreenCover(isPresented: $showAnalyze) {
                 DeepDiveFlow()
                     .themed()

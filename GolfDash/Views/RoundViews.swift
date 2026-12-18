@@ -13,6 +13,7 @@ struct RoundsView: View {
             RoundsListView()
                 .refreshable { await sync.sync(session: session, context: context) }
                 .settingsButton()
+                .tabRoot()
         }
     }
 }

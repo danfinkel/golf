@@ -167,8 +167,25 @@ final class SocialSession: ObservableObject {
                 _ = try await client.auth.signIn(email: email, password: password)
             }
         } catch {
-            errorMessage = Self.describe(error)
+            errorMessage = Self.describePasswordError(error, creating: create)
         }
+    }
+
+    /// Supabase's messages assume you know which of the two you meant. A new
+    /// golfer who taps Sign in gets "Invalid login credentials", so point
+    /// them at the other choice.
+    private static func describePasswordError(_ error: Error, creating: Bool) -> String {
+        let text = (describe(error) + " " + String(describing: error)).lowercased()
+        if !creating && text.contains("invalid login credentials") {
+            return "That email and password don't match a Feed account. New here? Choose Create account."
+        }
+        if creating && (text.contains("already registered") || text.contains("user_already_exists")) {
+            return "That email already has a Feed account. Choose Sign in instead."
+        }
+        if text.contains("weak_password") || text.contains("password should be") {
+            return "Pick a longer password: at least 8 characters."
+        }
+        return describe(error)
     }
 
     // MARK: Profile
@@ -201,6 +218,26 @@ final class SocialSession: ObservableObject {
                 ? "@\(username) is taken. Try another."
                 : Self.describe(error)
             return false
+        }
+    }
+
+    /// Whether a username is free, for the hint under the field. The insert
+    /// still has the final say. Nil when it couldn't check.
+    func isUsernameAvailable(_ raw: String) async -> Bool? {
+        guard let client else { return nil }
+        let username = Username.normalized(raw)
+        guard Username.isValid(username) else { return nil }
+        struct Row: Decodable { let id: UUID }
+        do {
+            let rows: [Row] = try await client.from("profiles")
+                .select("id")
+                .eq("username", value: username)
+                .limit(1)
+                .execute()
+                .value
+            return rows.isEmpty
+        } catch {
+            return nil
         }
     }
 
