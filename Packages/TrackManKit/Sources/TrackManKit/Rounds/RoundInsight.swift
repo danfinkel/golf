@@ -11,6 +11,12 @@ public struct RoundInsight: Sendable, Equatable {
     public let detail: String
     /// Everything the lines were written from, for the model to reword.
     public let facts: [String]
+
+    public init(headline: String, detail: String, facts: [String]) {
+        self.headline = headline
+        self.detail = detail
+        self.facts = facts
+    }
 }
 
 public enum RoundInsights {
