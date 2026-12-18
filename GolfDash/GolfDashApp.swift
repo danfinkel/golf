@@ -66,7 +66,7 @@ struct SplashView: View {
             Theme.headerVertical
                 .ignoresSafeArea()
             VStack(spacing: 18) {
-                BallFlightMark()
+                AppMark()
                     .frame(width: 112, height: 112)
                     .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
                 Text("D-Plane")

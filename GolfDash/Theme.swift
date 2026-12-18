@@ -314,35 +314,19 @@ extension Color {
     }
 }
 
-/// The app icon's ball flight, drawn live for the welcome screen.
-struct BallFlightMark: View {
+/// The D-Plane app icon as an in-app mark: the swing ring and ball on dark
+/// teal, drawn from design/AppIcon.svg. Corners round with its size, like
+/// the icon on the Home Screen.
+struct AppMark: View {
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let start = CGPoint(x: w * 0.16, y: h * 0.74)
-            let end = CGPoint(x: w * 0.84, y: h * 0.59)
-            let control = CGPoint(x: w * 0.46, y: -h * 0.15)
-            ZStack {
-                Capsule()
-                    .fill(Theme.fairway)
-                    .frame(width: w * 0.76, height: h * 0.028)
-                    .position(x: w * 0.5, y: h * 0.74)
-                Path { path in
-                    path.move(to: start)
-                    path.addQuadCurve(to: end, control: control)
-                }
-                .stroke(Color.white, style: StrokeStyle(lineWidth: w * 0.05, lineCap: .round))
-                Circle()
-                    .fill(Theme.flag)
-                    .frame(width: w * 0.13, height: w * 0.13)
-                    .position(end)
-            }
+            Image("BrandMark")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: geo.size.width * 0.225, style: .continuous))
         }
         .aspectRatio(1, contentMode: .fit)
-        .background(
-            Theme.headerVertical,
-            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-        )
         .accessibilityHidden(true)
     }
 }

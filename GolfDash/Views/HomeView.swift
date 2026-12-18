@@ -130,6 +130,20 @@ struct HomeView: View {
                 PracticeSessionPage(activityID: route.activityID)
             }
             .navigationTitle(session.displayName.map { "Hi, \($0)" } ?? "Home")
+            .toolbar {
+                // A small wordmark on Home only; the other tabs keep plain titles.
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 8) {
+                        AppMark()
+                            .frame(width: 26, height: 26)
+                        Text("D-Plane")
+                            .font(Theme.display(.headline))
+                            .foregroundStyle(Theme.ink)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
+            }
             .refreshable { await sync.sync(session: session, context: context) }
             .settingsButton()
             .tabRoot()

@@ -364,7 +364,7 @@ setup is in [docs/app-store/xcode-cloud.md](docs/app-store/xcode-cloud.md).
 | `supabase/` | Database migrations, RLS tests and the `ask-coach` function |
 | `tools/` | Read-only Python scripts for exploring TrackMan's API and exporting round shots |
 | `site/` | The landing page |
-| `design/app-icon.svg` | Icon source |
+| `design/AppIcon.svg` | Icon source (also the in-app mark, `BrandMark` in the asset catalog) |
 | `docs/screenshots` | The screenshots above |
 
 The project, target and bundle id keep the working name `GolfDash`, so an
