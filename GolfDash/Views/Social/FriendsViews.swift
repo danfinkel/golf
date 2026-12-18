@@ -1,28 +1,37 @@
 import SwiftUI
 import TrackManKit
 
-/// Find golfers by name or username. Before you type, it lists everyone
-/// on the app, newest first, and shows your own username to send a friend.
+/// Find golfers by name or username. Nobody is listed until you search,
+/// so the app's members can't be browsed.
 struct FindGolfersView: View {
     @EnvironmentObject private var social: SocialSession
     @State private var text = ""
     @State private var results: [GolferSummary] = []
-    @State private var everyone: [GolferSummary] = []
     @State private var searched = false
-    @State private var loadError: String?
+    @State private var searchError: String?
 
     private var isSearching: Bool { GolferSearch.cleaned(text).count >= GolferSearch.minimumLength }
 
     var body: some View {
         List {
             if isSearching {
-                ForEach(results) { golfer in golferLink(golfer) }
-                if let loadError {
-                    Text(loadError).foregroundStyle(.red)
+                ForEach(results) { golfer in
+                    NavigationLink {
+                        GolferProfileView(golfer: golfer)
+                    } label: {
+                        GolferRow(golfer: golfer)
+                    }
+                }
+                if let searchError {
+                    Text(searchError).foregroundStyle(.red)
                 } else if searched && results.isEmpty {
                     Text("No golfers match “\(text)”.").foregroundStyle(.secondary)
                 }
             } else {
+                Section {
+                    Text("Search for a friend by their name or username, at least \(GolferSearch.minimumLength) letters.")
+                        .foregroundStyle(.secondary)
+                }
                 if let profile = social.profile {
                     Section {
                         HStack {
@@ -42,17 +51,6 @@ struct FindGolfersView: View {
                         Text("Your username")
                     }
                 }
-                Section {
-                    ForEach(everyone) { golfer in golferLink(golfer) }
-                    if everyone.isEmpty && loadError == nil {
-                        Text("No one else has joined yet.").foregroundStyle(.secondary)
-                    }
-                    if let loadError {
-                        Text(loadError).foregroundStyle(.red)
-                    }
-                } header: {
-                    Text("Golfers on D-Plane")
-                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -62,12 +60,11 @@ struct FindGolfersView: View {
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name or username")
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-        .refreshable { await loadEveryone() }
-        .task { if everyone.isEmpty { await loadEveryone() } }
         .task(id: text) {
             searched = false
             guard isSearching else {
                 results = []
+                searchError = nil
                 return
             }
             // Wait for typing to pause before searching.
@@ -75,30 +72,13 @@ struct FindGolfersView: View {
             guard !Task.isCancelled else { return }
             do {
                 results = try await social.searchGolfers(text)
-                loadError = nil
+                searchError = nil
             } catch {
                 results = []
-                loadError = error.localizedDescription
+                searchError = error.localizedDescription
             }
             guard !Task.isCancelled else { return }
             searched = true
-        }
-    }
-
-    private func golferLink(_ golfer: GolferSummary) -> some View {
-        NavigationLink {
-            GolferProfileView(golfer: golfer)
-        } label: {
-            GolferRow(golfer: golfer)
-        }
-    }
-
-    private func loadEveryone() async {
-        do {
-            everyone = try await social.recentGolfers()
-            loadError = nil
-        } catch {
-            loadError = error.localizedDescription
         }
     }
 }
@@ -124,6 +104,7 @@ struct GolferProfileView: View {
     let golfer: GolferSummary
     @State private var stats: GolferStats?
     @State private var state: FollowState = .none
+    @State private var followsYou = false
     @State private var working = false
     @State private var errorMessage: String?
     @State private var confirmBlock = false
@@ -152,6 +133,11 @@ struct GolferProfileView: View {
             if state == .requested {
                 Section {
                     Text("Request sent. You'll see their posts once they approve it.").foregroundStyle(.secondary)
+                }
+            } else if state == .following, stats?.posts == 0 {
+                Section {
+                    Text("@\(golfer.username) hasn't shared any rounds or sessions yet. They'll show up in your feed once they do.")
+                        .foregroundStyle(.secondary)
                 }
             }
             if let errorMessage {
@@ -194,9 +180,14 @@ struct GolferProfileView: View {
     @ViewBuilder private var followButton: some View {
         switch state {
         case .none:
-            Button("Follow") { act { state = try await social.follow(golfer.id) } }
-                .buttonStyle(.borderedProminent)
-                .disabled(working)
+            VStack(spacing: 6) {
+                Button(followsYou ? "Follow back" : "Follow") { act { state = try await social.follow(golfer.id) } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(working)
+                if followsYou {
+                    Text("Follows you").font(.caption).foregroundStyle(.secondary)
+                }
+            }
         case .requested:
             Button("Requested") { act { try await social.unfollow(golfer.id); state = .none } }
                 .buttonStyle(.bordered)
@@ -210,6 +201,7 @@ struct GolferProfileView: View {
 
     private func load() async {
         state = (try? await social.followState(with: golfer.id)) ?? .none
+        followsYou = (try? await social.followsMe(golfer.id)) ?? false
         stats = try? await social.stats(for: golfer.id)
     }
 
@@ -233,27 +225,61 @@ struct GolferProfileView: View {
     }
 }
 
-/// Follow requests waiting for your approval.
+/// Follow requests waiting for your approval. Once you approve someone,
+/// their row offers Follow back, and if you share nothing yet, a prompt
+/// to start sharing so they have something to see.
 struct FollowRequestsView: View {
     @EnvironmentObject private var social: SocialSession
+    @Environment(\.modelContext) private var context
     @Binding var requests: [GolferSummary]
+    /// Approved on this screen, with where you now stand with each.
+    @State private var approved: [GolferSummary] = []
+    @State private var followBack: [UUID: FollowState] = [:]
+    @State private var sharing = AutoShare.isOn
     @State private var errorMessage: String?
 
     var body: some View {
         List {
-            if requests.isEmpty {
-                Text("No requests right now.").foregroundStyle(.secondary)
-            }
-            ForEach(requests) { golfer in
-                HStack {
-                    GolferRow(golfer: golfer)
-                    Spacer()
-                    Button("Approve") { Task { await respond(golfer, approve: true) } }
-                        .buttonStyle(.borderedProminent)
-                    Button("Decline") { Task { await respond(golfer, approve: false) } }
-                        .buttonStyle(.bordered)
+            Section {
+                if requests.isEmpty {
+                    Text("No requests right now.").foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
+                ForEach(requests) { golfer in
+                    HStack {
+                        GolferRow(golfer: golfer)
+                        Spacer()
+                        Button("Approve") { Task { await respond(golfer, approve: true) } }
+                            .buttonStyle(.borderedProminent)
+                        Button("Decline") { Task { await respond(golfer, approve: false) } }
+                            .buttonStyle(.bordered)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            if !approved.isEmpty {
+                Section {
+                    ForEach(approved) { golfer in
+                        HStack {
+                            GolferRow(golfer: golfer)
+                            Spacer()
+                            followBackButton(golfer)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                } header: {
+                    Text("Approved")
+                } footer: {
+                    Text("They can see your posts now. Follow back to see theirs.")
+                }
+                if !sharing {
+                    Section {
+                        Text("Your followers only see rounds and sessions you share, and you haven't turned on auto-share.")
+                            .foregroundStyle(.secondary)
+                        Button("Share my past week and new rounds") { startSharing() }
+                    } footer: {
+                        Text("Turns on auto-share for rounds and practice sessions in Settings, starting a week back.")
+                    }
+                }
             }
             if let errorMessage {
                 Text(errorMessage).foregroundStyle(.red)
@@ -266,10 +292,32 @@ struct FollowRequestsView: View {
         .refreshable { requests = (try? await social.followRequests()) ?? requests }
     }
 
+    @ViewBuilder private func followBackButton(_ golfer: GolferSummary) -> some View {
+        switch followBack[golfer.id] ?? FollowState.none {
+        case .none:
+            Button("Follow back") {
+                Task {
+                    do {
+                        followBack[golfer.id] = try await social.follow(golfer.id)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        case .requested:
+            Text("Requested").font(.subheadline).foregroundStyle(.secondary)
+        case .following:
+            Text("Following").font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
     private func respond(_ golfer: GolferSummary, approve: Bool) async {
         do {
             if approve {
                 try await social.approve(golfer.id)
+                followBack[golfer.id] = (try? await social.followState(with: golfer.id)) ?? FollowState.none
+                approved.append(golfer)
             } else {
                 try await social.removeFollower(golfer.id)
             }
@@ -277,6 +325,12 @@ struct FollowRequestsView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func startSharing() {
+        AutoShare.turnOnAll()
+        sharing = true
+        Task { await social.autoShare(context: context) }
     }
 }
 

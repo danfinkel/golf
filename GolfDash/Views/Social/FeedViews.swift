@@ -16,6 +16,7 @@ struct FeedView: View {
     @State private var reachedEnd = false
     @State private var loadError: String?
     @State private var requests: [GolferSummary] = []
+    @State private var showingRequests = false
     @State private var reporting: FeedItem?
     @State private var sharing: LocalActivity?
     /// How many golfers you follow; nil until loaded. At zero the feed
@@ -92,6 +93,8 @@ struct FeedView: View {
         .scrollContentBackground(.hidden)
         .refreshable { await reload() }
         .task { if items.isEmpty { await reload() } }
+        // Following or approving someone changes what the feed holds.
+        .onChange(of: social.followsVersion) { Task { await reload() } }
         .onAppear {
             refreshUnshared()
             // Back from Find golfers: drop the prompt once you follow someone.
@@ -113,8 +116,8 @@ struct FeedView: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !requests.isEmpty {
-                    NavigationLink {
-                        FollowRequestsView(requests: $requests)
+                    Button {
+                        showingRequests = true
                     } label: {
                         Image(systemName: "person.crop.circle.badge.questionmark")
                             .overlay(alignment: .topTrailing) {
@@ -129,6 +132,11 @@ struct FeedView: View {
                     .accessibilityLabel("\(requests.count) follow requests")
                 }
             }
+        }
+        // Kept off the toolbar button, which disappears once the last
+        // request is answered, so the screen stays open for Follow back.
+        .navigationDestination(isPresented: $showingRequests) {
+            FollowRequestsView(requests: $requests)
         }
         .sheet(item: $reporting) { item in
             ReportSheet(target: .post(item.id), subject: "this post by @\(item.username)")
