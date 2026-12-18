@@ -42,14 +42,6 @@ jobs:
         working-directory: Packages/TrackManKit
         run: swift test
 
-      - name: Start booting a simulator
-        # Booting takes minutes on these runners. It runs in the background
-        # while packages download, which needs network more than CPU.
-        run: |
-          udid=$(scripts/ci/pick_simulator.sh)
-          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
-          (xcrun simctl boot "$udid" > /tmp/simulator-boot.log 2>&1 &)
-
       - name: Generate the Xcode project
         run: |
           # The release binary takes seconds; brew took 6 minutes.
@@ -86,8 +78,14 @@ jobs:
           done
           exit 1
 
-      - name: Wait for the simulator
-        run: xcrun simctl bootstatus "$SIMULATOR" -b
+      - name: Boot a simulator
+        # Takes several minutes on these runners. It runs on its own: booting
+        # in the background starved the package download of network.
+        run: |
+          udid=$(scripts/ci/pick_simulator.sh)
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b > /dev/null
 
       - name: Build the app and run the acceptance tests
         run: |
