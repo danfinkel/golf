@@ -71,20 +71,24 @@ and club delivery. Share puts a round on the feed.
 
 ### Practice: how did my session go
 
-- **Routines**: drills with targets, graded from a session (see
-  [Practice routines](#practice-routines)).
-- **Clubs**: club gapping from practice. Median carry and the middle half
+- **Next range session**: the routine you're working on, its drill count
+  and last score. Start opens its drills in order and grades a session
+  against it; Switch routine picks another, or a ready-made one (see
+  [Practice routines](#practice-routines)). It defaults to the routine you
+  graded last.
+- **My yardages**: median carry for every club, longest first. Tap it for
+  club gapping from practice: median carry and the middle half
   of shots per club, gaps flagged as overlapping, tight, good or wide, and
   the least consistent club. Tap any club, driver included, for its carry,
   ball and club speed, smash, launch, spin, carry trend and dispersion.
   The driver's page links to range vs course.
-- **Analyze**: the deep dive. Pick sessions, then a study (path, speed,
+- **Compare**, beside the sessions: the deep dive. Pick sessions, then a study (path, speed,
   strike, shape) for one club or all of them. Numbers and charts are
   computed in code; on iOS 26 with Apple Intelligence a coach writes a read
   of each study and answers typed questions by calling the same analysis
   functions as tools, so it never makes up a number.
-- **Every session**, newest first and grouped by month, with its routine
-  grade. A session's page shows the strike spread on the face, a routine
+- **Every session**, newest first and grouped by month, with the routine
+  graded from it and its score. A session's page shows the strike spread on the face, a routine
   grade (or "Grade against a routine"), Ask the coach, and every shot; tap
   a shot to replay its ball flight from behind, the side or above.
 

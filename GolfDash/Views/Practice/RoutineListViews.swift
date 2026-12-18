@@ -2,9 +2,15 @@ import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// Your routines, then ready-made ones to add.
+/// Your routines, then ready-made ones to add. With `onPick` it chooses
+/// the routine for your next range session instead: tapping a routine, or
+/// adding a ready-made one, picks it and closes.
 struct RoutinesView: View {
+    /// The routine already picked, marked with a check.
+    var pickedID: UUID?
+    var onPick: ((StoredRoutine) -> Void)?
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
     @State private var creating = false
@@ -24,12 +30,24 @@ struct RoutinesView: View {
                     }
                 } else {
                     ForEach(routines) { routine in
-                        NavigationLink {
-                            RoutineDetailView(routine: routine)
-                        } label: {
-                            RoutineRowCard(routine: routine, runs: runs.filter { $0.routineID == routine.id })
+                        let card = RoutineRowCard(routine: routine, runs: runs.filter { $0.routineID == routine.id },
+                                                  picked: onPick != nil && routine.id == pickedID)
+                        if let onPick {
+                            Button {
+                                onPick(routine)
+                                dismiss()
+                            } label: {
+                                card
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            NavigationLink {
+                                RoutineDetailView(routine: routine)
+                            } label: {
+                                card
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 Button {
@@ -43,13 +61,13 @@ struct RoutinesView: View {
 
                 SectionTitle("Ready-made")
                 ForEach(DrillLibrary.routines) { template in
-                    TemplateCard(template: template) { add(template) }
+                    TemplateCard(template: template, addLabel: onPick == nil ? "Add to my routines" : "Use this routine") { add(template) }
                 }
             }
             .padding()
         }
         .background(Theme.ground.ignoresSafeArea())
-        .navigationTitle("Routines")
+        .navigationTitle(onPick == nil ? "Routines" : "Choose a routine")
         .sheet(isPresented: $creating) {
             RoutineEditorView(routine: nil)
                 .themed()
@@ -74,13 +92,19 @@ struct RoutinesView: View {
         let routine = StoredRoutine(name: template.name, drills: template.drills.map { $0.copy() })
         context.insert(routine)
         try? context.save()
-        added = routine
+        if let onPick {
+            onPick(routine)
+            dismiss()
+        } else {
+            added = routine
+        }
     }
 }
 
 private struct RoutineRowCard: View {
     let routine: StoredRoutine
     let runs: [StoredRoutineRun]
+    var picked = false
 
     var body: some View {
         let drills = routine.drills
@@ -89,6 +113,10 @@ private struct RoutineRowCard: View {
         DashboardCard(title: routine.name,
                       subtitle: "\(drills.count) \(drills.count == 1 ? "drill" : "drills"), \(shots) balls",
                       headline: Format.percent(graded.last?.score)) {
+            if picked {
+                Label("Your next range session", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.pine)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(drills.prefix(4).enumerated()), id: \.offset) { index, drill in
                     Text("\(index + 1). \(drill.name) · \(drill.summary)")
@@ -108,6 +136,7 @@ private struct RoutineRowCard: View {
 
 private struct TemplateCard: View {
     let template: RoutineTemplate
+    var addLabel = "Add to my routines"
     let onAdd: () -> Void
 
     var body: some View {
@@ -122,7 +151,7 @@ private struct TemplateCard: View {
                             .multilineTextAlignment(.trailing)
                     }
                 }
-                Button("Add to my routines", action: onAdd)
+                Button(addLabel, action: onAdd)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .padding(.top, 4)
