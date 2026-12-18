@@ -70,13 +70,21 @@ jobs:
           restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Download Swift packages
+        # Retried: the runners' network sometimes drops a clone.
         run: |
-          set -o pipefail
-          xcodebuild -resolvePackageDependencies \
-            -project GolfDash.xcodeproj \
-            -scheme GolfDash \
-            -clonedSourcePackagesDirPath .spm \
-            | tail -20
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies \
+                 -project GolfDash.xcodeproj \
+                 -scheme GolfDash \
+                 -clonedSourcePackagesDirPath .spm > /tmp/resolve.log 2>&1; then
+              tail -12 /tmp/resolve.log
+              exit 0
+            fi
+            echo "Attempt $attempt failed:"
+            grep -E 'error|fatal' /tmp/resolve.log | head -10
+            sleep 20
+          done
+          exit 1
 
       - name: Wait for the simulator
         run: xcrun simctl bootstatus "$SIMULATOR" -b
