@@ -149,7 +149,8 @@ struct LatestSessionCard: View {
             title: "Latest session",
             subtitle: [Metrics.kindLabel(session.kind ?? session.typename),
                        session.date.formatted(.dateTime.weekday(.abbreviated).month().day())].joined(separator: " · "),
-            headline: "\(session.strokeCount ?? 0)"
+            headline: "\(session.strokeCount ?? 0)",
+            kind: .practice
         ) {
             HStack {
                 Text("shots").font(.caption).foregroundStyle(.secondary)
@@ -406,9 +407,11 @@ struct LatestRoundCard: View {
     var body: some View {
         DashboardCard(
             title: "Latest round",
-            subtitle: [round.courseName, round.date.formatted(.dateTime.month().day()), round.holesPlayed.map { "\($0) holes" }]
+            subtitle: [round.courseName, round.date.formatted(.dateTime.month().day()),
+                       round.holesPlayed.map { "\($0) holes" }, round.yardageLabel]
                 .compactMap { $0 }.joined(separator: " · "),
-            headline: score
+            headline: score,
+            kind: .round
         ) {
             HStack {
                 miniStat("Putts", round.putts.map { "\($0)" })

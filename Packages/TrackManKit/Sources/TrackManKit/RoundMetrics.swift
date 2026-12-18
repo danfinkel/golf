@@ -42,6 +42,19 @@ public enum RoundMetrics {
         let values = holes.compactMap { $0[keyPath: key] }.filter { $0 > 0 }
         return values.isEmpty ? nil : values.reduce(0, +)
     }
+
+    /// Total length of the holes played, in yards: every hole with a score,
+    /// at the length of the tees played. Nil when no played hole has a length.
+    public static func yardsPlayed(_ holes: [Scorecard.Hole]) -> Int? {
+        let meters = holes.filter { ($0.grossScore ?? 0) > 0 }.compactMap(\.distance).filter { $0 > 0 }
+        guard !meters.isEmpty else { return nil }
+        return Int(Units.yards(fromMeters: meters.reduce(0, +)).rounded())
+    }
+
+    /// "6,412 yds"
+    public static func yardageLabel(_ yards: Int) -> String {
+        "\(yards.formatted(.number.grouping(.automatic))) yds"
+    }
 }
 
 /// One club's averages for a set of shots, in display units.

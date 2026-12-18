@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The five tabs of the signed-in app.
 enum AppTab: Hashable, CaseIterable {
-    case home, practice, rounds, progress, feed
+    case home, rounds, practice, progress, feed
 }
 
 /// Which tab is showing, and the standard tab bar behaviour SwiftUI leaves
