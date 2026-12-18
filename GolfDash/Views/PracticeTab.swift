@@ -2,14 +2,19 @@ import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// The Practice tab: routines, clubs and the deep dive on top, then every
-/// practice session, newest first, so any session is two taps away.
+/// The Practice tab. Each part shows its own content so it explains itself:
+/// the routine for your next range session, your yardages by club, then
+/// every practice session, newest first, with Compare to study several.
 struct PracticeTab: View {
     @EnvironmentObject private var sync: SyncService
     @Query(sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
+    @AppStorage(NextRoutine.storageKey) private var nextRoutineID = ""
     @State private var showAnalyze = false
+    @State private var choosingRoutine = false
+    @State private var openedRoutine: StoredRoutine?
+    @State private var showYardages = false
 
     private var sessions: [StoredActivity] { activities.filter { ($0.strokeCount ?? 0) > 0 } }
 
@@ -26,60 +31,72 @@ struct PracticeTab: View {
         return grouped.keys.sorted(by: >).map { MonthGroup(month: $0, sessions: grouped[$0] ?? []) }
     }
 
-    /// The latest graded score per session, to show beside it.
-    private var scores: [String: Double] {
-        var result: [String: Double] = [:]
-        for run in runs { if let score = run.score { result[run.activityID] = score } }
+    /// The latest graded run per session, to show beside it.
+    private var gradedRuns: [String: StoredRoutineRun] {
+        var result: [String: StoredRoutineRun] = [:]
+        for run in runs where run.score != nil { result[run.activityID] = run }
         return result
     }
 
-    private var routinesDetail: String {
-        if let latest = runs.last(where: { $0.score != nil }), let score = Format.percent(latest.score) {
-            return "Last graded: \(latest.routineName), \(score)"
-        }
-        if routines.isEmpty { return "Drills with targets, graded from a session" }
-        return "\(routines.count) \(routines.count == 1 ? "routine" : "routines")"
+    private var nextRoutine: StoredRoutine? {
+        NextRoutine.resolve(pickedID: nextRoutineID, routines: routines, runs: runs)
     }
 
     var body: some View {
         NavigationStack {
-            let scores = self.scores
+            let gradedRuns = self.gradedRuns
+            let nextRoutine = self.nextRoutine
+            let months = self.months
             List {
                 Section {
                     SyncStatusView(sync: sync)
                         .listRowBackground(Color.clear)
                 }
                 Section {
-                    NavigationLink {
-                        RoutinesView()
-                    } label: {
-                        toolRow("Routines", routinesDetail, systemImage: "checklist.checked")
-                    }
-                    NavigationLink {
-                        ClubsView()
-                    } label: {
-                        toolRow("Clubs", "Carry, gaps and dispersion for every club", systemImage: "bag.fill")
-                    }
+                    NextSessionCard(
+                        routine: nextRoutine,
+                        lastRun: nextRoutine.flatMap { routine in runs.last { $0.routineID == routine.id && $0.score != nil } },
+                        onStart: { openedRoutine = nextRoutine },
+                        onSwitch: { choosingRoutine = true })
                     Button {
-                        showAnalyze = true
+                        showYardages = true
                     } label: {
-                        HStack {
-                            toolRow("Analyze", "Study path, speed, strike or ball flight across sessions",
-                                    systemImage: "sparkle.magnifyingglass")
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
+                        YardagesCard()
                     }
                     .buttonStyle(.plain)
                 }
+                .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
                 if sessions.isEmpty {
-                    Text("No practice sessions yet. Hit some balls on TrackMan, then pull down to refresh.")
-                        .foregroundStyle(.secondary)
+                    Section("Sessions") {
+                        Text("No practice sessions yet. Hit some balls on TrackMan, then pull down to refresh.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 ForEach(months) { group in
-                    Section(group.month.formatted(.dateTime.month(.wide).year())) {
+                    Section {
                         ForEach(group.sessions) { session in
                             NavigationLink(value: PracticeSessionRoute(activityID: session.id)) {
-                                PracticeSessionRow(session: session, score: scores[session.id])
+                                PracticeSessionRow(session: session, run: gradedRuns[session.id])
+                            }
+                        }
+                    } header: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(group.month.formatted(.dateTime.month(.wide).year()))
+                            Spacer()
+                            if group.id == months.first?.id {
+                                Button {
+                                    showAnalyze = true
+                                } label: {
+                                    Label("Compare", systemImage: "sparkle.magnifyingglass")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.pine)
+                                }
+                                .buttonStyle(.borderless)
+                                .textCase(nil)
+                                .accessibilityHint("Study path, speed, strike or ball flight across sessions")
                             }
                         }
                     }
@@ -90,38 +107,42 @@ struct PracticeTab: View {
             .navigationDestination(for: PracticeSessionRoute.self) { route in
                 PracticeSessionPage(activityID: route.activityID)
             }
+            .navigationDestination(item: $openedRoutine) { routine in
+                RoutineDetailView(routine: routine)
+            }
+            .navigationDestination(isPresented: $showYardages) {
+                ClubsView()
+            }
             .refreshesFromTrackMan()
             .navigationTitle("Practice")
             .settingsButton()
             .tabRoot()
+            .sheet(isPresented: $choosingRoutine) {
+                NavigationStack {
+                    RoutinesView(pickedID: nextRoutine?.id) { routine in
+                        nextRoutineID = routine.id.uuidString
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { choosingRoutine = false }
+                        }
+                    }
+                }
+                .themed()
+            }
             .fullScreenCover(isPresented: $showAnalyze) {
                 DeepDiveFlow()
                     .themed()
             }
         }
     }
-
-    private func toolRow(_ title: String, _ detail: String, systemImage: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: systemImage)
-                .font(.title3)
-                .foregroundStyle(Theme.pine)
-                .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).foregroundStyle(Theme.ink)
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .contentShape(Rectangle())
-    }
 }
 
-/// One session in the Practice list: date, kind, shots, and its grade if a
-/// routine was graded from it.
+/// One session in the Practice list: date, kind, shots, and the routine
+/// and grade if one was graded from it.
 struct PracticeSessionRow: View {
     let session: StoredActivity
-    var score: Double?
+    var run: StoredRoutineRun?
 
     var body: some View {
         HStack {
@@ -134,10 +155,13 @@ struct PracticeSessionRow: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(session.strokeCount ?? 0) shots").monospacedDigit().foregroundStyle(.secondary)
-                if let score, let text = Format.percent(score) {
-                    Label(text, systemImage: "checklist.checked")
-                        .font(.footnote.weight(.semibold))
+                if let run, let score = Format.percent(run.score) {
+                    Text("\(run.routineName) \(score)")
+                        .font(.caption.weight(.bold))
+                        .lineLimit(1)
                         .foregroundStyle(Theme.pine)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Theme.pine.opacity(0.12), in: Capsule())
                 }
             }
         }
