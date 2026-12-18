@@ -181,6 +181,9 @@ struct RoundDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 header
+                if round.isFinished {
+                    RoundSummaryCard(round: round)
+                }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     StatTile(label: "Putts", value: round.putts.map { "\($0)" } ?? "–",
                              detail: perHole(round.putts).map { "\($0) per hole" })
