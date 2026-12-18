@@ -128,6 +128,11 @@ public struct FaceStrikeSpread: Sendable, Equatable {
         averageMiss = strikes.map { ($0.toe * $0.toe + $0.high * $0.high).squareRoot() }.reduce(0, +) / n
     }
 
+    /// Radius of the 1-sigma circle around the average strike, mm: the
+    /// root of both spreads squared together. For an even, round scatter
+    /// about 63% of strikes land inside it.
+    public var sigmaRadius: Double { (spreadToe * spreadToe + spreadHigh * spreadHigh).squareRoot() }
+
     public var centeredShare: Double { Double(centered) / Double(count) }
 
     /// "45% centered".
