@@ -196,7 +196,12 @@ struct RoundDetailView: View {
                 AskCoachButton(subject: .round(round))
                 let strokes = StrokesGained.analyze([round.holes], against: baseline)
                 if strokes.holes > 0 {
-                    StrokesGainedCard(report: strokes, perRound: true)
+                    NavigationLink {
+                        RoundStrokesView(report: strokes, title: round.courseName ?? "Round")
+                    } label: {
+                        StrokesGainedCard(report: strokes, perRound: true, showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
                 roundStrikes
                 HoleListCard(holes: round.holes, courseName: round.courseName)

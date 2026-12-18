@@ -45,6 +45,26 @@ final class StrokesGainedTests: XCTestCase {
     }
 
     /// Putts tracked as shots, ending in the cup, plus a chip from 30 yards.
+    /// Each stroke lands in the range it started from: the 400 yard drive,
+    /// the 150 yard approach (lower edge of 150–200) and the 20 foot putts.
+    func testDistanceRanges() {
+        let hole = Scorecard.Hole(holeNumber: 1, par: 4, distance: 400 * m, grossScore: 4, putts: 2,
+                                  greenInRegulation: true,
+                                  shots: [shot(1, from: "Tee", to: "Fairway", leftYards: 150),
+                                          shot(2, from: "Fairway", to: "Green", leftYards: 20.0 / 3)])
+        let report = StrokesGained.analyze([[hole]])
+        XCTAssertEqual(report.distances(.driving).map(\.label), ["350–425 yd"])
+        XCTAssertEqual(report.distances(.approach).map(\.label), ["150–200 yd"])
+        XCTAssertEqual(report.distances(.putting).map(\.label), ["20–40 ft"])
+        XCTAssertTrue(report.distances(.shortGame).isEmpty)
+        let approach = report.distances(.approach)[0]
+        XCTAssertEqual(approach.shots, 1)
+        XCTAssertEqual(approach.strokes, 2.945 - 1.87 - 1, accuracy: 0.001)
+        XCTAssertEqual(approach.perShot, approach.strokes, accuracy: 1e-12)
+        XCTAssertEqual(approach.per18, approach.strokes * 18, accuracy: 1e-9)
+        assertAddsUp(report)
+    }
+
     func testTrackedPuttsAndShortGame() {
         let hole = Scorecard.Hole(holeNumber: 2, par: 4, distance: 380 * m, grossScore: 5, putts: 2,
                                   greenInRegulation: false,
@@ -206,6 +226,12 @@ final class StrokesGainedTests: XCTestCase {
         XCTAssertEqual(explained, report.totalPer18, accuracy: 1e-9, "categories + penalties", file: file, line: line)
         XCTAssertLessThanOrEqual(report.penaltiesPer18, 0, file: file, line: line)
         XCTAssertFalse(report.totalPer18.isNaN || report.penaltiesPer18.isNaN, file: file, line: line)
+        // Each part's distance ranges add up to the part.
+        for gain in report.categories {
+            let ranges = report.distances(gain.category)
+            XCTAssertEqual(ranges.map(\.strokes).reduce(0, +), gain.strokes, accuracy: 1e-9, "\(gain.category) ranges", file: file, line: line)
+            XCTAssertEqual(ranges.map(\.shots).reduce(0, +), gain.shots, "\(gain.category) range shots", file: file, line: line)
+        }
     }
 
     /// The bug behind "nonsense" penalties: a shot's final lie and the next
