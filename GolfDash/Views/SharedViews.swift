@@ -56,12 +56,16 @@ struct DashboardCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: kind == nil ? .firstTextBaseline : .center) {
-                if let kind {
-                    ActivityKindIcon(kind: kind, size: 36)
-                }
+            HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundStyle(Theme.ink)
+                    Group {
+                        if let kind {
+                            Text("\(kind.glyph) \(title)")
+                        } else {
+                            Text(title)
+                        }
+                    }
+                    .font(.headline).foregroundStyle(Theme.ink)
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -237,17 +241,12 @@ enum ActivityKind {
     }
 }
 
-/// A small tinted tile with the round or practice mark, to lead a row or card.
-struct ActivityKindIcon: View {
-    let kind: ActivityKind
-    var size: CGFloat = 28
-
-    var body: some View {
-        Image(systemName: kind.symbol)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(kind.tint)
-            .frame(width: size, height: size)
-            .background(kind.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityLabel(kind.label)
+extension ActivityKind {
+    /// The mark as a small tinted glyph inside a line of text, so a row
+    /// keeps its full width: `Text("\(ActivityKind.round.glyph) Pine Hills")`.
+    var glyph: Text {
+        Text(Image(systemName: symbol))
+            .font(.caption)
+            .foregroundStyle(tint)
     }
 }

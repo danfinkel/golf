@@ -91,10 +91,9 @@ struct RoundRow: View {
     var handicapStatus: HandicapRounds.Status? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
-            ActivityKindIcon(kind: .round)
+        HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(round.courseName ?? "Course round").foregroundStyle(Theme.ink)
+                Text("\(ActivityKind.round.glyph) \(round.courseName ?? "Course round")").foregroundStyle(Theme.ink)
                 Text([round.date.formatted(.dateTime.weekday().month().day()), round.holesPlayed.map { "\($0) holes" },
                       round.yardageLabel, round.teeName.map { "\($0) tees" }]
                     .compactMap { $0 }.joined(separator: " · "))
@@ -584,10 +583,9 @@ struct SessionRowLabel: View {
     let session: StoredActivity
 
     var body: some View {
-        HStack(spacing: 12) {
-            ActivityKindIcon(kind: .practice)
+        HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(Metrics.kindLabel(session.kind ?? session.typename))
+                Text("\(ActivityKind.practice.glyph) \(Metrics.kindLabel(session.kind ?? session.typename))")
                 Text(session.date, format: .dateTime.hour().minute())
                     .font(.footnote).foregroundStyle(.secondary)
             }
