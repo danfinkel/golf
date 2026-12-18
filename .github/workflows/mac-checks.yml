@@ -38,17 +38,17 @@ jobs:
           sudo xcode-select -s "$latest/Contents/Developer"
           xcodebuild -version
 
+      - name: TrackManKit unit tests
+        working-directory: Packages/TrackManKit
+        run: swift test
+
       - name: Start booting a simulator
-        # Booting takes minutes on these runners, so it runs in the
-        # background while the unit tests and the project setup run.
+        # Booting takes minutes on these runners. It runs in the background
+        # while packages download, which needs network more than CPU.
         run: |
           udid=$(scripts/ci/pick_simulator.sh)
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
           (xcrun simctl boot "$udid" > /tmp/simulator-boot.log 2>&1 &)
-
-      - name: TrackManKit unit tests
-        working-directory: Packages/TrackManKit
-        run: swift test
 
       - name: Generate the Xcode project
         run: |
@@ -68,6 +68,15 @@ jobs:
           path: .spm
           key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml') }}
           restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Download Swift packages
+        run: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies \
+            -project GolfDash.xcodeproj \
+            -scheme GolfDash \
+            -clonedSourcePackagesDirPath .spm \
+            | tail -20
 
       - name: Wait for the simulator
         run: xcrun simctl bootstatus "$SIMULATOR" -b

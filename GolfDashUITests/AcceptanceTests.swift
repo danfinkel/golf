@@ -43,21 +43,26 @@ final class AcceptanceTests: XCTestCase {
             snapshot(tab)
         }
 
-        // A round's page: the first row in Rounds.
+        // A round's page: the first round in the list (its row says "18 holes").
         tabBar.buttons["Rounds"].tap()
         settle()
-        let firstRow = app.cells.element(boundBy: 0)
-        if firstRow.waitForExistence(timeout: 10) {
-            firstRow.tap()
-            settle(2)
-            assertRunning(after: "opening a round")
-            snapshot("Round")
-            app.swipeUp()
-            settle()
-            snapshot("Round, scrolled")
-        } else {
-            XCTFail("Rounds has no rows on sample data")
+        let holes = NSPredicate(format: "label CONTAINS ' holes'")
+        var round = app.buttons.matching(holes).firstMatch
+        if !round.waitForExistence(timeout: 5) {
+            round = app.cells.containing(.staticText, identifier: nil).matching(holes).firstMatch
         }
+        XCTAssertTrue(round.waitForExistence(timeout: 10), "Rounds has no rounds on sample data")
+        round.tap()
+        settle(2)
+        assertRunning(after: "opening a round")
+        XCTAssertTrue(app.navigationBars.buttons["Rounds"].waitForExistence(timeout: 10),
+                      "Tapping a round didn't open its page")
+        snapshot("Round")
+        app.swipeUp()
+        settle()
+        snapshot("Round, scrolled")
+        app.navigationBars.buttons["Rounds"].tap()
+        settle()
 
         // Settings, from the button at the top right of every tab.
         tabBar.buttons["Home"].tap()
