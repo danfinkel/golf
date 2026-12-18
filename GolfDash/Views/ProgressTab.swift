@@ -3,7 +3,7 @@ import SwiftUI
 import TrackManKit
 
 /// The Progress tab: am I getting better? Handicap, where strokes go,
-/// trends, driving and practice against scoring, all under one time frame.
+/// trends, approach proximity, driving and practice against scoring, all under one time frame.
 struct ProgressTab: View {
     @EnvironmentObject private var sync: SyncService
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
@@ -70,6 +70,11 @@ struct ProgressTab: View {
                             }
                         }
                         .buttonStyle(.plain)
+
+                        SectionTitle("Approach")
+                        ApproachProximityCard(report: ApproachProximity.analyze(rounds.map(\.holes)),
+                                              overall: window == .all ? nil : ApproachProximity.analyze(finished.map(\.holes)),
+                                              window: window)
 
                         SectionTitle("Driving")
                         NavigationLink {
