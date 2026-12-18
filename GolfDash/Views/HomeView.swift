@@ -130,20 +130,7 @@ struct HomeView: View {
                 PracticeSessionPage(activityID: route.activityID)
             }
             .navigationTitle(session.displayName.map { "Hi, \($0)" } ?? "Home")
-            .toolbar {
-                // A small wordmark on Home only; the other tabs keep plain titles.
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 8) {
-                        AppMark()
-                            .frame(width: 26, height: 26)
-                        Text("D-Plane")
-                            .font(Theme.display(.headline))
-                            .foregroundStyle(Theme.ink)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                }
-            }
+            .modifier(HomeMasthead())
             .refreshable { await sync.sync(session: session, context: context) }
             .settingsButton()
             .tabRoot()
@@ -444,5 +431,39 @@ struct LatestRoundCard: View {
             Text(value ?? "–").font(Theme.score(.title3)).foregroundStyle(Theme.ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Home's masthead: the app icon and "D-Plane" at the top left, across from
+/// Settings. Only Home has it; the other tabs keep plain titles. On iOS 26
+/// the top bar would wrap it in a glass button, so that background is hidden.
+private struct HomeMasthead: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) { Wordmark() }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) { Wordmark() }
+            }
+        }
+    }
+
+    private struct Wordmark: View {
+        var body: some View {
+            HStack(spacing: 8) {
+                AppMark()
+                    .frame(width: 26, height: 26)
+                Text("D-Plane")
+                    .font(Theme.display(.headline))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        }
     }
 }
