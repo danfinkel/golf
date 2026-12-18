@@ -10,7 +10,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
-            BallFlightMark()
+            AppMark()
                 .frame(width: 120, height: 120)
                 .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
             Text("D-Plane")
