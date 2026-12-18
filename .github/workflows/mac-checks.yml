@@ -1,51 +1,169 @@
 name: Mac checks
 
-# The TrackManKit tests and the iOS simulator build need GitHub's macOS
-# runners, which often went unassigned in Dec 2026. Until they are reliable
-# these run only on demand: Actions > Mac checks > Run workflow, on any branch.
-# To run them on every PR again, move these jobs back into checks.yml.
+# Off-device acceptance testing, on every pull request: TrackManKit's unit
+# tests, a build of the app, and the acceptance tests (GolfDashUITests) on an
+# iPhone simulator. The screenshots they take are posted on the PR.
+# See docs/testing.md.
+#
+# GitHub's arm64 macOS runners often went unassigned in Dec 2026, so this
+# uses the Intel pool by default. To switch without a code change, set the
+# repository variable MAC_RUNNER (Settings > Secrets and variables > Actions >
+# Variables), e.g. to macos-26.
 
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
-jobs:
-  trackmankit:
-    name: TrackManKit tests
-    # macOS 26 is GitHub's current macOS image; macos-15 jobs went unassigned
-    # for lack of runners (Dec 2026).
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Swift tests
-        working-directory: Packages/TrackManKit
-        run: swift test
+concurrency:
+  group: mac-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
-  app:
-    name: Build the iOS app
-    # macOS 26 is GitHub's current macOS image; macos-15 jobs went unassigned
-    # for lack of runners (Dec 2026).
-    runs-on: macos-26
-    timeout-minutes: 45
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: iOS build and acceptance tests
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
       - name: Use the newest Xcode (FoundationModels needs the iOS 26 SDK)
         run: |
-          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          latest=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
           echo "Using $latest"
           sudo xcode-select -s "$latest/Contents/Developer"
           xcodebuild -version
+
+      - name: TrackManKit unit tests
+        working-directory: Packages/TrackManKit
+        run: swift test
+
       - name: Generate the Xcode project
         run: |
-          brew install xcodegen
+          # The release binary takes seconds; brew took 6 minutes.
+          if curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+             && unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-release; then
+            export PATH="/tmp/xcodegen-release/xcodegen/bin:$PATH"
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
           xcodegen generate
-      - name: Build for the simulator
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: .spm
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Download Swift packages
+        # Retried: the runners' network sometimes drops a clone.
         run: |
-          xcodebuild build \
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies \
+                 -project GolfDash.xcodeproj \
+                 -scheme GolfDash \
+                 -clonedSourcePackagesDirPath .spm > /tmp/resolve.log 2>&1; then
+              tail -12 /tmp/resolve.log
+              exit 0
+            fi
+            echo "Attempt $attempt failed:"
+            grep -E 'error|fatal' /tmp/resolve.log | head -10
+            sleep 20
+          done
+          exit 1
+
+      - name: Boot a simulator
+        # Takes several minutes on these runners. It runs on its own: booting
+        # in the background starved the package download of network.
+        run: |
+          udid=$(scripts/ci/pick_simulator.sh)
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+
+      - name: Build the app and run the acceptance tests
+        run: |
+          mkdir -p build
+          set -o pipefail
+          # The full log goes to build/xcodebuild.log; the console shows progress.
+          xcodebuild test \
             -project GolfDash.xcodeproj \
             -scheme GolfDash \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination "id=$SIMULATOR" \
             -configuration Debug \
+            -clonedSourcePackagesDirPath .spm \
+            -resultBundlePath build/Acceptance.xcresult \
             CODE_SIGNING_ALLOWED=NO \
-            | tail -200
-          exit ${PIPESTATUS[0]}
+            2>&1 | tee build/xcodebuild.log \
+            | { grep --line-buffered -E '(error:|Fetching|Resolved source packages|^Ld |Test Case .* (passed|failed)|Executed|\*\* .* \*\*)' || true; }
+
+      - name: Show compile errors
+        if: failure() || cancelled()
+        run: |
+          grep -E 'error:' build/xcodebuild.log | sort -u | head -60 || true
+          echo "Last 80 lines of the build log:"
+          tail -80 build/xcodebuild.log || true
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          if [ -d build/Acceptance.xcresult ]; then
+            scripts/ci/export_screenshots.sh build/Acceptance.xcresult build/screenshots
+          fi
+          mkdir -p build/screenshots
+          echo "## Acceptance screenshots" >> "$GITHUB_STEP_SUMMARY"
+          ls build/screenshots | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-screenshots
+          path: build/screenshots
+          if-no-files-found: ignore
+
+      - name: Upload the test results and build log
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-results
+          path: |
+            build/Acceptance.xcresult
+            build/xcodebuild.log
+          if-no-files-found: ignore
+
+  screenshots:
+    name: Post screenshots on the PR
+    needs: acceptance
+    # Same-repo PRs only: a fork's token can't write the comment.
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.acceptance.result != 'cancelled' && needs.acceptance.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: acceptance-screenshots
+          path: screenshots
+      - name: Publish the screenshots and comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p screenshots
+          scripts/ci/post_screenshots.sh screenshots \
+            "${{ github.event.pull_request.number }}" \
+            "${{ github.event.pull_request.head.sha }}" \
+            "${{ needs.acceptance.result }}"
+

@@ -340,11 +340,12 @@ cd Packages/TrackManKit && swift test     # logic tests, no simulator needed
 ```
 
 `supabase/tests/rls_test.sql` checks the row-level security rules against a
-plain Postgres. GitHub Actions runs the database tests on every pull request and on main
-(`.github/workflows/checks.yml`). The TrackManKit tests and a simulator
-build of the app need macOS runners, which have been unreliable, so they
-run only on demand (`.github/workflows/mac-checks.yml`: Actions > Mac
-checks > Run workflow). Run `swift test` locally before merging.
+plain Postgres. On every pull request GitHub Actions runs the database tests
+(`.github/workflows/checks.yml`) and, on a macOS runner, TrackManKit's tests,
+an iOS build and the acceptance tests in `GolfDashUITests`, which walk a fresh
+install through every tab on sample data and post a screenshot of each step
+on the PR (`.github/workflows/mac-checks.yml`). How to use and extend them:
+[docs/testing.md](docs/testing.md).
 
 Every merge to `main` is archived by Xcode Cloud and sent to the internal
 TestFlight group. `ci_scripts/ci_post_clone.sh` generates the project there;
@@ -366,6 +367,8 @@ setup is in [docs/app-store/xcode-cloud.md](docs/app-store/xcode-cloud.md).
 | `site/` | The landing page |
 | `design/AppIcon.svg` | Icon source (also the in-app mark, `BrandMark` in the asset catalog) |
 | `docs/screenshots` | The screenshots above |
+| `GolfDashUITests` | Acceptance tests run on every PR, with screenshots |
+| `scripts/ci` | Helpers for the Mac checks workflow |
 
 The project, target and bundle id keep the working name `GolfDash`, so an
 installed copy updates in place and stays signed in. The home-screen name,

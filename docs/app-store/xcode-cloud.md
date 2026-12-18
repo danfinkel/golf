@@ -76,6 +76,6 @@ and watch for a new build in Xcode > Report navigator > Cloud.
 
 ## Later, if wanted
 
-The same Xcode Cloud setup can replace `mac-checks.yml`: add a second
-workflow that starts on **Pull Request Changes** with a **Test** action for
-the TrackManKit tests and a **Build** action for the app.
+Pull requests are checked on GitHub before they reach `main`
+([docs/testing.md](../testing.md)). If GitHub's macOS runners stay
+unreliable, Xcode Cloud can run those tests instead: that guide says how.

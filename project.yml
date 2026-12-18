@@ -31,7 +31,10 @@ targets:
       - path: GolfDash/PrivacyInfo.xcprivacy
         buildPhase: resources
     # A shared scheme, so xcodebuild resolves Swift packages the way Xcode does.
-    scheme: {}
+    # Product > Test (⌘U) runs the acceptance tests in GolfDashUITests.
+    scheme:
+      testTargets:
+        - GolfDashUITests
     configFiles:
       Debug: Config/Social.xcconfig
       Release: Config/Social.xcconfig
@@ -77,3 +80,20 @@ targets:
         # signing works, installs just expire after 7 days.
         DEVELOPMENT_TEAM: ""
 
+  # Acceptance tests: a fresh install walked through the main screens on
+  # sample data, with a screenshot per step. CI runs them on every pull
+  # request (see docs/testing.md).
+  GolfDashUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - GolfDashUITests
+    dependencies:
+      - target: GolfDash
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.danfinkel.golfdash.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
