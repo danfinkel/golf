@@ -290,6 +290,12 @@ public enum StrokesBaseline {
         return tour + level(handicap: handicap) * extra(lie, yards: yards)
     }
 
+    /// Expected strokes for a whole hole from the tee. Par 3 tee shots are
+    /// approaches, so they start from the fairway table.
+    static func holeStart(par: Int, yards: Double, handicap: Double) -> Double {
+        par >= 4 ? expected(.tee, yards: yards, handicap: handicap) : expected(.fairway, yards: yards, handicap: handicap)
+    }
+
     typealias Table = [(Double, Double)]
 
     static let tee: Table = [
@@ -434,15 +440,56 @@ public struct CategoryHandicap: Sendable, Equatable, Identifiable {
     public var id: StrokeCategory { category }
 }
 
+/// How hard a round's course played, from TrackMan's course handicap and
+/// the handicap index it was worked out from.
+public struct CourseDifficulty: Sendable, Equatable {
+    /// TrackMan's 18-hole course handicap for the round's tees.
+    public let courseHandicap: Double
+    /// The handicap index going into the round.
+    public let index: Double
+
+    public init(courseHandicap: Double, index: Double) {
+        self.courseHandicap = courseHandicap
+        self.index = index
+    }
+
+    /// Strokes a golfer's typical round runs over their handicap: the
+    /// index is the best 8 of the last 20 differentials, so an everyday
+    /// round is about 3 strokes worse (USGA).
+    public static let typicalRoundAllowance = 3.0
+
+    /// Strokes per hole this course plays harder than its length alone
+    /// says, for the golfer of `index`: what that golfer typically scores
+    /// here (par plus course handicap plus the allowance) less what the
+    /// yardage tables expect of them. Nil without a hole to read.
+    func strokesPerHole(_ holes: [Scorecard.Hole]) -> Double? {
+        let played = holes.compactMap { hole -> (par: Int, meters: Double)? in
+            guard let par = hole.par, let meters = hole.distance, meters > 0,
+                  let score = hole.grossScore, score > 0 else { return nil }
+            return (par, meters)
+        }
+        guard !played.isEmpty else { return nil }
+        let share = Double(played.count) / 18
+        let typical = Double(played.map(\.par).reduce(0, +)) + (courseHandicap + Self.typicalRoundAllowance) * share
+        let tables = played.map { StrokesBaseline.holeStart(par: $0.par, yards: Units.yards(fromMeters: $0.meters), handicap: index) }
+            .reduce(0, +)
+        return (typical - tables) / Double(played.count)
+    }
+}
+
 /// Strokes gained turned into handicaps, which don't depend on the baseline.
 public struct HandicapEquivalents: Sendable, Equatable {
     /// Parts of the game with enough shots to read.
     public var categories: [CategoryHandicap] = []
     /// From penalty strokes per 18 against what a typical golfer takes;
-    /// nil with fewer than 9 holes.
+    /// nil with fewer than 9 holes or no penalty strokes.
     public var penalties: Double?
     /// The whole game, from the score against expected on the holes followed.
     public var total: Double?
+    /// Whether the handicaps allow for how hard the courses played, from
+    /// TrackMan's course handicaps. Without it they go by hole length alone
+    /// and read high on hard courses.
+    public var courseAdjusted = false
 
     /// The part of the game with the highest handicap.
     public var weakest: CategoryHandicap? { categories.max { $0.handicap < $1.handicap } }
@@ -461,6 +508,10 @@ public struct StrokesReport: Sendable, Equatable {
     public internal(set) var baseline: StrokesBaselineLevel = .tour
     /// The handicap each part of the game plays to.
     public internal(set) var handicaps = HandicapEquivalents()
+    /// Strokes the courses of the holes followed play harder than their
+    /// length says, for the golfer; 0 without course handicaps.
+    var courseStrokes = 0.0
+    var courseAdjusted = false
     public let rounds: Int
     public let holes: Int
     /// Holes that had tracked shots, followed or not. More than `holes` when
@@ -671,8 +722,12 @@ public enum StrokesGained {
     /// Strokes gained against a baseline (a tour pro unless another is
     /// given) plus supporting stats and the handicap each part of the game
     /// plays to, for a set of rounds (each a list of holes).
-    public static func analyze(_ rounds: [[Scorecard.Hole]], against baseline: StrokesBaselineLevel = .tour) -> StrokesReport {
-        let tour = report(rounds, handicap: StrokesBaseline.tourHandicap)
+    ///
+    /// `courses` lines up with `rounds`: how hard each round's course
+    /// played. Given, the handicaps allow for it; strokes gained doesn't.
+    public static func analyze(_ rounds: [[Scorecard.Hole]], against baseline: StrokesBaselineLevel = .tour,
+                               courses: [CourseDifficulty?] = []) -> StrokesReport {
+        let tour = report(rounds, handicap: StrokesBaseline.tourHandicap, courses: courses)
         let reference = report(rounds, handicap: StrokesBaseline.referenceHandicap)
         var result = baseline == .tour ? tour : report(rounds, handicap: baseline.handicap)
         result.baseline = baseline
@@ -683,12 +738,22 @@ public enum StrokesGained {
     /// The handicap each part of the game plays to. Strokes gained is linear
     /// in the baseline's level, so from the tour and reference baselines the
     /// handicap that would make each one zero follows exactly.
+    ///
+    /// With course handicaps, the strokes a course plays harder than its
+    /// length come back off the score before solving. Shared out between
+    /// the parts of the game in proportion to how much each grows with
+    /// handicap, they move every part, and the whole, by the same amount.
     static func handicaps(tour: StrokesReport, reference: StrokesReport) -> HandicapEquivalents {
+        let totalSlope = reference.totalPer18 - tour.totalPer18
+        let shift = tour.courseAdjusted && tour.holes > 0 && totalSlope > 0
+            ? (StrokesBaseline.referenceHandicap - StrokesBaseline.tourHandicap)
+                * tour.courseStrokes * 18 / Double(tour.holes) / totalSlope
+            : 0
         func solve(_ atTour: Double, _ atReference: Double, shots: Int) -> Double? {
             let slope = atReference - atTour
             // Too little to go on: a handful of tap-ins, say.
             guard shots > 0, slope > 0.01 * Double(shots) else { return nil }
-            return HandicapEquivalents.clamped(StrokesBaseline.handicap(level: -atTour / slope))
+            return HandicapEquivalents.clamped(StrokesBaseline.handicap(level: -atTour / slope) - shift)
         }
         let categories = zip(tour.categories, reference.categories).compactMap { pair -> CategoryHandicap? in
             let (low, high) = pair
@@ -697,13 +762,16 @@ public enum StrokesGained {
         let total = tour.holes > 0
             ? solve(tour.totalPer18, reference.totalPer18, shots: tour.holes)
             : nil
-        let penalties = tour.holes >= 9
+        let penalties = tour.holes >= 9 && tour.penaltyStrokes > 0
             ? HandicapEquivalents.clamped(StrokesBaseline.handicap(penaltiesPer18: Double(tour.penaltyStrokes) * 18 / Double(tour.holes)))
             : nil
-        return HandicapEquivalents(categories: categories, penalties: penalties, total: total)
+        return HandicapEquivalents(categories: categories, penalties: penalties, total: total,
+                                   courseAdjusted: tour.courseAdjusted)
     }
 
-    static func report(_ rounds: [[Scorecard.Hole]], handicap: Double) -> StrokesReport {
+    static func report(_ rounds: [[Scorecard.Hole]], handicap: Double, courses: [CourseDifficulty?] = []) -> StrokesReport {
+        var courseStrokes = 0.0
+        var courseAdjusted = false
         var byCategory: [StrokeCategory: (strokes: Double, shots: Int)] = [:]
         var holesCounted = 0
         var holesWithShots = 0
@@ -719,8 +787,10 @@ public enum StrokesGained {
         var parType: [Int: [Int]] = [:]
         var byDistance: [String: (strokes: Double, shots: Int)] = [:]
 
-        for holes in rounds {
+        for (roundIndex, holes) in rounds.enumerated() {
             var countedHere = false
+            let course = roundIndex < courses.count ? courses[roundIndex] : nil
+            let coursePerHole = course?.strokesPerHole(holes)
             for hole in holes {
                 if let par = hole.par, let score = hole.grossScore, score > 0 {
                     parType[par, default: []].append(score - par)
@@ -747,11 +817,12 @@ public enum StrokesGained {
                 countedHere = true
                 holesCounted += 1
                 let teeYards = Units.yards(fromMeters: length)
-                // Par 3 tee shots are approaches, so start them from the fairway table.
-                let holeStart = par >= 4
-                    ? StrokesBaseline.expected(.tee, yards: teeYards, handicap: handicap)
-                    : StrokesBaseline.expected(.fairway, yards: teeYards, handicap: handicap)
+                let holeStart = StrokesBaseline.holeStart(par: par, yards: teeYards, handicap: handicap)
                 totalGained += holeStart - Double(score)
+                if let coursePerHole {
+                    courseStrokes += coursePerHole
+                    courseAdjusted = true
+                }
                 for step in result.steps {
                     byCategory[step.category, default: (0, 0)].strokes += step.gained
                     byCategory[step.category, default: (0, 0)].shots += 1
@@ -802,7 +873,7 @@ public enum StrokesGained {
             return ParTypeScore(par: par, holes: values.count, averageToPar: Double(values.reduce(0, +)) / Double(max(values.count, 1)))
         }
 
-        return StrokesReport(
+        var result = StrokesReport(
             rounds: roundsCounted, holes: holesCounted, holesWithShots: holesWithShots,
             skipped: skipCounts.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }.map { SkippedHoles(reason: $0.key, holes: $0.value) },
             unknownLies: unknownLies.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key),
@@ -815,6 +886,9 @@ public enum StrokesGained {
             scrambles: scrambles, scrambleChances: scrambleChances, parTypes: parTypes,
             distances: distances
         )
+        result.courseStrokes = courseStrokes
+        result.courseAdjusted = courseAdjusted
+        return result
     }
 
     static let approachBands = ["50–100 yd", "100–150 yd", "150–200 yd", "200+ yd"]

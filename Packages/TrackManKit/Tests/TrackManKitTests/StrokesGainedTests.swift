@@ -650,8 +650,44 @@ final class StrokesGainedTests: XCTestCase {
             XCTAssertEqual(gain.strokes, 0, accuracy: 0.001, "\(category.category)")
         }
         XCTAssertEqual(handicaps.weakest?.handicap, handicaps.categories.map(\.handicap).max())
-        // No penalties is better than a tour pro's average.
-        XCTAssertLessThan(try! XCTUnwrap(handicaps.penalties), StrokesBaseline.tourHandicap)
+        // No penalty strokes means no penalties handicap, not a plus 7.
+        XCTAssertNil(handicaps.penalties)
+        XCTAssertFalse(handicaps.courseAdjusted)
+    }
+
+    /// A golfer who scores what their index typically scores on a course
+    /// (par plus course handicap plus 3) plays to that index, whatever the
+    /// yardage tables say, and every part of the game moves by the same
+    /// amount.
+    func testCourseHandicapCorrectsForDifficulty() {
+        let rounds = [Array(repeating: bogeyHole, count: 18)]
+        let plain = StrokesGained.analyze(rounds).handicaps
+        // Bogey golf, 90 on a par 72: typical for a 12 index whose course
+        // handicap there is 15.
+        let hard = StrokesGained.analyze(rounds, courses: [CourseDifficulty(courseHandicap: 15, index: 12)]).handicaps
+        XCTAssertTrue(hard.courseAdjusted)
+        XCTAssertEqual(try! XCTUnwrap(hard.total), 12, accuracy: 0.001)
+        let shift = try! XCTUnwrap(hard.total) - XCTUnwrap(plain.total)
+        XCTAssertEqual(hard.categories.count, plain.categories.count)
+        for (adjusted, raw) in zip(hard.categories, plain.categories) where raw.handicap > -10 && raw.handicap < 54 {
+            XCTAssertEqual(adjusted.handicap - raw.handicap, shift, accuracy: 0.001, "\(raw.category)")
+        }
+        // The same score on a course that plays harder reads as a lower handicap.
+        let harder = StrokesGained.analyze(rounds, courses: [CourseDifficulty(courseHandicap: 20, index: 12)]).handicaps
+        XCTAssertLessThan(try! XCTUnwrap(harder.total), 12)
+        // Strokes gained itself isn't touched.
+        XCTAssertEqual(StrokesGained.analyze(rounds, courses: [CourseDifficulty(courseHandicap: 15, index: 12)]).totalPer18,
+                       StrokesGained.analyze(rounds).totalPer18)
+        // A round without a course handicap is read by length alone.
+        XCTAssertEqual(StrokesGained.analyze(rounds, courses: [nil]).handicaps, plain)
+    }
+
+    /// Nine holes count half a course handicap.
+    func testCourseHandicapOverNineHoles() {
+        let rounds = [Array(repeating: bogeyHole, count: 9)]
+        // 45 on a par 36: par + (course handicap 15 + 3) / 2.
+        let handicaps = StrokesGained.analyze(rounds, courses: [CourseDifficulty(courseHandicap: 15, index: 12)]).handicaps
+        XCTAssertEqual(try! XCTUnwrap(handicaps.total), 12, accuracy: 0.001)
     }
 
     func testPenaltyHandicapRoundTrips() {

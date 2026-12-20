@@ -145,6 +145,12 @@ struct StrokesGainedCard: View {
         }
     }
 
+    private var courseNote: String {
+        report.handicaps.courseAdjusted
+            ? "Approximate, from strokes gained tables scaled by handicap, allowing for how hard each course plays (from TrackMan's course handicap) and that a typical round runs about 3 over a handicap."
+            : "Approximate, from strokes gained tables scaled by handicap and hole length alone, so it reads high on hard courses."
+    }
+
     private var caption: String {
         let skipped = report.holesWithShots - report.holes
         let holes = skipped > 0
@@ -154,7 +160,7 @@ struct StrokesGainedCard: View {
         let rounds = window.map { " \($0.phrase)" } ?? ""
         if showsHandicap {
             let overall = report.handicaps.total.map { " Overall you played to about \(handicapWithArticle($0))." } ?? ""
-            return "\(holes)\(rounds).\(overall) Each bar is the handicap of a golfer who would typically do what you did there, so the highest bar is where the most strokes go. Below zero is a plus handicap. Approximate, from strokes gained tables scaled by handicap.\(skippedText)"
+            return "\(holes)\(rounds).\(overall) Each bar is the handicap of a golfer who would typically do what you did there, so the highest bar is where the most strokes go. Below zero is a plus handicap. \(courseNote)\(skippedText)"
         }
         let total = showsTotals ? report.totalPer18 * Double(report.holes) / 18 : report.totalPer18
         let penalties = report.penaltyStrokes > 0
@@ -387,6 +393,7 @@ struct RoundStrokesView: View {
 /// proximity, putting by length, scrambling and par-type scoring.
 struct StrokesDetailView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
+    @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     /// The app-wide time frame, shared with Progress and every other page.
     @AppStorage(RoundWindow.storageKey) private var window: RoundWindow = .all
     @AppStorage(StrokesBaselineLevel.storageKey) private var baseline: StrokesBaselineLevel = .tour
@@ -411,7 +418,8 @@ struct StrokesDetailView: View {
     }
 
     var body: some View {
-        let report = StrokesGained.analyze(rounds.map(\.holes), against: baseline)
+        let report = StrokesGained.analyze(rounds.map(\.holes), against: baseline,
+                                           courses: rounds.courseDifficulties(history: history))
         ScrollView {
             VStack(spacing: 14) {
                 TimeFramePicker(window: $window)

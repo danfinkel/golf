@@ -19,6 +19,13 @@ struct HomeView: View {
 
     @Query(sort: \StoredHandicap.date) private var handicapHistory: [StoredHandicap]
 
+    /// Strokes gained over the last 5 rounds, for the focus card.
+    private var focusReport: StrokesReport {
+        let last5 = RoundWindow.last5.select(rounds, date: \.date)
+        return StrokesGained.analyze(last5.map(\.holes), against: baseline,
+                                     courses: last5.courseDifficulties(history: handicapHistory))
+    }
+
     private var samples: [ActivitySample] { activities.map(\.sample) }
     /// The month picked on the calendar; the tiles above it follow it.
     private var shownMonth: DateInterval? { HomeMetrics.month(containing: month) }
@@ -117,7 +124,7 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    FocusCard(report: StrokesGained.analyze(RoundWindow.last5.select(rounds, date: \.date).map(\.holes), against: baseline),
+                    FocusCard(report: focusReport,
                               routines: routines)
                 }
                 .padding()
