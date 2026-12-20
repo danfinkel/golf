@@ -232,7 +232,11 @@ public enum StrokesBaselineLevel: String, CaseIterable, Sendable, Identifiable {
 /// comparisons of tour players with 90-shooters (longer holes cost an
 /// amateur more from the tee; 90-shooters two-putt from about 19 feet where
 /// pros do from 33) and sized so a typical 6,800 yard course costs about one
-/// stroke per handicap point more than a plus 3 tour pro. They are a
+/// stroke per handicap point more than a plus 3 tour pro. How those strokes
+/// split between the parts of the game follows Arccos's breakdown for
+/// typical amateurs: approach about 38%, driving 26%, putting 20% and short
+/// game 16%. Approach shots are where amateurs lose the most, so the added
+/// strokes grow quickly with distance from the fairway and rough. They are a
 /// reasonable yardstick, not measured tables, so the useful read is which
 /// part of the game loses the most, not the size of the number.
 public enum StrokesBaseline {
@@ -256,14 +260,14 @@ public enum StrokesBaseline {
     static func extra(_ lie: Lie, yards: Double) -> Double {
         let d = min(max(yards, 0), 300)
         switch lie {
-        case .tee: return yards < 100 ? extra(.fairway, yards: yards) : 0.2 + 0.0025 * min(yards, 650)
-        case .fairway, .fringe: return 0.35 + 0.0018 * d
-        case .rough, .penalty: return 0.4 + 0.002 * d
-        case .sand: return 0.65 + 0.0015 * d
-        case .recovery: return 0.5 + 0.002 * d
+        case .tee: return yards < 100 ? extra(.fairway, yards: yards) : 0.4 + 0.002 * min(yards, 650)
+        case .fairway, .fringe: return 0.33 + 0.0025 * d
+        case .rough, .penalty: return 0.38 + 0.0027 * d
+        case .sand: return 0.62 + 0.002 * d
+        case .recovery: return 0.52 + 0.003 * d
         case .green:
             let feet = yards * 3
-            return 0.25 * min(max((feet - 1) / 5, 0), 1) + 0.002 * max(feet - 30, 0)
+            return 0.22 * min(max((feet - 1) / 5, 0), 1) + 0.002 * max(feet - 30, 0)
         }
     }
 
