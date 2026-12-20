@@ -597,6 +597,26 @@ final class StrokesGainedTests: XCTestCase {
         }
     }
 
+    /// Amateurs lose the most strokes on approach shots, then off the tee
+    /// (Arccos: approach about 38% of the gap, driving 26%). On a typical
+    /// bogey golfer's par 4, a drive into the rough, an approach that misses
+    /// the green and a chip to 14 feet, the reference handicap's added
+    /// strokes should fall the same way.
+    func testAmateursLoseMostOnApproach() {
+        let tee = StrokesBaseline.extra(.tee, yards: 400)
+        let afterDrive = StrokesBaseline.extra(.rough, yards: 180)
+        let afterApproach = StrokesBaseline.extra(.rough, yards: 20)
+        let afterChip = StrokesBaseline.extra(.green, yards: 14.0 / 3)
+        let driving = tee - afterDrive
+        let approach = afterDrive - afterApproach
+        let shortGame = afterApproach - afterChip
+        XCTAssertGreaterThan(approach, driving)
+        XCTAssertGreaterThan(driving, shortGame)
+        XCTAssertGreaterThan(afterChip, 0)
+        // A par 3 tee shot is an approach too, and costs about as much as one.
+        XCTAssertEqual(StrokesBaseline.extra(.tee, yards: 175), StrokesBaseline.extra(.fairway, yards: 175), accuracy: 0.1)
+    }
+
     func testEasierBaselineGainsMoreAndStillAddsUp() {
         let rounds = [Array(repeating: bogeyHole, count: 18)]
         let tour = StrokesGained.analyze(rounds)
