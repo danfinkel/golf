@@ -165,11 +165,14 @@ and saves the result in `course_overviews`. Every later request for that
 course, from anyone, is answered from the table, so the cost doesn't grow
 with players. Only that first request counts against `AI_DAILY_QUESTIONS`
 (as an `ai_usage` row with subject `course`). A course with no facts is
-saved as "not found" and tried again after 30 days. The answer links its
+saved as "not found" and tried again after 7 days. With only an OpenStreetMap place, the overview is one plain sentence saying where the course is, written without the model. The answer links its
 Wikipedia article (CC BY-SA) and OpenStreetMap place (ODbL), and the app
 shows those links.
 
 To start over for a course: `delete from course_overviews where course_key = 'pine hills golf club';`
+To clear every "not found": `delete from course_overviews where overview is null;`
+
+Each lookup logs what it found, e.g. `{"place":"Deal, New Jersey, United States","article":"none"}`, or the error from OpenStreetMap or Wikipedia. A lookup that errored isn't saved.
 
 Set up, after "Ask the coach" above (it uses the same `GEMINI_API_KEY`):
 

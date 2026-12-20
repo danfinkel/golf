@@ -77,6 +77,10 @@ struct CourseSummaryCard: View {
                 Text("No Wikipedia or OpenStreetMap facts found for this course.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                Button(lookingUp ? "Looking it up…" : "Try again") { lookUp() }
+                    .font(.footnote.weight(.semibold))
+                    .tint(Theme.pine)
+                    .disabled(lookingUp)
             }
             if !web.sources.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -140,7 +144,10 @@ struct CourseSummaryCard: View {
     /// has allowed Gemini. Shared per course on the server, so it's usually
     /// already written. A failure leaves the button to try again.
     private func lookUpQuietly(_ profile: CourseProfile) async {
-        guard store.entry(for: profile.key)?.web == nil, signedIn,
+        // Ask again a day after "not found": the server may know more by then.
+        let web = store.entry(for: profile.key)?.web
+        let due = web.map { $0.overview == nil && $0.fetchedAt < Date().addingTimeInterval(-24 * 3600) } ?? true
+        guard due, signedIn,
               GeminiConsent.isGranted(consentVersion), !lookingUp else { return }
         lookingUp = true
         defer { lookingUp = false }
