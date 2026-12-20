@@ -8,7 +8,6 @@ struct SettingsView: View {
     @AppStorage(AutoShare.roundsKey) private var autoShareRounds = false
     @AppStorage(AutoShare.sessionsKey) private var autoShareSessions = false
     @AppStorage(AutoShare.visibilityKey) private var autoShareVisibility = ""
-    @AppStorage(LocalActivityFeed.showKey) private var showUnshared = true
     @AppStorage(CoachProvider.storageKey) private var coachProvider = CoachProvider.defaultValue.rawValue
     @AppStorage(GeminiConsent.storageKey) private var geminiConsent = 0
     @AppStorage(StrokesBaselineLevel.storageKey) private var strokesBaseline: StrokesBaselineLevel = .tour
@@ -125,11 +124,10 @@ struct SettingsView: View {
                 } label: {
                     LabeledContent("Feed account", value: "@\(profile.username)")
                 }
-                Toggle("Show my unshared activity", isOn: $showUnshared)
             } header: {
                 Text("Feed")
             } footer: {
-                Text("Your finished rounds and practice sessions appear in your feed even before you share them, marked Only you. Tap Share on one to post it.")
+                Text("Your feed shows posts from golfers you follow. To share one of your own rounds or practice sessions, tap Share on its page.")
             }
             Section {
                 Toggle("Share new rounds", isOn: $autoShareRounds)

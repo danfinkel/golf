@@ -63,6 +63,7 @@ insert into posts (id, kind, source_id, played_at, visibility, course_name, gros
   ('00000000-0000-0000-0000-0000000000e1', 'round', 'h2', '2026-11-21', 'everyone',  'Pine Hills', 86, '{"gross":86}'),
   ('00000000-0000-0000-0000-0000000000d1', 'round', 'h3', '2026-11-22', 'only_me',   'Pine Hills', 99, '{"gross":99}');
 select pg_temp.ok((select count(*) from posts) = 3, 'alice sees all three of her own posts');
+select pg_temp.ok((select count(*) from get_feed()) = 0, 'your own posts are not in your feed');
 
 -- Sharing the same round again updates it instead of duplicating.
 insert into posts (kind, source_id, played_at, visibility, gross_score, summary)
@@ -132,8 +133,9 @@ select pg_temp.as_user('alice');
 select pg_temp.ok((select count(*) from posts) = 3 and
   (select gross_score from posts where id = '00000000-0000-0000-0000-0000000000f1') = 83,
   'bob cannot change or delete alice''s posts');
-select pg_temp.ok((select kudos_count = 1 and comment_count = 2 from get_feed()
-  where id = '00000000-0000-0000-0000-0000000000f1'), 'alice sees the kudos and comment counts');
+select pg_temp.ok((select count(*) from kudos where post_id = '00000000-0000-0000-0000-0000000000f1') = 1
+  and (select count(*) from comments where post_id = '00000000-0000-0000-0000-0000000000f1') = 2,
+  'alice sees the kudos and comments on her post');
 delete from comments where id = '00000000-0000-0000-0000-0000000000c2';
 select pg_temp.ok((select count(*) from comments) = 1, 'alice can delete a comment on her own post');
 
