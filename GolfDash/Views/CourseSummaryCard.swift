@@ -18,22 +18,26 @@ struct CourseSummaryCard: View {
     @State private var errorMessage: String?
     @State private var askingConsent = false
 
-    /// Built once per round: decoding the scorecard isn't free.
+    /// Built when the card is made, so the card is there on the first
+    /// frame. An empty view never runs its `.task`, so this can't wait for one.
     @State private var profile: CourseProfile?
+
+    init(round: StoredRound) {
+        self.round = round
+        _profile = State(initialValue: CourseProfile(courseName: round.courseName, teeName: round.teeName, holes: round.holes))
+    }
 
     private var entry: CourseSummaryEntry? { profile.flatMap { store.entry(for: $0.key) } }
 
     var body: some View {
-        Group {
-            if let profile {
-                card(profile)
-            }
-        }
-        .task(id: round.id) { await load() }
-        .sheet(isPresented: $askingConsent) {
-            GeminiConsentSheet { allowed in
-                if allowed { lookUp() }
-            }
+        if let profile {
+            card(profile)
+                .task(id: profile.key) { await load(profile) }
+                .sheet(isPresented: $askingConsent) {
+                    GeminiConsentSheet { allowed in
+                        if allowed { lookUp() }
+                    }
+                }
         }
     }
 
@@ -113,10 +117,7 @@ struct CourseSummaryCard: View {
         }
     }
 
-    private func load() async {
-        let built = CourseProfile(courseName: round.courseName, teeName: round.teeName, holes: round.holes)
-        profile = built
-        guard let built else { return }
+    private func load(_ built: CourseProfile) async {
         let key = built.key
         // Written already, from at least as many holes.
         if let saved = store.entry(for: key), saved.holes >= built.holes.count,
@@ -190,7 +191,7 @@ private struct SearchSuggestionsView: UIViewRepresentable {
                 return .allow
             }
             if let url = action.request.url, url.scheme == "https" {
-                UIApplication.shared.open(url)
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
             }
             return .cancel
         }
