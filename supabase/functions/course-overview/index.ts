@@ -20,7 +20,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const VERSION = "2026-12-20.1";
+const VERSION = "2026-12-20.2";
 
 const DEFAULT_GEMINI_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 // Searching takes longer than answering from a summary; still finish before
@@ -127,6 +127,9 @@ async function lookUp(apiKey: string, ask: LookupRequest): Promise<Looked> {
   const models = configured.length > 0 ? configured : DEFAULT_GEMINI_MODELS;
   const deadline = Date.now() + DEADLINE_MS;
   const tried: string[] = [];
+  // Google's own words from the last refusal, so the player (and the logs)
+  // see why, e.g. a key whose tier doesn't include Google Search.
+  let lastMessage = "";
   const prompt = `<course>${ask.course}</course>\n<scorecard>\n${ask.scorecard}\n</scorecard>`;
 
   const request = (model: string, thinking: boolean) =>
@@ -174,6 +177,7 @@ async function lookUp(apiKey: string, ask: LookupRequest): Promise<Looked> {
         }
         // This model may not take Google Search; try the next.
         if (/search|tool/i.test(text)) {
+          lastMessage = geminiMessage(text);
           tried.push(`${model} no search`);
           continue attempts;
         }
@@ -184,8 +188,11 @@ async function lookUp(apiKey: string, ask: LookupRequest): Promise<Looked> {
         continue attempts;
       }
       if (GEMINI_BUSY.has(response.status)) {
-        console.warn(`Gemini ${model} busy (${response.status}) in ${took} ms: ${geminiMessage(text)}`);
+        lastMessage = geminiMessage(text);
+        console.warn(`Gemini ${model} busy (${response.status}) in ${took} ms: ${lastMessage}`);
         tried.push(`${model} ${response.status}`);
+        // Out of quota (not just overloaded): retrying the same model won't help.
+        if (response.status === 429) continue attempts;
         continue;
       }
       if (!response.ok) {
@@ -199,8 +206,17 @@ async function lookUp(apiKey: string, ask: LookupRequest): Promise<Looked> {
     }
   }
   if (!body) {
-    console.error(`Gemini gave no answer: ${tried.join(", ")}`);
-    throw new Busy("Gemini is busy right now. Try again in a minute.");
+    console.error(`Gemini gave no answer: ${tried.join(", ")}; last: ${lastMessage}`);
+    if (tried.length > 0 && tried.every((entry) => entry.endsWith(" 429"))) {
+      // Every model refused for quota. Google Search grounding needs a key
+      // on a paid (billing-enabled) tier; free-tier keys get 429 here.
+      throw new Busy(`Gemini refused the web search for quota (429): ${lastMessage || "no details"}. ` +
+        "Google Search grounding may need billing turned on for this Gemini API key.");
+    }
+    if (tried.length > 0 && tried.every((entry) => entry.endsWith("timeout"))) {
+      throw new Busy("Gemini took too long searching the web. Try again in a minute.");
+    }
+    throw new Busy(`Gemini couldn't look this up (${tried.join(", ")})${lastMessage ? `: ${lastMessage}` : ""}. Try again in a minute.`);
   }
 
   const candidate = body.candidates?.[0];
