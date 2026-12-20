@@ -210,7 +210,7 @@ struct RoundDetailView: View {
                     .buttonStyle(.plain)
                 }
                 roundStrikes
-                HoleListCard(holes: round.holes, courseName: round.courseName)
+                HoleListCard(holes: round.holes, courseName: round.courseName, teeName: round.teeName)
             }
             .padding()
         }
@@ -285,38 +285,51 @@ struct RoundDetailView: View {
 struct HoleListCard: View {
     let holes: [Scorecard.Hole]
     let courseName: String?
+    var teeName: String?
+    @EnvironmentObject private var social: SocialSession
 
     private var sorted: [Scorecard.Hole] { holes.sorted { ($0.holeNumber ?? 0) < ($1.holeNumber ?? 0) } }
 
     var body: some View {
         if !holes.isEmpty {
-            DashboardCard(title: "Holes", subtitle: "Tap a hole to see its shots", headline: nil, showsChevron: false) {
-                VStack(spacing: 0) {
-                    ForEach(Array(sorted.enumerated()), id: \.offset) { index, hole in
-                        NavigationLink {
-                            HoleDetailView(hole: hole, courseName: courseName)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text("\(hole.holeNumber ?? index + 1)")
-                                    .font(.subheadline.weight(.bold)).monospacedDigit()
-                                    .frame(width: 26, alignment: .leading)
-                                Text("Par \(hole.par.map { "\($0)" } ?? "–")").font(.subheadline).foregroundStyle(.secondary)
-                                if let yards = hole.distance.map({ Int(Units.yards(fromMeters: $0).rounded()) }) {
-                                    Text("\(yards) yd").font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text("\(hole.shots?.count ?? 0) shots").font(.caption).foregroundStyle(.tertiary)
-                                Text(hole.grossScore.map { "\($0)" } ?? "–")
-                                    .font(Theme.score(.title3)).foregroundStyle(Theme.ink)
-                                    .frame(width: 28, alignment: .trailing)
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            card
+                // Fetch the course's mapped shapes now, so the hole maps
+                // have them by the time a hole is opened.
+                .task(id: courseName) {
+                    guard let profile = CourseProfile(courseName: courseName, teeName: teeName, holes: holes) else { return }
+                    await CourseShapesStore.shared.fetchIfNeeded(profile, client: social.client)
+                }
+        }
+    }
+
+    private var card: some View {
+        DashboardCard(title: "Holes", subtitle: "Tap a hole to see its shots", headline: nil, showsChevron: false) {
+            VStack(spacing: 0) {
+                ForEach(Array(sorted.enumerated()), id: \.offset) { index, hole in
+                    NavigationLink {
+                        HoleDetailView(hole: hole, courseName: courseName)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text("\(hole.holeNumber ?? index + 1)")
+                                .font(.subheadline.weight(.bold)).monospacedDigit()
+                                .frame(width: 26, alignment: .leading)
+                            Text("Par \(hole.par.map { "\($0)" } ?? "–")").font(.subheadline).foregroundStyle(.secondary)
+                            if let yards = hole.distance.map({ Int(Units.yards(fromMeters: $0).rounded()) }) {
+                                Text("\(yards) yd").font(.subheadline).foregroundStyle(.secondary)
                             }
-                            .padding(.vertical, 8)
-                            .contentShape(Rectangle())
+                            Spacer()
+                            Text("\(hole.shots?.count ?? 0) shots").font(.caption).foregroundStyle(.tertiary)
+                            Text(hole.grossScore.map { "\($0)" } ?? "–")
+                                .font(Theme.score(.title3)).foregroundStyle(Theme.ink)
+                                .frame(width: 28, alignment: .trailing)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                         }
-                        .buttonStyle(.plain)
-                        if index < sorted.count - 1 { Divider() }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("hole-\(hole.holeNumber ?? index + 1)")
+                    if index < sorted.count - 1 { Divider() }
                 }
             }
         }
@@ -600,6 +613,7 @@ struct SessionRowLabel: View {
 struct HoleDetailView: View {
     let hole: Scorecard.Hole
     let courseName: String?
+    @ObservedObject private var shapes = CourseShapesStore.shared
 
     private var shots: [Scorecard.HoleShot] {
         (hole.shots ?? []).sorted { ($0.shotNumber ?? 0) < ($1.shotNumber ?? 0) }
@@ -620,8 +634,14 @@ struct HoleDetailView: View {
                 .listRowBackground(Color.clear)
             }
             if let layout = HoleMap.layout(for: hole) {
+                let course = shapes.shapes(forCourse: courseName)
                 Section {
-                    HoleMapCard(layout: layout)
+                    HoleMapCard(layout: layout,
+                                overlay: course.flatMap {
+                                    HoleOverlayBuilder.overlay(holeNumber: hole.holeNumber, par: hole.par,
+                                                               lengthYards: layout.lengthYards, shapes: $0)
+                                },
+                                source: course?.source)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }

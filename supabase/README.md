@@ -179,3 +179,44 @@ Set up, after "Ask the coach" above (it uses the same `GEMINI_API_KEY`):
 
 To see usage: `select user_id, model, count(*) from ai_usage
 where created_at > now() - interval '1 day' group by 1, 2;`
+
+## Course shapes (OpenStreetMap hole maps)
+
+A hole's map in the app draws the course's real greens, fairways, tees,
+bunkers and water under the shot traces when OpenStreetMap has them. The app
+asks the `course-shapes` Edge Function (`functions/course-shapes/`) once
+per course, as soon as a round page opens. The first time anyone asks about
+a course, the function:
+
+1. finds golf courses by that name on OpenStreetMap (Nominatim, trying the
+   name with "C.C." and "G.C." spelled out, then the club before a
+   " - Course" suffix, then golf courses at a place with that name),
+2. fetches each one's holes and shapes (Overpass; the OSM API's map call
+   when Overpass doesn't answer),
+3. keeps the course whose mapped holes match the scorecard's hole numbers
+   and pars, with lengths that run a steady ratio to the ones played (holes
+   are often mapped from the back tees), so a course that only shares a
+   name is never used,
+
+and saves the result in `course_shapes`. Every later request for that
+course, from anyone, is answered from the table. A course with nothing
+mapped is saved as "none" and tried again after 14 days; mapped courses are
+refreshed after 180 days. No AI is involved and nothing counts against
+`AI_DAILY_QUESTIONS`. The data is ODbL; the app credits "© OpenStreetMap
+contributors" under the map with a link to the course.
+
+If OpenStreetMap doesn't answer, nothing is saved and the phone tries again
+on the next launch. The phone never shows a spinner or an error for this:
+without shapes it draws its usual generic hole.
+
+To start over for a course: `delete from course_shapes where course_key = 'aronimink golf club';`
+If a course is mapped badly or not at all, it can be fixed on
+openstreetmap.org (each hole needs a `golf=hole` line with `ref` and `par`);
+delete its row here to pick the change up straight away.
+
+Set up:
+
+1. Apply `migrations/20261220030000_course_shapes.sql`.
+2. Deploy: `supabase functions deploy course-shapes --no-verify-jwt`.
+
+Tests for the parsing and matching: `deno test supabase/functions/course-shapes/shapes_test.ts`.

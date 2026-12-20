@@ -65,6 +65,23 @@ final class AcceptanceTests: XCTestCase {
         app.swipeUp()
         settle()
         snapshot("Round, scrolled")
+
+        // A hole's map: hole 4 of the sample course has water down the left,
+        // drawn under the shot traces from its (made-up) mapped shapes.
+        let hole = app.buttons["hole-4"]
+        for _ in 0..<10 where !(hole.exists && hole.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(hole.waitForExistence(timeout: 5), "The round page has no hole list")
+        hole.tap()
+        settle()
+        assertRunning(after: "opening a hole")
+        XCTAssertTrue(app.navigationBars["Hole 4"].waitForExistence(timeout: 10), "Tapping a hole didn't open it")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'shapes are made up'")).firstMatch
+                        .waitForExistence(timeout: 5), "The hole map isn't drawn over the course's shapes")
+        snapshot("Hole map")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
         app.navigationBars.buttons["Rounds"].tap()
         settle()
 

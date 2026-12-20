@@ -230,6 +230,14 @@ select pg_temp.ok((select count(*) from ai_usage) = 1, 'bob sees his own AI usag
 select pg_temp.as_user('carol');
 select pg_temp.ok((select count(*) from ai_usage) = 0, 'carol cannot see bob''s AI usage');
 
+-- Course shapes: shared per course, written only by the Edge Function.
+reset role;
+set local role authenticated;
+select pg_temp.as_user('bob');
+select pg_temp.ok(pg_temp.fails($q$select * from course_shapes$q$), 'a signed-in user cannot read course shapes directly');
+select pg_temp.ok(pg_temp.fails($q$insert into course_shapes (course_key, course_name) values ('x', 'X')$q$),
+  'a signed-in user cannot write course shapes');
+
 reset role;
 do $$ begin raise notice 'ALL RLS TESTS PASSED'; end $$;
 rollback;
