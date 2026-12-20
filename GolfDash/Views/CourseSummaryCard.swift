@@ -1,14 +1,14 @@
 import SwiftUI
 import TrackManKit
-import WebKit
 
 /// A short description of the round's course, above the round summary.
 /// Written from the scorecard (pars, lengths, stroke index) by code, then
 /// reworded on the phone with Apple Intelligence where it's available. Each
 /// course is written once and saved, so every round there shows the same
-/// text. The player can also have Gemini look the course up on the web,
-/// once per course; that overview is shown as Google returned it, with its
-/// sources and search suggestions.
+/// text. Below it, an overview from Wikipedia and OpenStreetMap, written
+/// once per course on the server and shared by every player, with links to
+/// its sources. It loads by itself once the player is signed in and has
+/// allowed Gemini; otherwise a button asks first.
 struct CourseSummaryCard: View {
     let round: StoredRound
     @EnvironmentObject private var social: SocialSession
@@ -32,7 +32,10 @@ struct CourseSummaryCard: View {
     var body: some View {
         if let profile {
             card(profile)
-                .task(id: profile.key) { await load(profile) }
+                .task(id: profile.key) {
+                    await load(profile)
+                    await lookUpQuietly(profile)
+                }
                 .sheet(isPresented: $askingConsent) {
                     GeminiConsentSheet { allowed in
                         if allowed { lookUp() }
@@ -61,7 +64,7 @@ struct CourseSummaryCard: View {
     @ViewBuilder private func webSection(_ profile: CourseProfile) -> some View {
         if let web = entry?.web {
             Divider().padding(.vertical, 4)
-            Label("From the web · Gemini with Google Search", systemImage: "globe")
+            Label("From Wikipedia and OpenStreetMap · Gemini", systemImage: "globe")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             if let overview = web.overview {
@@ -71,7 +74,7 @@ struct CourseSummaryCard: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Gemini couldn't find this course on the web.")
+                Text("No Wikipedia or OpenStreetMap facts found for this course.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -88,10 +91,6 @@ struct CourseSummaryCard: View {
                     }
                 }
             }
-            if let html = web.searchSuggestionsHTML, !html.isEmpty {
-                SearchSuggestionsView(html: html)
-                    .frame(height: 64)
-            }
         } else {
             Button {
                 lookUp()
@@ -102,7 +101,7 @@ struct CourseSummaryCard: View {
                         Text("Looking it up…")
                     }
                 } else {
-                    Label("Look it up on the web with Gemini", systemImage: "globe")
+                    Label("Look it up on Wikipedia and OpenStreetMap", systemImage: "globe")
                 }
             }
             .font(.footnote.weight(.semibold))
@@ -130,6 +129,26 @@ struct CourseSummaryCard: View {
         }
     }
 
+    private var signedIn: Bool {
+        switch social.state {
+        case .ready, .needsProfile: return true
+        default: return false
+        }
+    }
+
+    /// Fetches the overview without a tap once the player is signed in and
+    /// has allowed Gemini. Shared per course on the server, so it's usually
+    /// already written. A failure leaves the button to try again.
+    private func lookUpQuietly(_ profile: CourseProfile) async {
+        guard store.entry(for: profile.key)?.web == nil, signedIn,
+              GeminiConsent.isGranted(consentVersion), !lookingUp else { return }
+        lookingUp = true
+        defer { lookingUp = false }
+        if let web = try? await CourseOverviewService.lookUp(profile, client: social.client), !Task.isCancelled {
+            store.saveWeb(web, for: profile.key)
+        }
+    }
+
     private func lookUp() {
         guard let profile, !lookingUp else { return }
         if !GeminiConsent.isGranted(consentVersion) {
@@ -146,54 +165,6 @@ struct CourseSummaryCard: View {
             } catch {
                 errorMessage = error.localizedDescription
             }
-        }
-    }
-}
-
-/// Google's search suggestion chips, shown as Google sends them. A tap
-/// opens the Google search in Safari rather than inside the app.
-private struct SearchSuggestionsView: UIViewRepresentable {
-    let html: String
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = context.coordinator
-        view.isOpaque = false
-        view.backgroundColor = .clear
-        view.scrollView.backgroundColor = .clear
-        view.scrollView.isScrollEnabled = true
-        view.scrollView.bounces = false
-        view.accessibilityLabel = "Google search suggestions"
-        return view
-    }
-
-    func updateUIView(_ view: WKWebView, context: Context) {
-        guard context.coordinator.loaded != html else { return }
-        context.coordinator.loaded = html
-        let page = """
-        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>body{margin:0;background:transparent;}</style></head><body>\(html)</body></html>
-        """
-        view.loadHTMLString(page, baseURL: nil)
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var loaded: String?
-
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-            // The page itself loads; a tapped chip opens in Safari.
-            if action.navigationType == .other && action.targetFrame?.isMainFrame == true {
-                return .allow
-            }
-            if let url = action.request.url, url.scheme == "https" {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            }
-            return .cancel
         }
     }
 }

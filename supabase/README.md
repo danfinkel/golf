@@ -147,26 +147,34 @@ The function can also answer with Claude (`provider: "claude"`, model
 doesn't offer it today, and `AI_MONTHLY_BUDGET_USD` (default 5) caps its
 spend per person per month.
 
-## Course lookups (Gemini with Google Search)
+## Course overviews (Wikipedia and OpenStreetMap)
 
 Each round page shows a short description of its course, written on the
 phone from the scorecard (pars, lengths, stroke index) and saved once per
-course. **Look it up on the web with Gemini** calls the `course-overview`
-Edge Function (`functions/course-overview/index.ts`) with the course's name
-and scorecard. It asks Gemini with Grounding with Google Search and returns
-a short overview, its source links and Google's search-suggestion chips.
-Each lookup is a row in `ai_usage` with subject `course` and counts against
-`AI_DAILY_QUESTIONS`. The phone saves the answer for that course, so it
-asks once per course.
+course. Below it, the app asks the `course-overview` Edge Function
+(`functions/course-overview/index.ts`) for an overview of the course. The
+first time anyone asks about a course, the function:
 
-Google's terms for grounded answers: show them only to the person who asked,
-unchanged, with their search suggestions. That's why nothing is cached on
-the server and the app shows the overview apart from its own text. Gemini 3
-models get 5,000 free grounded searches a month per project.
+1. finds where it is on OpenStreetMap (Nominatim), when one golf course by
+   that name stands out,
+2. finds its Wikipedia article, when there is one,
+3. asks Gemini (free tier, no web search) to write two or three sentences
+   from those facts and the scorecard only,
+
+and saves the result in `course_overviews`. Every later request for that
+course, from anyone, is answered from the table, so the cost doesn't grow
+with players. Only that first request counts against `AI_DAILY_QUESTIONS`
+(as an `ai_usage` row with subject `course`). A course with no facts is
+saved as "not found" and tried again after 30 days. The answer links its
+Wikipedia article (CC BY-SA) and OpenStreetMap place (ODbL), and the app
+shows those links.
+
+To start over for a course: `delete from course_overviews where course_key = 'pine hills golf club';`
 
 Set up, after "Ask the coach" above (it uses the same `GEMINI_API_KEY`):
 
-1. Apply `migrations/20261220010000_ai_usage_course.sql`.
+1. Apply `migrations/20261220010000_ai_usage_course.sql` and
+   `migrations/20261220020000_course_overviews.sql`.
 2. Deploy: `supabase functions deploy course-overview --no-verify-jwt`.
 
 To see usage: `select user_id, model, count(*) from ai_usage

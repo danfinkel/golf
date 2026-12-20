@@ -65,7 +65,7 @@ enum CoachProvider: String, CaseIterable, Identifiable {
 /// receives it changes, so everyone is asked again.
 enum GeminiConsent {
     static let storageKey = "geminiConsentVersion"
-    /// 2 added course lookups (a course's name and scorecard, searched on Google).
+    /// 2 added course overviews (a course's name and scorecard).
     static let currentVersion = 2
 
     static func isGranted(_ stored: Int) -> Bool { stored >= currentVersion }

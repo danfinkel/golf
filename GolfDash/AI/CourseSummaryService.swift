@@ -3,21 +3,19 @@ import Foundation
 import Supabase
 import TrackManKit
 
-/// One web page Gemini's Google Search drew on.
+/// Where a course overview's facts came from: its Wikipedia article or
+/// its OpenStreetMap place.
 struct CourseSource: Codable, Equatable, Hashable {
     let title: String
     let uri: String
 }
 
-/// What Gemini found about a course with Google Search, kept as it came
-/// back: Google's terms don't allow changing a grounded answer or mixing
-/// other text into it, and it must be shown with its search suggestions.
+/// A course overview written on the server from Wikipedia and
+/// OpenStreetMap facts, shared by everyone who plays the course.
 struct CourseWebOverview: Codable, Equatable {
-    /// Nil when Gemini couldn't tell which course this is.
+    /// Nil when no facts were found for this course.
     let overview: String?
     let sources: [CourseSource]
-    /// Google's "Search suggestions" chips, as HTML and CSS to show as is.
-    let searchSuggestionsHTML: String?
     let fetchedAt: Date
 }
 
@@ -33,9 +31,7 @@ struct CourseSummaryEntry: Codable, Equatable {
 }
 
 /// Course summaries, keyed by course, saved on this iPhone so each course is
-/// written once and every round there shows the same text. A web overview
-/// stays on this phone only: Google's terms allow showing a grounded answer
-/// again to the person who asked for it, not to anyone else.
+/// written once and every round there shows the same text.
 @MainActor
 final class CourseSummaryStore: ObservableObject {
     static let shared = CourseSummaryStore()
@@ -84,9 +80,10 @@ final class CourseSummaryStore: ObservableObject {
     }
 }
 
-/// Looks a course up on the web with Gemini and Google Search, through the
-/// course-overview Supabase Edge Function, which holds the key and counts it
-/// against the same daily limit as coach questions.
+/// Gets a course's overview from the course-overview Supabase Edge
+/// Function. The server writes each course's overview once, from Wikipedia
+/// and OpenStreetMap, and shares it with every player; only the first
+/// request for a course counts against the daily AI limit.
 enum CourseOverviewService {
     private struct Request: Encodable {
         let course: String
@@ -96,7 +93,6 @@ enum CourseOverviewService {
     private struct Reply: Decodable {
         let overview: String?
         let sources: [CourseSource]?
-        let searchSuggestionsHTML: String?
     }
 
     private struct ErrorBody: Decodable {
@@ -117,7 +113,6 @@ enum CourseOverviewService {
             let text = reply.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
             return CourseWebOverview(overview: text?.isEmpty == false ? text : nil,
                                      sources: reply.sources ?? [],
-                                     searchSuggestionsHTML: reply.searchSuggestionsHTML,
                                      fetchedAt: Date())
         } catch FunctionsError.httpError(let code, let data) {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
