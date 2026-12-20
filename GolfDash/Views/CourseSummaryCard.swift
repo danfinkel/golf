@@ -190,7 +190,7 @@ private struct SearchSuggestionsView: UIViewRepresentable {
                 return .allow
             }
             if let url = action.request.url, url.scheme == "https" {
-                UIApplication.shared.open(url)
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
             }
             return .cancel
         }
