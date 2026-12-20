@@ -252,3 +252,21 @@ final class StoredHandicap {
         scoreDifferential = record.scoreDifferential
     }
 }
+
+extension StoredRound {
+    /// How hard this round's course played: TrackMan's course handicap and
+    /// the handicap index going into the round (the latest one before it,
+    /// else the earliest known). `history` is sorted oldest first.
+    func courseDifficulty(history: [StoredHandicap]) -> CourseDifficulty? {
+        guard let courseHandicap else { return nil }
+        let index = history.last { $0.date < date }?.value ?? history.first.map { $0.previous ?? $0.value }
+        return index.map { CourseDifficulty(courseHandicap: courseHandicap, index: $0) }
+    }
+}
+
+extension Array where Element == StoredRound {
+    /// Each round's course difficulty, in order, for `StrokesGained.analyze`.
+    func courseDifficulties(history: [StoredHandicap]) -> [CourseDifficulty?] {
+        map { $0.courseDifficulty(history: history) }
+    }
+}

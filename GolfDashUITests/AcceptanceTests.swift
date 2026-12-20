@@ -43,6 +43,25 @@ final class AcceptanceTests: XCTestCase {
             snapshot(tab)
         }
 
+        // Progress, with strokes shown as handicaps: the caption says
+        // they allow for how hard each course plays.
+        tabBar.buttons["Progress"].tap()
+        settle()
+        var handicapSegment = app.segmentedControls.buttons["Handicap"].firstMatch
+        if !handicapSegment.waitForExistence(timeout: 5) { handicapSegment = app.buttons["Handicap"].firstMatch }
+        XCTAssertTrue(handicapSegment.waitForExistence(timeout: 10), "Progress has no strokes gained / handicap picker")
+        handicapSegment.tap()
+        settle()
+        app.swipeUp()
+        settle()
+        assertRunning(after: "showing strokes as handicaps")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'how hard each course plays'")).firstMatch
+                        .waitForExistence(timeout: 5), "The handicap view doesn't allow for course difficulty")
+        snapshot("Progress, handicaps")
+        let strokesSegment = app.segmentedControls.buttons["Strokes gained"].firstMatch
+        if strokesSegment.exists { strokesSegment.tap() } else { app.buttons["Strokes gained"].firstMatch.tap() }
+        settle()
+
         // A round's page: the first round in the list (its row says "18 holes").
         tabBar.buttons["Rounds"].tap()
         settle()

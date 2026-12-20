@@ -54,7 +54,7 @@ struct ProgressTab: View {
                         NavigationLink {
                             StrokesDetailView()
                         } label: {
-                            StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes), against: baseline), showsChevron: true, window: window)
+                            StrokesGainedCard(report: StrokesGained.analyze(rounds.map(\.holes), against: baseline, courses: rounds.courseDifficulties(history: history)), showsChevron: true, window: window)
                         }
                         .buttonStyle(.plain)
 
