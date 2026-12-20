@@ -147,5 +147,27 @@ The function can also answer with Claude (`provider: "claude"`, model
 doesn't offer it today, and `AI_MONTHLY_BUDGET_USD` (default 5) caps its
 spend per person per month.
 
+## Course lookups (Gemini with Google Search)
+
+Each round page shows a short description of its course, written on the
+phone from the scorecard (pars, lengths, stroke index) and saved once per
+course. **Look it up on the web with Gemini** calls the `course-overview`
+Edge Function (`functions/course-overview/index.ts`) with the course's name
+and scorecard. It asks Gemini with Grounding with Google Search and returns
+a short overview, its source links and Google's search-suggestion chips.
+Each lookup is a row in `ai_usage` with subject `course` and counts against
+`AI_DAILY_QUESTIONS`. The phone saves the answer for that course, so it
+asks once per course.
+
+Google's terms for grounded answers: show them only to the person who asked,
+unchanged, with their search suggestions. That's why nothing is cached on
+the server and the app shows the overview apart from its own text. Gemini 3
+models get 5,000 free grounded searches a month per project.
+
+Set up, after "Ask the coach" above (it uses the same `GEMINI_API_KEY`):
+
+1. Apply `migrations/20261220010000_ai_usage_course.sql`.
+2. Deploy: `supabase functions deploy course-overview --no-verify-jwt`.
+
 To see usage: `select user_id, model, count(*) from ai_usage
 where created_at > now() - interval '1 day' group by 1, 2;`

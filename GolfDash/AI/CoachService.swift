@@ -59,13 +59,14 @@ enum CoachProvider: String, CaseIterable, Identifiable {
     var needsConsent: Bool { self == .gemini }
 }
 
-/// The player's permission to send round and session summaries to Google
-/// Gemini. Asked once, before the first question goes to Gemini, and
+/// The player's permission to send round and session summaries, and the
+/// names and scorecards of courses they look up, to Google Gemini. Asked once, before the first question goes to Gemini, and
 /// withdrawn from Settings. Bump `currentVersion` when what is sent or who
 /// receives it changes, so everyone is asked again.
 enum GeminiConsent {
     static let storageKey = "geminiConsentVersion"
-    static let currentVersion = 1
+    /// 2 added course lookups (a course's name and scorecard, searched on Google).
+    static let currentVersion = 2
 
     static func isGranted(_ stored: Int) -> Bool { stored >= currentVersion }
 

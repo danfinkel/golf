@@ -13,13 +13,13 @@ struct GeminiConsentSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Gemini answers on Google's servers, not on your iPhone. Before you ask, here is what leaves your phone.")
+                    Text("Gemini answers on Google's servers, not on your iPhone. Before you use it, here is what leaves your phone.")
                         .foregroundStyle(Theme.ink)
 
                     point("What is sent",
-                          "A text summary of the round or session you ask about: scores, stats, club averages, strike and strokes gained, next to your recent averages. Also the questions you type and the coach's earlier answers in that chat.")
+                          "A text summary of the round or session you ask about: scores, stats, club averages, strike and strokes gained, next to your recent averages. Also the questions you type and the coach's earlier answers in that chat. When you look a course up on the web, the course's name and its pars and yardages, which Gemini searches for on Google.")
                     point("What is not sent",
-                          "Your name, your TrackMan login, your location, or your raw shot data. The summary holds golf numbers only.")
+                          "Your name, your TrackMan login, your phone's location, or your raw shot data. The summary holds golf numbers only.")
                     point("Who receives it",
                           "This app's server (on Supabase) passes it to Google Gemini and counts your questions against a daily limit. It is linked to your Feed account so the limit works.")
                     point("What Google may do with it",

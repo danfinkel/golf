@@ -57,6 +57,10 @@ final class AcceptanceTests: XCTestCase {
         assertRunning(after: "opening a round")
         XCTAssertTrue(app.navigationBars.buttons["Rounds"].waitForExistence(timeout: 10),
                       "Tapping a round didn't open its page")
+        // The course summary sits above the round summary, written from the
+        // sample course's scorecard.
+        XCTAssertTrue(app.staticTexts["courseSummary"].waitForExistence(timeout: 5),
+                      "The round page has no course summary")
         snapshot("Round")
         app.swipeUp()
         settle()
