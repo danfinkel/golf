@@ -1,25 +1,39 @@
 import SwiftUI
 import TrackManKit
 
-/// A crude overhead map of one hole: a generic fairway and green drawn
-/// straight from tee to pin, with each tracked shot as a line showing how
-/// far it went and how far it drifted left or right.
+/// An overhead map of one hole, drawn straight from tee to pin, with each
+/// tracked shot as a line showing how far it went and how far it drifted
+/// left or right. When OpenStreetMap has the course, its real greens,
+/// fairways, tees, bunkers and water are laid along the hole underneath;
+/// otherwise the background is a generic hole.
 struct HoleMapCard: View {
     let layout: HoleMapLayout
+    var overlay: HoleOverlay?
+    /// The OpenStreetMap course the shapes came from; nil for made-up ones.
+    var source: String?
 
     var body: some View {
         DashboardCard(title: "Hole map", subtitle: "Each shot's distance and drift, tee at the bottom", headline: nil, showsChevron: false) {
-            HoleMapCanvas(layout: layout)
+            HoleMapCanvas(layout: layout, overlay: overlay)
                 .frame(height: 440)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
-            Text(caption)
+                .animation(.easeInOut(duration: 0.25), value: overlay != nil)
+            Text(LocalizedStringKey(caption))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .tint(Theme.pine)
         }
     }
 
     private var caption: String {
-        var text = "TrackMan doesn't send the hole's shape, so it's drawn straight and the background is generic. Shots aim at the pin from where the last one stopped."
+        var text: String
+        if overlay == nil {
+            text = "TrackMan doesn't send the hole's shape, so it's drawn straight and the background is generic. Shots aim at the pin from where the last one stopped."
+        } else if let source, let url = URL(string: source), url.scheme == "https" {
+            text = "Hole shapes from [© OpenStreetMap contributors](\(url.absoluteString)), straightened along the hole so they line up with the shots. Shots aim at the pin from where the last one stopped."
+        } else {
+            text = "The sample course's shapes are made up. Shots aim at the pin from where the last one stopped."
+        }
         if layout.untrackedPutts > 0 {
             text += " \(layout.untrackedPutts) \(layout.untrackedPutts == 1 ? "putt was" : "putts were") entered as a count, not tracked."
         }
@@ -29,6 +43,7 @@ struct HoleMapCard: View {
 
 struct HoleMapCanvas: View {
     let layout: HoleMapLayout
+    var overlay: HoleOverlay?
 
     private static let rough = Color(red: 0.33, green: 0.52, blue: 0.29)
     private static let fairway = Color(red: 0.47, green: 0.69, blue: 0.36)
@@ -37,6 +52,8 @@ struct HoleMapCanvas: View {
     private static let fringe = Color(red: 0.50, green: 0.75, blue: 0.40)
     private static let sand = Color(red: 0.93, green: 0.87, blue: 0.70)
     private static let tee = Color(red: 0.58, green: 0.80, blue: 0.47)
+    private static let water = Color(red: 0.38, green: 0.62, blue: 0.80)
+    private static let sandEdge = Color(red: 0.80, green: 0.72, blue: 0.52)
 
     /// Maps hole yards to points in the canvas.
     struct Projection {
@@ -65,7 +82,11 @@ struct HoleMapCanvas: View {
     var body: some View {
         Canvas { context, size in
             let proj = projection(for: size)
-            drawGround(&context, size: size, proj: proj)
+            if let overlay {
+                drawShapes(overlay, &context, size: size, proj: proj)
+            } else {
+                drawGround(&context, size: size, proj: proj)
+            }
             drawMarkers(&context, size: size, proj: proj)
             drawShots(&context, proj: proj)
             drawFlag(&context, proj: proj)
@@ -127,6 +148,56 @@ struct HoleMapCanvas: View {
         var line = Path()
         line.move(to: teeCenter)
         line.addLine(to: pin)
+        context.stroke(line, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
+    }
+
+    /// The hole's mapped shapes: water, then fairways mown in stripes, tees,
+    /// greens with a fringe, and bunkers on top.
+    private func drawShapes(_ overlay: HoleOverlay, _ context: inout GraphicsContext, size: CGSize, proj: Projection) {
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Self.rough))
+        func path(_ shape: HoleOverlayShape) -> Path {
+            var path = Path()
+            path.addLines(shape.points.map { proj.point($0) })
+            path.closeSubpath()
+            return path
+        }
+        for shape in overlay.shapes(of: .water) {
+            context.fill(path(shape), with: .color(Self.water))
+        }
+        var fairways = Path()
+        for shape in overlay.shapes(of: .fairway) { fairways.addPath(path(shape)) }
+        context.fill(fairways, with: .color(Self.fairway))
+        var stripes = context
+        stripes.clip(to: fairways)
+        var y = -20.0
+        var flip = false
+        while y < layout.lengthYards + 60 {
+            if flip {
+                let top = proj.point(x: 0, y: y + 20).y
+                let bottom = proj.point(x: 0, y: y).y
+                stripes.fill(Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)), with: .color(Self.stripe))
+            }
+            flip.toggle()
+            y += 20
+        }
+        for shape in overlay.shapes(of: .tee) {
+            context.fill(path(shape), with: .color(Self.tee))
+        }
+        for shape in overlay.shapes(of: .green) {
+            let outline = path(shape)
+            context.stroke(outline, with: .color(Self.fringe), lineWidth: max(2, 2 * proj.scale))
+            context.fill(outline, with: .color(Self.green))
+        }
+        for shape in overlay.shapes(of: .bunker) {
+            let outline = path(shape)
+            context.fill(outline, with: .color(Self.sand))
+            context.stroke(outline, with: .color(Self.sandEdge), lineWidth: 0.75)
+        }
+
+        // The tee-to-pin line the shots are measured against.
+        var line = Path()
+        line.move(to: proj.point(x: 0, y: 0))
+        line.addLine(to: proj.point(x: 0, y: layout.lengthYards))
         context.stroke(line, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
     }
 
@@ -236,6 +307,7 @@ struct HoleMapCanvas: View {
             guard let label = label(for: shot) else { return nil }
             return "Shot \(shot.number): \(label.replacingOccurrences(of: " R", with: " right").replacingOccurrences(of: " L", with: " left"))"
         }
-        return "Hole map, \(Int(layout.lengthYards.rounded())) yards. " + shots.joined(separator: ". ")
+        let shapes = overlay == nil ? "" : "Drawn over the hole's mapped greens, fairways and hazards. "
+        return "Hole map, \(Int(layout.lengthYards.rounded())) yards. " + shapes + shots.joined(separator: ". ")
     }
 }

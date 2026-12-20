@@ -250,7 +250,7 @@ struct DemoGenerator {
     // MARK: Rounds
 
     /// The demo course: par 72, about 6,400 yards from the white tees.
-    private static let layout: [(par: Int, yards: Double, index: Int)] = [
+    static let layout: [(par: Int, yards: Double, index: Int)] = [
         (4, 385, 7), (5, 512, 11), (3, 168, 15), (4, 402, 1), (4, 356, 13),
         (3, 192, 9), (5, 538, 3), (4, 371, 17), (4, 420, 5),
         (4, 395, 8), (3, 155, 18), (5, 505, 12), (4, 410, 2), (4, 342, 16),
