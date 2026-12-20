@@ -184,6 +184,7 @@ struct RoundDetailView: View {
             VStack(spacing: 14) {
                 header
                 if round.isFinished {
+                    CourseSummaryCard(round: round)
                     RoundSummaryCard(round: round)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
