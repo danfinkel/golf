@@ -46,7 +46,17 @@ struct ShareToFeedSheet: View {
     @State private var visibility: PostVisibility = .followers
     @State private var includeHoles = true
     @State private var sharing = false
+    @State private var removing = false
+    @State private var confirmRemove = false
     @State private var errorMessage: String?
+
+    /// The post this round or session is already shared as, if any.
+    private var sharedPostID: UUID? {
+        switch subject {
+        case .round(let round): return round.sharedPostID.flatMap(UUID.init(uuidString:))
+        case .session(let activity, _): return activity.sharedPostID.flatMap(UUID.init(uuidString:))
+        }
+    }
 
     private var preview: PostBody {
         switch subject {
@@ -85,9 +95,22 @@ struct ShareToFeedSheet: View {
                         Toggle("Include hole-by-hole scores", isOn: $includeHoles)
                     }
                 }
+                if sharedPostID != nil {
+                    Section {
+                        Button("Remove from feed", role: .destructive) { confirmRemove = true }
+                            .disabled(removing || sharing)
+                    } footer: {
+                        Text("Already shared. Share again to update the post, or remove it so friends no longer see it.")
+                    }
+                }
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.red) }
                 }
+            }
+            .confirmationDialog("Remove this post from the feed?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Remove post", role: .destructive) { Task { await remove() } }
+            } message: {
+                Text("Its kudos and comments are removed too.")
             }
             .navigationTitle("Share to feed")
             .navigationBarTitleDisplayMode(.inline)
@@ -105,6 +128,24 @@ struct ShareToFeedSheet: View {
             .onAppear {
                 if let profile = social.profile { visibility = profile.defaultVisibility }
             }
+        }
+    }
+
+    private func remove() async {
+        guard let id = sharedPostID else { return }
+        removing = true
+        defer { removing = false }
+        errorMessage = nil
+        do {
+            try await social.deletePost(id)
+            switch subject {
+            case .round(let round): round.sharedPostID = nil
+            case .session(let activity, _): activity.sharedPostID = nil
+            }
+            try? context.save()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

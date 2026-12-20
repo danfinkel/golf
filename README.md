@@ -117,8 +117,9 @@ Sign in with email and password (or Google once it is set up), pick a
 username, and follow friends. Share a round or session from its page, or
 turn on auto-share in Settings. Posts carry a summary card (score and holes
 for a round, carries by club for a session), with kudos and comments.
-Your own unshared activity shows in the feed as "Only you" until you share
-it. You can approve followers, choose who sees each post, block and report.
+The feed shows only posts from golfers you follow, not your own; a
+shared round or session's Share sheet can remove its post. You can approve
+followers, choose who sees each post, block and report.
 
 ### Settings
 
