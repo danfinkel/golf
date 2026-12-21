@@ -20,11 +20,15 @@
 //   GEMINI_MODELS         optional, comma-separated models to try in order
 //   AI_DAILY_QUESTIONS    optional, questions per user per 24 hours (default 20)
 //   AI_MONTHLY_BUDGET_USD optional (default 5)
+//   WIKIMEDIA_API_TOKEN   optional: an owner-only OAuth 2 access token from
+//                         meta.wikimedia.org. Wikipedia rate-limits anonymous
+//                         requests from cloud servers hard (HTTP 429); a
+//                         token lifts that.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-const VERSION = "2026-12-20.4";
+const VERSION = "2026-12-21.1";
 
 const DEFAULT_GEMINI_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 // Wikipedia and Nominatim ask API users to identify themselves.
@@ -106,7 +110,7 @@ class Upstream extends Error {}
 
 /** Words of a course name that tell it apart: "Pine Hills Golf Club" → pine, hills. */
 function nameWords(name: string): string[] {
-  const generic = new Set(["golf", "club", "course", "country", "the", "and", "of", "at", "gc", "cc", "links", "resort"]);
+  const generic = new Set(["golf", "club", "course", "country", "the", "and", "of", "at", "gc", "cc", "links", "resort", "no"]);
   return name.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length > 1 && !generic.has(w));
 }
 
@@ -115,13 +119,24 @@ function mentionsAll(text: string, words: string[]): boolean {
   return words.length > 0 && words.every((word) => lower.includes(word));
 }
 
-async function getJSON(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: { "User-Agent": USER_AGENT, "Accept": "application/json" },
-    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`${new URL(url).hostname} ${response.status}`);
-  return await response.json();
+async function getJSON(url: string, token?: string): Promise<unknown> {
+  const headers: Record<string, string> = { "User-Agent": USER_AGENT, "Accept": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
+    // Rate limited: wait as asked (a few seconds) and try once more.
+    if (response.status === 429 && attempt === 0) {
+      await response.body?.cancel();
+      const wait = Math.min(5, Math.max(1, Number(response.headers.get("retry-after")) || 2));
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      continue;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`${new URL(url).hostname} ${response.status}`);
+    }
+    return await response.json();
+  }
 }
 
 interface Place {
@@ -164,20 +179,28 @@ interface Article {
   url: string;
 }
 
-/** The course's Wikipedia article, when its title names the course and it's about golf. */
-async function findArticle(course: string, location: string | null): Promise<Article | null> {
-  const query = `${course} golf${location ? ` ${location.split(",")[0]}` : ""}`;
-  const search = `https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&list=search&srlimit=5&srsearch=${encodeURIComponent(query)}`;
-  const found = (await getJSON(search)) as { query?: { search?: { title: string }[] } };
+/** True when an article's opening calls its subject a golf course or club, not a town or a person. */
+function isGolfLead(extract: string): boolean {
+  return /\b(golf (course|club|links|resort|complex)|country club|links course|golf and country club)\b/i
+    .test(extract.slice(0, 300));
+}
+
+/**
+ * The course's Wikipedia article: one search that returns each hit's intro.
+ * A hit counts when its title names the course and its opening says it is
+ * a golf course or club (so "Deal, Kent" isn't taken for Deal Golf Club).
+ */
+async function findArticle(course: string): Promise<Article | null> {
+  const url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1" +
+    "&generator=search&gsrlimit=5&prop=extracts|info&exintro=1&explaintext=1&exlimit=5&inprop=url" +
+    `&gsrsearch=${encodeURIComponent(`${course} golf`)}`;
+  type Page = { index?: number; title: string; extract?: string; fullurl?: string };
+  const body = (await getJSON(url, Deno.env.get("WIKIMEDIA_API_TOKEN") || undefined)) as { query?: { pages?: Page[] } };
   const words = nameWords(course);
-  const title = (found.query?.search ?? []).map((s) => s.title).find((t) => mentionsAll(t, words));
-  if (!title) return null;
-  const page = `https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=extracts|info&inprop=url&exintro=1&explaintext=1&titles=${encodeURIComponent(title)}`;
-  const body = (await getJSON(page)) as { query?: { pages?: { title: string; extract?: string; fullurl?: string; missing?: boolean }[] } };
-  const article = body.query?.pages?.[0];
-  const extract = article?.extract?.trim() ?? "";
-  if (!article || article.missing || !/golf/i.test(extract) || !article.fullurl) return null;
-  return { title: article.title, extract: extract.slice(0, 2_500), url: article.fullurl };
+  const pages = (body.query?.pages ?? []).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
+  const page = pages.find((p) => mentionsAll(p.title, words) && isGolfLead(p.extract ?? "") && p.fullurl);
+  if (!page) return null;
+  return { title: page.title, extract: (page.extract ?? "").trim().slice(0, 2_500), url: page.fullurl! };
 }
 
 // MARK: - Gemini
@@ -367,7 +390,7 @@ Deno.serve(async (request) => {
     errors.push(`OpenStreetMap: ${error}`);
     return null;
   });
-  const article = await findArticle(ask.course, place?.location ?? null).catch((error) => {
+  const article = await findArticle(ask.course).catch((error) => {
     errors.push(`Wikipedia: ${error}`);
     return null;
   });

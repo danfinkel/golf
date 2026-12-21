@@ -170,6 +170,8 @@ Wikipedia article (CC BY-SA) and OpenStreetMap place (ODbL), and the app
 shows those links.
 
 To start over for a course: `delete from course_overviews where course_key = 'pine hills golf club';`
+**Wikipedia rate limits.** Wikipedia answers anonymous requests from cloud servers (Supabase's included) with HTTP 429 after very few calls, so without a token most lookups get only the OpenStreetMap sentence. To lift that, create an owner-only OAuth 2 consumer at https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose/oauth2 (tick "This consumer is for use only by" you, grant "Basic rights"), copy its access token, and store it: `supabase secrets set WIKIMEDIA_API_TOKEN=...`. The function sends it as a Bearer token.
+
 To clear every "not found": `delete from course_overviews where overview is null;`
 
 Each lookup logs what it found, e.g. `{"place":"Deal, New Jersey, United States","article":"none"}`, or the error from OpenStreetMap or Wikipedia. A lookup that errored isn't saved.
