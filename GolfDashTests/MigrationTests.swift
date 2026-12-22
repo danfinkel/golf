@@ -1,0 +1,36 @@
+import SwiftData
+import XCTest
+@testable import GolfDash
+
+/// Data saved by an older version must still open: routines and graded runs
+/// live only on the phone.
+final class MigrationTests: XCTestCase {
+    func testVersion1StoreOpensWithEverythingKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("test.store")
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: AppSchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            let entry = AppSchemaV1.StoredHandicap(id: "h1", date: Date(timeIntervalSince1970: 1_700_000_000), value: 14.2)
+            entry.scoreDifferential = 12.5
+            context.insert(entry)
+            context.insert(StoredRoutine(name: "Wedges", drills: []))
+            try context.save()
+        }
+
+        let schema = Schema(versionedSchema: AppSchemaV2.self)
+        let container = try ModelContainer(for: schema, migrationPlan: AppMigrationPlan.self,
+                                           configurations: ModelConfiguration(schema: schema, url: url))
+        let context = ModelContext(container)
+        let history = try context.fetch(FetchDescriptor<StoredHandicap>())
+        XCTAssertEqual(history.map(\.id), ["h1"])
+        XCTAssertEqual(history.first?.value, 14.2)
+        XCTAssertEqual(history.first?.scoreDifferential, 12.5)
+        XCTAssertNil(history.first?.isInAverage)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredRoutine>()).map(\.name), ["Wedges"])
+    }
+}

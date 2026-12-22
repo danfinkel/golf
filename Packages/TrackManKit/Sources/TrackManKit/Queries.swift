@@ -116,7 +116,8 @@ public enum Queries {
     }
     """)
 
-    /// Handicap records, newest first: one per round that counted.
+    /// Handicap records, newest first: one per eligible round.
+    /// `isInAvg` marks the ones the current handicap is averaged from.
     public static let handicapHistory = GraphQLOperation(name: "HandicapHistory", query: """
     query HandicapHistory($skip: Int, $take: Int) {
       me {

@@ -34,6 +34,7 @@ targets:
     # Product > Test (⌘U) runs the acceptance tests in GolfDashUITests.
     scheme:
       testTargets:
+        - GolfDashTests
         - GolfDashUITests
     configFiles:
       Debug: Config/Social.xcconfig
@@ -78,6 +79,22 @@ targets:
         CODE_SIGN_STYLE: Automatic
         # Set your Personal Team in Xcode (Signing & Capabilities); free
         # signing works, installs just expire after 7 days.
+        DEVELOPMENT_TEAM: ""
+
+  # Unit tests that need the app's own code, such as store migrations.
+  GolfDashTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - GolfDashTests
+    dependencies:
+      - target: GolfDash
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.danfinkel.golfdash.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
 
   # Acceptance tests: a fresh install walked through the main screens on

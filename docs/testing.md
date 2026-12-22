@@ -9,7 +9,7 @@ process catches that on the pull request instead.
 | Check | Where | What it proves |
 | --- | --- | --- |
 | **Database migration and RLS tests** (`checks.yml`) | GitHub, Linux | Migrations apply; row-level security holds |
-| **iOS build and acceptance tests** (`mac-checks.yml`) | GitHub, macOS | TrackManKit's unit tests pass, the app compiles for iOS, and a fresh install can be walked through on a simulator without crashing |
+| **iOS build and acceptance tests** (`mac-checks.yml`) | GitHub, macOS | TrackManKit's unit tests pass, the app compiles for iOS, data saved by an older version still opens (`GolfDashTests`), and a fresh install can be walked through on a simulator without crashing |
 | **Post screenshots on the PR** (`mac-checks.yml`) | GitHub, Linux | Posts one comment on the PR with a screenshot of every step, updated on each push |
 
 The acceptance test (`GolfDashUITests/AcceptanceTests.swift`) does what a

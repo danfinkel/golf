@@ -7,15 +7,43 @@ import SwiftData
 /// never leave the store unopenable.
 ///
 /// To change a model later:
-/// 1. Copy today's model classes, unchanged, into `AppSchemaV1` as nested
-///    types, so version 1 keeps describing the store as shipped.
-/// 2. Make the change on the top-level classes and list them in a new
-///    `AppSchemaV2` with version 2.0.0.
-/// 3. Add V2 to `AppMigrationPlan.schemas` and a stage from V1 to V2:
-///    `.lightweight` for added optional or defaulted properties, `.custom`
-///    when values must be rewritten.
+/// 1. Copy each model class you're changing, as it is today, into every
+///    schema version that uses it, as a nested type, so those versions keep
+///    describing the store as shipped.
+/// 2. Make the change on the top-level class and list the models in a new
+///    schema version. Use it in `LocalStore.makeContainer`.
+/// 3. Add it to `AppMigrationPlan.schemas` with a stage from the version
+///    before: `.lightweight` for added optional or defaulted properties,
+///    `.custom` when values must be rewritten.
+/// 4. Extend `GolfDashTests/MigrationTests.swift`.
 enum AppSchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self,
+         StoredRoutine.self, StoredDrill.self, StoredRoutineRun.self]
+    }
+
+    /// The handicap entry as version 1 stored it.
+    @Model
+    final class StoredHandicap {
+        @Attribute(.unique) var id: String
+        var date: Date
+        var value: Double
+        var previous: Double?
+        var scoreDifferential: Double?
+
+        init(id: String, date: Date, value: Double) {
+            self.id = id
+            self.date = date
+            self.value = value
+        }
+    }
+}
+
+/// Version 2 adds `StoredHandicap.isInAverage`.
+enum AppSchemaV2: VersionedSchema {
+    static let versionIdentifier = Schema.Version(2, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self,
@@ -24,8 +52,10 @@ enum AppSchemaV1: VersionedSchema {
 }
 
 enum AppMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [AppSchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] { [AppSchemaV1.self, AppSchemaV2.self] }
+    static var stages: [MigrationStage] {
+        [.lightweight(fromVersion: AppSchemaV1.self, toVersion: AppSchemaV2.self)]
+    }
 }
 
 enum LocalStore {
@@ -34,7 +64,7 @@ enum LocalStore {
     /// rather than crash or delete the file, so an update that fixes the
     /// migration can still read everything that was saved.
     static func makeContainer() -> ModelContainer {
-        let schema = Schema(versionedSchema: AppSchemaV1.self)
+        let schema = Schema(versionedSchema: AppSchemaV2.self)
         do {
             return try ModelContainer(for: schema, migrationPlan: AppMigrationPlan.self,
                                       configurations: ModelConfiguration(schema: schema))

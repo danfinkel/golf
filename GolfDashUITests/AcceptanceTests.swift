@@ -62,6 +62,20 @@ final class AcceptanceTests: XCTestCase {
         if strokesSegment.exists { strokesSegment.tap() } else { app.buttons["Strokes gained"].firstMatch.tap() }
         settle()
 
+        // Handicap badges: sample rounds in the handicap average say
+        // Counted, the others Not counted.
+        tabBar.buttons["Rounds"].tap()
+        settle()
+        for label in ["Counted toward handicap", "Not counted toward handicap"] {
+            let badge = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+            for _ in 0..<6 where !badge.exists { app.swipeUp() }
+            XCTAssertTrue(badge.waitForExistence(timeout: 5), "No round says \(label)")
+        }
+        settle()
+        snapshot("Rounds, handicap badges")
+        for _ in 0..<6 { app.swipeDown() }
+        settle()
+
         // A round's page: the first round in the list (its row says "18 holes").
         tabBar.buttons["Rounds"].tap()
         settle()

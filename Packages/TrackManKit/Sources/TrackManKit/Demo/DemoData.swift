@@ -530,10 +530,18 @@ struct DemoGenerator {
             let target = 15.2 - 3.0 * skill
             handicap = ((0.7 * handicap + 0.3 * min(differential, target + 2)) * 10).rounded() / 10
             history.append(HandicapRecord(id: "\(DemoData.idPrefix)hcp-\(roundIndex)", createdAt: timestamp(date.addingTimeInterval(4 * 3600)),
-                                          hcpNew: handicap, hcpOld: previous, scoreDifferential: differential,
-                                          isInAvg: differential < handicap + 3))
+                                          hcpNew: handicap, hcpOld: previous, scoreDifferential: differential))
             roundIndex += 1
             daysAgo -= Int(random.uniform(4, 9))
+        }
+
+        // Like TrackMan: the best 8 differentials of the latest 20 rounds.
+        let inAverage = Set(history.suffix(20)
+            .sorted { ($0.scoreDifferential ?? .infinity) < ($1.scoreDifferential ?? .infinity) }
+            .prefix(8).map(\.id))
+        history = history.map {
+            HandicapRecord(id: $0.id, createdAt: $0.createdAt, hcpNew: $0.hcpNew, hcpOld: $0.hcpOld,
+                           scoreDifferential: $0.scoreDifferential, isInAvg: inAverage.contains($0.id))
         }
 
         let scorecards = cards.map { Self.decode(Scorecard.self, from: $0) }
