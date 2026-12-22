@@ -101,7 +101,7 @@ final class SyncService: ObservableObject {
     private func loadDemo(context: ModelContext, fullResync: Bool) {
         var newest = FetchDescriptor<StoredRound>(sortBy: [SortDescriptor(\StoredRound.date, order: .reverse)])
         newest.fetchLimit = 1
-        let latest = (try? context.fetch(newest))?.first?.date
+        let latest = (try? context.fetch(newest))?.first.flatMap { $0.id.hasPrefix(DemoData.idPrefix) ? $0.date : nil }
         let stale = latest.map { Date().timeIntervalSince($0) > 10 * 24 * 3600 } ?? true
         if fullResync || stale {
             try? context.delete(model: StoredRound.self)

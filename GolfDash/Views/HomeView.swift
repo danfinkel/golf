@@ -306,7 +306,7 @@ struct MonthCalendarCard: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(month, format: .dateTime.month(.wide).year()).font(.headline).foregroundStyle(Theme.ink)
-                    Text("\(active) TrackMan \(active == 1 ? "day" : "days")").font(.subheadline).foregroundStyle(.secondary)
+                    Text("\(active) active \(active == 1 ? "day" : "days")").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }

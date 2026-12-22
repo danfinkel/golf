@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import TrackManKit
 
 /// The signed-in app: five tabs, one per job. Home is what just happened
 /// and what's next; Rounds is every round on the course; Practice is
@@ -49,7 +50,9 @@ struct MainTabView: View {
         }
         .task {
             let stale = sync.lastSynced.map { Date().timeIntervalSince($0) > 15 * 60 } ?? true
-            if stale || rounds.isEmpty {
+            // Sample data has to replace whatever else is on the phone.
+            let needsSamples = session.isDemo && !rounds.contains { $0.id.hasPrefix(DemoData.idPrefix) }
+            if stale || rounds.isEmpty || needsSamples {
                 await sync.sync(session: session, context: context)
             }
         }
