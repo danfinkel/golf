@@ -21,6 +21,7 @@ struct GolfDashApp: App {
                 .themed()
                 .onOpenURL { social.handle(url: $0) }
                 .task { social.start() }
+                .modifier(AppAgeCheck())
         }
         .modelContainer(container)
     }

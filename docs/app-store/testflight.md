@@ -83,6 +83,7 @@ works without signing in.
 >
 > - Age check: on a fresh install, open the Feed tab and enter a recent birth
 >   year. The Feed stays closed; delete the app to answer again.
+>   Where the law requires it, the app uses the Declared Age Range API instead.
 > - Filter: comment on a post with a swear word. The server refuses it.
 > - Report: press and hold a post in the Feed, swipe left on a comment, or use
 >   the menu on a golfer's page.

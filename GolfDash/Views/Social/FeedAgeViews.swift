@@ -9,8 +9,19 @@ enum FeedAgeStore {
     /// Seconds since 1970; zero when nobody has been turned away.
     static let blockedUntilKey = "feedAgeBlockedUntil"
 
+    /// What the App Store's age range said, where the law has us ask for it
+    /// (see AppAgeCheck). Old enough here skips the typed birthday.
+    static let appStoreKey = "feedAgeAppStore"
+    enum AppStoreAnswer: Int { case unknown, oldEnough, tooYoung }
+
+    static func save(oldEnough: Bool) {
+        let answer: AppStoreAnswer = oldEnough ? .oldEnough : .tooYoung
+        UserDefaults.standard.set(answer.rawValue, forKey: appStoreKey)
+    }
+
     static var isBlocked: Bool {
-        UserDefaults.standard.double(forKey: blockedUntilKey) > Date().timeIntervalSince1970
+        UserDefaults.standard.integer(forKey: appStoreKey) == AppStoreAnswer.tooYoung.rawValue
+            || UserDefaults.standard.double(forKey: blockedUntilKey) > Date().timeIntervalSince1970
     }
 
     /// The acceptance tests start with nothing answered.
@@ -18,6 +29,7 @@ enum FeedAgeStore {
         guard UserDefaults.standard.bool(forKey: "resetFeedAge") else { return }
         UserDefaults.standard.removeObject(forKey: confirmedKey)
         UserDefaults.standard.removeObject(forKey: blockedUntilKey)
+        UserDefaults.standard.removeObject(forKey: appStoreKey)
     }
 }
 
@@ -25,12 +37,15 @@ enum FeedAgeStore {
 struct FeedAgeGate<Content: View>: View {
     @AppStorage(FeedAgeStore.confirmedKey) private var confirmed = false
     @AppStorage(FeedAgeStore.blockedUntilKey) private var blockedUntil = 0.0
+    @AppStorage(FeedAgeStore.appStoreKey) private var appStore = FeedAgeStore.AppStoreAnswer.unknown
     @ViewBuilder let content: () -> Content
 
+    // Too young by either answer keeps the Feed closed; old enough by the
+    // App Store's answer skips the question.
     var body: some View {
-        if blockedUntil > Date().timeIntervalSince1970 {
+        if appStore == .tooYoung || blockedUntil > Date().timeIntervalSince1970 {
             FeedAgeBlockedView()
-        } else if confirmed {
+        } else if appStore == .oldEnough || confirmed {
             content()
         } else {
             FeedAgeQuestionView { allowedFrom in

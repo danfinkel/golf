@@ -67,11 +67,11 @@ phone isn't "collected".
 | Question | Answer |
 | --- | --- |
 | Parental controls | No |
-| Age assurance | No. The Feed asks for a birthday, but nothing confirms the answer. |
+| Age assurance | Yes. Apple's definition includes the Declared Age Range API, which the app uses where the law requires it. |
 | Unrestricted web access | No. The only web page inside the app is TrackMan's sign-in. |
 | User-generated content | Yes |
 | Social media | Yes: a feed with kudos and comments |
-| Social media disabled for under 13s | No. Apple allows a Yes only when the app calls its Declared Age Range API. |
+| Social media disabled for under 13s | No. Apple allows a Yes only if every user's age range is checked before social features. We ask for it only where the law requires, and use a typed birthday elsewhere. |
 | Messaging and chat | Yes. Apple includes public posting. |
 | Shared location, advertising | No |
 | Mature themes, medical, sexuality, violence | None |
@@ -94,11 +94,32 @@ Checked December 22, 2026. This is a summary to plan from, not legal advice.
 The state laws cover the whole app, not only the Feed, and [the summary we
 used](https://www.privacyworld.blog/2026/11/app-store-age-verification-laws-your-questions-answered-updated/)
 mentions no exemption for free or small apps. Launching in the US only doesn't
-avoid them, because App Store availability is set by country, not state. The birthday question doesn't
-meet them. That takes Apple's
-[Declared Age Range API](https://developer.apple.com/documentation/declaredagerange/requesting-people-share-their-age-range-with-your-app),
-**which isn't built yet**. It needs the Declared Age Range capability turned on
-for the app in the Apple Developer account, which only Dan can do.
+avoid them, because App Store availability is set by country, not state.
+
+**What the app does.** Each time it opens on iOS 26.2 or later, the app asks
+Apple whether this person's age range must be requested. If so, it requests it
+with Apple's [Declared Age Range API](https://developer.apple.com/documentation/declaredagerange/requesting-people-share-their-age-range-with-your-app)
+(`GolfDash/AppAgeCheck.swift`) and closes the Feed to under-13s. Otherwise the
+Feed asks for a birthday. The rest of the app suits all ages, so nothing else
+changes with age.
+
+**What it doesn't do, for a lawyer to check:**
+
+- On iOS before 26.2 there's no way to ask, so those phones only get the
+  birthday question.
+- Apple's documentation doesn't say whether it will report California users as
+  needing the request from January 1.
+- **Significant changes.** Texas also wants parents asked again after a
+  significant change, such as a new age rating. The first version has nothing to
+  compare with. Before an update that changes the rating, or adds something like
+  messaging, build Apple's consent request (`SignificantAppUpdateTopic`).
+- When a parent withdraws consent, Apple stops the app from opening. Our server
+  isn't told, so the Feed account stays until someone asks for it to be deleted.
+
+**Test before submitting.** On an iPhone with Developer Mode on, use Apple's
+[sandbox age scenarios](https://developer.apple.com/documentation/storekit/testing-age-assurance-in-sandbox):
+a Texas user under 13 should find the Feed closed, and one 13 or over should go
+straight to sign-in.
 
 ## Before adding other countries
 

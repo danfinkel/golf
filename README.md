@@ -343,7 +343,9 @@ the Xcode project is generated, not committed.
 In Xcode, select the **GolfDash** target, open **Signing & Capabilities**
 and pick your Personal Team. If Xcode says the bundle id is taken, change
 `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` and regenerate. With free
-signing the app must be reinstalled from Xcode every 7 days.
+signing the app must be reinstalled from Xcode every 7 days. If your team
+can't sign the Declared Age Range capability, remove the `entitlements` block
+from `project.yml` for your own builds.
 
 The feed and the Gemini coach read their settings from
 `Config/Social.xcconfig`: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,

@@ -103,8 +103,14 @@ problems.
 The dashboards and the coach are for all ages, need no account and send us
 nothing. The Feed is for people 13 and over, or older where local law says so.
 
-Before you can sign in to the Feed, the app asks for your birth month and year.
-It checks them on your iPhone and doesn't save them or send them anywhere. It
+Where the law requires it, such as in Texas, the app asks the App Store for your
+age range (for example 13 to 15, or 18 and over) when it opens. That comes from
+your Apple Account and never includes your birthday. The app uses it only to
+decide whether you can use the Feed, and keeps just that yes or no on your
+iPhone.
+
+Otherwise, before you can sign in to the Feed, the app asks for your birth month
+and year. It checks them on your iPhone and doesn't save them or send them anywhere. It
 keeps only that you're old enough or, if you aren't yet, the date it can ask
 again.
 

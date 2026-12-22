@@ -54,6 +54,12 @@ targets:
           - CFBundleURLName: GoogleSignIn
             CFBundleURLSchemes:
               - $(GOOGLE_REVERSED_CLIENT_ID)
+    # The capability is turned on for the app's identifier in the Apple
+    # Developer account; signing fails without it.
+    entitlements:
+      path: GolfDash/GolfDash.entitlements
+      properties:
+        com.apple.developer.declared-age-range: true
     dependencies:
       - package: TrackManKit
       - package: Supabase
@@ -63,6 +69,9 @@ targets:
       # On-device Apple Intelligence (iOS 26+). Weak so the app still
       # launches on iOS 17 and 18, where the deep dive runs without it.
       - sdk: FoundationModels.framework
+        weak: true
+      # The App Store's age range (iOS 26+), for US state age laws.
+      - sdk: DeclaredAgeRange.framework
         weak: true
     settings:
       base:
