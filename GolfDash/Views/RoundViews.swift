@@ -59,8 +59,8 @@ struct RoundsListView: View {
                     .listRowBackground(Color.clear)
                 }
                 if rounds.isEmpty {
-                    Text("No finished rounds yet. Rounds count when TrackMan marks them complete or when you play a full 9 or 18.")
-                        .foregroundStyle(.secondary)
+                    NoDataHint(trackMan: "No finished rounds yet. Rounds count when TrackMan marks them complete or when you play a full 9 or 18.",
+                               files: "No finished rounds yet. Import a CSV of your rounds or holes. Rounds count when you play a full 9 or 18.")
                 }
                 ForEach(months) { group in
                     Section(group.month.formatted(.dateTime.month(.wide).year())) {
@@ -651,7 +651,7 @@ struct HoleDetailView: View {
             }
             Section {
                 if shots.isEmpty {
-                    Text("TrackMan has no shot data for this hole.").foregroundStyle(.secondary)
+                    Text("There's no shot data for this hole.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
                     let number = shot.shotNumber ?? index + 1

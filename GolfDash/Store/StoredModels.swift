@@ -77,6 +77,48 @@ final class StoredRound {
         holesVersion = Self.currentHolesVersion
     }
 
+    /// Adds what an imported scorecard knows, keeping what it doesn't
+    /// mention: a rounds file and a holes file can come one after the other.
+    func fill(from card: Scorecard, date: Date) {
+        self.date = date
+        let stat = card.stat
+        courseName = card.course?.displayName ?? courseName
+        teeName = card.teeName ?? teeName
+        holesPlayed = card.numberOfHolesPlayed ?? holesPlayed
+        isCompleted = isCompleted || card.isCompleted ?? false
+        grossScore = card.grossScore ?? grossScore
+        toPar = card.toPar ?? toPar
+        driveAverageMeters = stat?.driveAverage ?? driveAverageMeters
+        driveMaxMeters = stat?.driveMax ?? driveMaxMeters
+        netScore = card.netScore ?? netScore
+        courseHandicap = card.courseHcp ?? courseHandicap
+        fairwaysHit = stat?.fairwayHitFairway ?? fairwaysHit
+        fairwaysLeft = stat?.fairwayHitLeft ?? fairwaysLeft
+        fairwaysRight = stat?.fairwayHitRight ?? fairwaysRight
+        greensInRegulation = stat?.greenInRegulation ?? greensInRegulation
+        putts = stat?.numberOfPutts ?? putts
+        topBallSpeedMetersPerSecond = stat?.highestBallSpeed ?? topBallSpeedMetersPerSecond
+        outScore = card.outScore ?? outScore
+        inScore = card.inScore ?? inScore
+        eagles = stat?.eagles ?? eagles
+        birdies = stat?.birdies ?? birdies
+        pars = stat?.pars ?? pars
+        bogeys = stat?.bogeys ?? bogeys
+        doubleBogeys = stat?.doubleBogeys ?? doubleBogeys
+        triplesOrWorse = stat?.tripleBogeysOrWorse ?? triplesOrWorse
+        if let holes = card.holes, !holes.isEmpty { holesData = try? JSONEncoder().encode(holes) }
+    }
+
+    /// Whether these are one round, once imported and once synced: the same
+    /// start, or the same score on the same course that day (files often
+    /// give no time).
+    func isSameRound(date other: Date, course: String?, score: Int?) -> Bool {
+        if abs(date.timeIntervalSince(other)) < 60 { return true }
+        guard let score, score == grossScore, let course, let courseName else { return false }
+        return Calendar.current.isDate(date, inSameDayAs: other)
+            && course.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(courseName) == .orderedSame
+    }
+
     var holes: [Scorecard.Hole] {
         guard let holesData else { return [] }
         return (try? JSONDecoder().decode([Scorecard.Hole].self, from: holesData)) ?? []
@@ -147,6 +189,13 @@ final class StoredActivity {
         kind = activity.kind
         self.date = date
         strokeCount = activity.strokeCount
+    }
+
+    /// Whether these are one session, once imported and once synced.
+    func isSameSession(date other: Date, shots: Int?) -> Bool {
+        if abs(date.timeIntervalSince(other)) < 60 { return true }
+        guard let shots, shots > 0 else { return false }
+        return shots == strokeCount && Calendar.current.isDate(date, inSameDayAs: other)
     }
 
     var sample: ActivitySample {

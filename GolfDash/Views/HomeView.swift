@@ -75,12 +75,12 @@ struct HomeView: View {
                 StatTile(label: "Handicap", value: "–", detail: "No history for \(month.formatted(.dateTime.month(.wide)))", linked: true)
             }
         } else if let hcp = sync.handicap {
-            StatTile(label: "Handicap", value: Format.handicap(hcp), detail: "TrackMan handicap", linked: true)
+            StatTile(label: "Handicap", value: Format.handicap(hcp), detail: session.usesFiles ? "From your files" : "TrackMan handicap", linked: true)
         } else if let round = handicapRound, let course = round.courseHandicap {
             StatTile(label: "Handicap", value: Format.handicap(course),
                      detail: "Course hcp, \(round.date.formatted(.dateTime.month().day()))", linked: true)
         } else {
-            StatTile(label: "Handicap", value: "–", detail: "Not set in TrackMan", linked: true)
+            StatTile(label: "Handicap", value: "–", detail: session.usesFiles ? "Not in your files" : "Not set in TrackMan", linked: true)
         }
     }
 
@@ -103,11 +103,17 @@ struct HomeView: View {
                             handicapTile
                         }
                         StatTile(label: isCurrentMonth ? "Streak" : "Longest streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
-                                 detail: isCurrentMonth ? "Days in a row on TrackMan" : "Days in a row \(monthPhrase)")
+                                 detail: isCurrentMonth ? (session.usesFiles ? "Days in a row" : "Days in a row on TrackMan") : "Days in a row \(monthPhrase)")
                         StatTile(label: "Rounds \(monthPhrase)", value: "\(roundsInMonth)",
                                  detail: "\(rounds.count) all time")
                     }
                     .buttonStyle(.plain)
+                    if session.usesFiles && rounds.isEmpty && activities.isEmpty {
+                        DashboardCard(title: "Add your data", subtitle: "Practice shots, rounds or handicaps",
+                                      headline: nil, showsChevron: false) {
+                            NoDataHint(trackMan: "", files: "Import CSV files to fill your dashboards.")
+                        }
+                    }
                     MonthCalendarCard(month: $month, activities: samples, roundDates: rounds.map(\.date))
                     if let latestSession {
                         NavigationLink(value: PracticeSessionRoute(activityID: latestSession.id)) {
@@ -300,7 +306,7 @@ struct MonthCalendarCard: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(month, format: .dateTime.month(.wide).year()).font(.headline).foregroundStyle(Theme.ink)
-                    Text("\(active) TrackMan \(active == 1 ? "day" : "days")").font(.subheadline).foregroundStyle(.secondary)
+                    Text("\(active) active \(active == 1 ? "day" : "days")").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }

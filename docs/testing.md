@@ -14,7 +14,9 @@ process catches that on the pull request instead.
 
 The acceptance test (`GolfDashUITests/AcceptanceTests.swift`) does what a
 tester would do on a new phone: welcome screen, **Try with sample data**,
-each of the five tabs, the first round and Settings. A crash, a missing
+each of the five tabs, the first round and Settings. A second one
+(`testBringYourOwnFiles`) starts with **Use my own files** and imports the
+app's example CSVs. A crash, a missing
 tab or a screen that never appears fails the check. It uses the app's
 sample data, so it needs no TrackMan account and no secrets.
 

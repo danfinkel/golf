@@ -3,6 +3,32 @@ import SwiftUI
 import TrackManKit
 import WebKit
 
+/// Where rounds and practice come from. The player picks at first launch
+/// and can switch in Settings.
+enum DataSource: String, CaseIterable, Identifiable {
+    /// Signs in to TrackMan and downloads new rounds and sessions.
+    case trackMan
+    /// The player's own CSV files. No account, and nothing is downloaded.
+    case files
+
+    static let storageKey = "dataSource"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .trackMan: return "Sync with TrackMan"
+        case .files: return "My own files"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .trackMan: return "Signs in and downloads new rounds and sessions"
+        case .files: return "Import CSV files; no TrackMan account needed"
+        }
+    }
+}
+
 /// App-wide sign-in state plus the API client built on it.
 @MainActor
 final class AppSession: ObservableObject {
@@ -17,6 +43,12 @@ final class AppSession: ObservableObject {
     /// Demo mode: made-up sample data instead of a TrackMan account, for
     /// App Review and for anyone who wants to look around first.
     @Published private(set) var isDemo = UserDefaults.standard.bool(forKey: AppSession.demoKey)
+
+    @Published private(set) var dataSource = UserDefaults.standard.string(forKey: DataSource.storageKey)
+        .flatMap(DataSource.init(rawValue:)) ?? .trackMan
+
+    /// Showing the player's own files, not TrackMan or sample data.
+    var usesFiles: Bool { !isDemo && dataSource == .files }
 
     static let demoKey = "demoMode"
     static let demoName = "Sample golfer"
@@ -70,6 +102,10 @@ final class AppSession: ObservableObject {
             state = .signedIn
             return
         }
+        if usesFiles {
+            state = .signedIn
+            return
+        }
         await restoreSavedCookies()
         let current = await tokens.current
         apply(current)
@@ -84,11 +120,32 @@ final class AppSession: ObservableObject {
         state = .signedIn
     }
 
+    /// Works from the player's own files from now on. A TrackMan sign-in is
+    /// kept but not used, so switching back doesn't need the password.
+    func useFiles() {
+        endDemo()
+        setSource(.files)
+        sessionEnded = false
+        displayName = nil
+        state = .signedIn
+    }
+
+    /// Goes back to syncing. False when there's no saved TrackMan sign-in:
+    /// show the login sheet, and `completeSignIn` makes the switch.
+    func useTrackMan() async -> Bool {
+        await restoreSavedCookies()
+        guard let current = await tokens.current else { return false }
+        setSource(.trackMan)
+        apply(current)
+        return true
+    }
+
     /// Called by the login sheet once the portal has handed over a token.
     func completeSignIn(with newTokens: TokenSet) async throws {
         endDemo()
         try await tokens.signIn(with: newTokens)
         await saveWebCookies()
+        setSource(.trackMan)
         sessionEnded = false
         apply(newTokens)
     }
@@ -97,6 +154,7 @@ final class AppSession: ObservableObject {
     /// data, so the next sign-in asks for credentials again.
     func signOut() async {
         endDemo()
+        setSource(.trackMan)
         await tokens.signOut()
         try? cookieStore.clear()
         let store = WKWebsiteDataStore.default()
@@ -111,7 +169,7 @@ final class AppSession: ObservableObject {
     /// TrackMan login cookies are kept, so signing back in is usually one
     /// tap with no password.
     func handle(_ error: Error) async {
-        guard !isDemo else { return }
+        guard !isDemo, !usesFiles else { return }
         if let auth = error as? AuthError, auth == .reauthenticationRequired || auth == .notSignedIn {
             await tokens.signOut()
             sessionEnded = true
@@ -138,6 +196,11 @@ final class AppSession: ObservableObject {
         let relevant = PortalCookies.relevant(live, domain: config.cookieDomain)
         guard !relevant.isEmpty else { return }
         try? cookieStore.save(relevant.map(StoredCookie.init))
+    }
+
+    private func setSource(_ source: DataSource) {
+        dataSource = source
+        UserDefaults.standard.set(source.rawValue, forKey: DataSource.storageKey)
     }
 
     private func endDemo() {

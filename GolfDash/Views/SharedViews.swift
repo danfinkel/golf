@@ -3,11 +3,19 @@ import SwiftUI
 import TrackManKit
 
 struct SyncStatusView: View {
+    @EnvironmentObject private var session: AppSession
     @ObservedObject var sync: SyncService
 
     var body: some View {
         HStack(spacing: 6) {
-            if sync.isSyncing {
+            if session.usesFiles {
+                Image(systemName: "doc")
+                if let last = sync.lastSynced {
+                    Text("Your files, last import \(last, format: .relative(presentation: .named))")
+                } else {
+                    Text("Your files. Import more in Settings.")
+                }
+            } else if sync.isSyncing {
                 ProgressView().controlSize(.small)
                 Text(sync.progress ?? "Syncing with TrackMan…")
             } else if let error = sync.lastError {
@@ -41,6 +49,36 @@ extension View {
     /// Adds pull to refresh that syncs with TrackMan. Put it on a List or ScrollView.
     func refreshesFromTrackMan() -> some View {
         modifier(RefreshFromTrackMan())
+    }
+}
+
+/// Shown where there's nothing yet: how to get data in, which depends on
+/// where it comes from.
+struct NoDataHint: View {
+    @EnvironmentObject private var session: AppSession
+    @EnvironmentObject private var sync: SyncService
+    /// What to say when syncing with TrackMan.
+    let trackMan: String
+    /// What to say when the player brings their own files.
+    let files: String
+    @State private var showImport = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(session.usesFiles ? files : trackMan)
+                .foregroundStyle(.secondary)
+            if session.usesFiles {
+                Button {
+                    showImport = true
+                } label: {
+                    Label("Import files", systemImage: "doc.badge.plus")
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .sheet(isPresented: $showImport) {
+            ImportView(sync: sync).themed()
+        }
     }
 }
 

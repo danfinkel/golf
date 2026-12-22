@@ -6,8 +6,8 @@ Copy these into App Store Connect.
 
 **Beta App Description** (shown to testers, up to 4,000 characters)
 
-> D-Plane turns your TrackMan rounds and practice sessions into simple
-> dashboards on your iPhone. See how today went, what to practice next,
+> D-Plane turns your golf rounds and practice sessions into simple
+> dashboards on your iPhone. Sync with TrackMan or import your own CSV files. See how today went, what to practice next,
 > whether you're improving, and how far each club really goes.
 >
 > - Home: swings this month, handicap, streak, and a practice calendar.
@@ -19,14 +19,14 @@ Copy these into App Store Connect.
 > - Ask the coach: an AI read of any round or session, on your iPhone by
 >   default.
 >
-> You need a TrackMan account to see your own data. No TrackMan account?
-> Tap "Try with sample data" to look around with made-up rounds.
+> No TrackMan account? Import CSV files of your shots, rounds or handicap, or
+> tap "Try with sample data" to look around with made-up rounds.
 >
 > D-Plane is free, open source, and not affiliated with TrackMan.
 
 **What to Test** (shown to testers with each build)
 
-> Sign in with TrackMan, or tap "Try with sample data". Look through each
+> Tap "Sync with TrackMan", "Use my own files" or "Try with sample data". Look through each
 > tab and tap into a round, a session and a club. Tell me anything that
 > looks wrong, confusing or slow, especially the first sync after signing
 > in. Shake your phone or take a screenshot to send feedback from TestFlight.
@@ -47,16 +47,27 @@ has a demo mode.
 
 **Review Notes**
 
-> This app shows a golfer's own data from TrackMan (trackmangolf.com), a
-> golf launch monitor service. A TrackMan account is needed to see real
-> data, so the app includes a demo mode for review:
+> This app shows a golfer's own rounds and practice as dashboards. No
+> account is needed. On the first screen the golfer picks where their data
+> comes from:
+>
+> - "Use my own files" imports CSV files the golfer has, such as launch
+>   monitor exports. To try it: tap it, tap "Save example files" and save
+>   them to Files, then tap "Choose files", select them and tap "Import".
+> - "Sync with TrackMan" reads the golfer's own data from their TrackMan
+>   (trackmangolf.com) account. It is optional.
+>
+> To see every feature with months of data, use the demo mode:
 >
 > 1. On the first screen, tap "Try with sample data".
 > 2. Every tab now works on generated sample data (rounds, practice
 >    sessions, handicap). Nothing is fetched from TrackMan.
 > 3. To leave demo mode: person icon (top right) > Leave sample data.
 >
-> When a real user signs in, they log in on TrackMan's own web page inside
+> The data source can be changed later in Settings > Data source. The app is
+> open source: https://github.com/danfinkel/golf
+>
+> When a user chooses TrackMan, they log in on TrackMan's own web page inside
 > the app. The app never sees their password; it reads their data with the
 > session TrackMan gives them.
 >
@@ -76,8 +87,8 @@ has a demo mode.
 
 **Promotional text** (170 characters):
 
-> Your TrackMan rounds and range sessions as clear dashboards: where you
-> lose strokes, club gapping, practice routines and an AI coach. Free.
+> Your rounds and range sessions as clear dashboards, from TrackMan or your
+> own CSV files: scoring, club gapping, practice routines and an AI coach.
 
 **Keywords** (100 characters):
 golf,stats,strokes gained,launch monitor,handicap,practice,driving range,club gapping,scorecard

@@ -44,7 +44,7 @@ struct NextSessionCard: View {
                 Text("Practice with targets")
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
-                Text("Pick a routine of drills, like carry 150 ±5 yd with a 7 iron. Hit it on TrackMan and the app scores every shot.")
+                Text("Pick a routine of drills, like carry 150 ±5 yd with a 7 iron. Hit it on the range and the app scores every shot.")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.85))
             }
