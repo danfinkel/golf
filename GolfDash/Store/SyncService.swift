@@ -171,12 +171,23 @@ final class SyncService: ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.handicapKey)
     }
 
-    /// Stores TrackMan's handicap history; new entries only, unless the
-    /// local copy is empty.
+    /// Stores TrackMan's handicap history: adds new entries and updates which
+    /// ones the current handicap is averaged from, which every round can change.
     private func syncHandicapHistory(api: TrackManAPI, context: ModelContext) async throws {
-        let known = Set(try context.fetch(FetchDescriptor<StoredHandicap>()).map(\.id))
+        let stored = try context.fetch(FetchDescriptor<StoredHandicap>())
+        let known = Set(stored.map(\.id))
         let records = try await Paging.fetchNew(knownIDs: known, fullResync: false) { skip, take in
             try await api.handicapHistory(skip: skip, take: take)
+        }
+        // The first page always covers the 20 rounds the average can draw on,
+        // so a stored entry that wasn't fetched is no longer in it.
+        if !records.isEmpty {
+            let fetched = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for entry in stored {
+                let isInAverage: Bool?
+                if let record = fetched[entry.id] { isInAverage = record.isInAvg } else { isInAverage = false }
+                if entry.isInAverage != isInAverage { entry.isInAverage = isInAverage }
+            }
         }
         for record in records where !known.contains(record.id) {
             // Some records carry only the old value; skip ones with neither.

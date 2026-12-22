@@ -87,7 +87,7 @@ struct RoundsListView: View {
 
 struct RoundRow: View {
     let round: StoredRound
-    /// Whether the round counted toward the handicap; nil when that isn't known.
+    /// Whether the round counts toward the current handicap; nil when that isn't known.
     var handicapStatus: HandicapRounds.Status? = nil
 
     var body: some View {
@@ -156,10 +156,11 @@ struct HandicapStatusBadge: View {
 }
 
 extension HandicapRounds {
-    /// Counted or not for each finished round, from the stored handicap history.
+    /// Counted or not in the current handicap for each finished round, from the stored handicap history.
     static func statuses(rounds: [StoredRound], history: [StoredHandicap]) -> [String: Status] {
         statuses(rounds: rounds.filter(\.isFinished).map { Round(id: $0.id, date: $0.date) },
-                 updates: history.map { Update(id: $0.id, date: $0.date, scoreDifferential: $0.scoreDifferential) })
+                 updates: history.map { Update(id: $0.id, date: $0.date, scoreDifferential: $0.scoreDifferential,
+                                       isInAverage: $0.isInAverage) })
     }
 }
 
@@ -500,7 +501,7 @@ struct DayDetailView: View {
     @Query private var activities: [StoredActivity]
     @Query private var rounds: [StoredRound]
     @Query private var shots: [StoredShot]
-    /// Every round and the handicap history, to tell whether this day's rounds counted.
+    /// Every round and the handicap history, to tell whether this day's rounds count.
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @State private var showDeepDive = false

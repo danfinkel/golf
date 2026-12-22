@@ -1,12 +1,17 @@
 import Foundation
 
-/// Which rounds counted toward the handicap.
+/// Which rounds count toward the current handicap.
+///
+/// TrackMan averages the best 8 score differentials of the latest 20
+/// eligible rounds, and flags the ones it used (`isInAvg`). Every eligible
+/// round gets a handicap update, so having an update is not enough: the
+/// update has to be in the average too. The flags change as rounds are added.
+/// https://support.trackmangolf.com/hc/en-us/articles/8997401142427
 ///
 /// TrackMan's handicap history doesn't say which scorecard each update came
-/// from, only when it was made. An update is written when a counting round
+/// from, only when it was made. An update is written when an eligible round
 /// is finished, so each update is paired with the latest round that started
-/// before it, within `window`. A round paired with an update counted; any
-/// other round didn't.
+/// before it, within `window`. A round with no update wasn't eligible.
 public enum HandicapRounds {
     /// Rounds can run long and TrackMan can post the update a while after
     /// the last putt; more than this apart and they aren't the same round.
@@ -25,14 +30,17 @@ public enum HandicapRounds {
         public let id: String
         public let date: Date
         public let scoreDifferential: Double?
-        public init(id: String, date: Date, scoreDifferential: Double? = nil) {
+        /// Whether the handicap average uses this update now; nil when unknown.
+        public let isInAverage: Bool?
+        public init(id: String, date: Date, scoreDifferential: Double? = nil, isInAverage: Bool?) {
             self.id = id
             self.date = date
             self.scoreDifferential = scoreDifferential
+            self.isInAverage = isInAverage
         }
     }
 
-    /// Whether a round counted, and how it rated if it did.
+    /// Whether a round counts, and how it rated if it does.
     public enum Status: Sendable, Equatable {
         case counted(scoreDifferential: Double?)
         case notCounted
@@ -41,6 +49,7 @@ public enum HandicapRounds {
     /// Round id to status. Empty when there is no handicap history at all,
     /// since then nothing can be said either way. Rounds played before the
     /// first update are left out too: the history may not reach back that far.
+    /// So are rounds whose update doesn't say whether it's in the average.
     public static func statuses(rounds: [Round], updates: [Update], window: TimeInterval = window) -> [String: Status] {
         guard let firstUpdate = updates.map(\.date).min() else { return [:] }
         let sortedRounds = rounds.sorted { $0.date < $1.date }
@@ -58,7 +67,8 @@ public enum HandicapRounds {
         var result: [String: Status] = [:]
         for round in sortedRounds {
             if let update = matched[round.id] {
-                result[round.id] = .counted(scoreDifferential: update.scoreDifferential)
+                guard let isInAverage = update.isInAverage else { continue }
+                result[round.id] = isInAverage ? .counted(scoreDifferential: update.scoreDifferential) : .notCounted
             } else if round.date >= firstUpdate.addingTimeInterval(-window) {
                 result[round.id] = .notCounted
             }

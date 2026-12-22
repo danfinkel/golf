@@ -234,8 +234,8 @@ final class StoredShot {
     }
 }
 
-/// One entry of the TrackMan handicap history: the handicap after a round
-/// that counted toward it.
+/// One entry of the TrackMan handicap history: the handicap after an
+/// eligible round.
 @Model
 final class StoredHandicap {
     @Attribute(.unique) var id: String
@@ -243,6 +243,10 @@ final class StoredHandicap {
     var value: Double
     var previous: Double?
     var scoreDifferential: Double?
+    /// Whether the current handicap is averaged from this round (TrackMan
+    /// uses the best 8 of the latest 20). Changes as rounds are added; nil
+    /// until a sync has fetched it.
+    var isInAverage: Bool?
 
     init(record: HandicapRecord, date: Date, value: Double) {
         id = record.id
@@ -250,6 +254,7 @@ final class StoredHandicap {
         self.value = value
         previous = record.hcpOld
         scoreDifferential = record.scoreDifferential
+        isInAverage = record.isInAvg
     }
 }
 

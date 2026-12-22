@@ -90,6 +90,16 @@ final class DemoDataTests: XCTestCase {
         XCTAssertTrue(report.categories.allSatisfy { $0.shots > 0 })
     }
 
+    func testTheBestEightOfTheLatestTwentyRoundsAreInTheAverage() {
+        let recent = demo.handicapHistory.prefix(20)
+        let used = recent.filter { $0.isInAvg == true }.compactMap(\.scoreDifferential)
+        let unused = recent.filter { $0.isInAvg == false }.compactMap(\.scoreDifferential)
+        XCTAssertEqual(used.count, 8)
+        XCTAssertFalse(unused.isEmpty)
+        XCTAssertLessThanOrEqual(used.max() ?? .infinity, unused.min() ?? -.infinity)
+        XCTAssertTrue(demo.handicapHistory.dropFirst(20).allSatisfy { $0.isInAvg == false })
+    }
+
     func testHandicapHistoryEndsAtTheCurrentHandicap() throws {
         let latest = try XCTUnwrap(demo.handicapHistory.first)
         XCTAssertEqual(latest.hcpNew, demo.currentHandicap)

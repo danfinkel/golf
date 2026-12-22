@@ -97,7 +97,9 @@ and club delivery. Share puts a round on the feed.
 All under the one time frame:
 
 - **Handicap**: the current TrackMan handicap and how far it moved; tap for
-  its history, recent updates and course handicap by round.
+  its history, recent updates and course handicap by round. A round marked
+  **Counted** is one the current handicap is averaged from (TrackMan uses the
+  best 8 of the latest 20).
 - **Where you lose strokes**: strokes gained by driving, approach, short
   game, putting and penalties (see
   [How strokes gained works](#how-strokes-gained-works)). Tap for approach

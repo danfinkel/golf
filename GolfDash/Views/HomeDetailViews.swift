@@ -91,6 +91,12 @@ struct HandicapDetailView: View {
         history.filter { range.contains($0.date) }
     }
 
+    /// Rounds the current handicap is averaged from; a dash until a sync says.
+    private var roundsCounted: String {
+        let known = shown.compactMap(\.isInAverage)
+        return known.isEmpty && !shown.isEmpty ? "–" : "\(known.filter { $0 }.count)"
+    }
+
     private var rounds: [StoredRound] { allRounds.filter { $0.isFinished && $0.courseHandicap != nil } }
 
     var body: some View {
@@ -101,9 +107,9 @@ struct HandicapDetailView: View {
                              detail: "Current")
                     StatTile(label: "Change", value: change ?? "–", detail: changeDetail)
                     StatTile(label: "Lowest", value: shown.map(\.value).min().map(Format.handicap) ?? "–", detail: "In this time frame")
-                    StatTile(label: "Rounds counted", value: "\(shown.count)", detail: "Handicap updates")
+                    StatTile(label: "Rounds counted", value: roundsCounted, detail: "Of \(shown.count) handicap updates")
                 }
-                DashboardCard(title: "Handicap over time", subtitle: "After each round that counted", headline: nil, showsChevron: false) {
+                DashboardCard(title: "Handicap over time", subtitle: "After each handicap update", headline: nil, showsChevron: false) {
                     TimeFramePicker(window: $range, includesLast5: false)
                     if shown.count < 2 {
                         EmptyChartText(history.isEmpty
