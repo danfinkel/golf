@@ -67,7 +67,12 @@ extension SocialSession {
                     predicate: #Predicate { $0.isCompleted && $0.sharedPostID == nil && $0.date >= since },
                     sortBy: [SortDescriptor(\.date)]))
                 for round in pending {
-                    let id = try await share(round: round.facts, visibility: visibility, caption: nil, includeHoles: true)
+                    let id: UUID
+                    do {
+                        id = try await share(round: round.facts, visibility: visibility, caption: nil, includeHoles: true)
+                    } catch where Self.isRefusedText(error) {
+                        continue // Its course name isn't allowed; the rest still share.
+                    }
                     round.sharedPostID = id.uuidString
                     try context.save()
                 }
@@ -82,9 +87,14 @@ extension SocialSession {
                     let shots = try context.fetch(FetchDescriptor<StoredShot>(
                         predicate: #Predicate { $0.activityID == activityID })).map(\.sample)
                     guard !shots.isEmpty else { continue }
-                    let id = try await share(sessionID: activity.id, date: activity.date,
+                    let id: UUID
+                    do {
+                        id = try await share(sessionID: activity.id, date: activity.date,
                                              kind: activity.label, shots: shots,
                                              visibility: visibility, caption: nil)
+                    } catch where Self.isRefusedText(error) {
+                        continue
+                    }
                     activity.sharedPostID = id.uuidString
                     try context.save()
                 }

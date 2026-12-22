@@ -100,6 +100,11 @@ struct SocialSignInView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Text(LocalizedStringKey(Self.rulesNote))
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+
                 if let message = social.errorMessage {
                     Text(message)
                         .font(.footnote)
@@ -110,6 +115,13 @@ struct SocialSignInView: View {
             .padding(24)
         }
     }
+
+    /// Markdown, so the two page names are links.
+    private static let rulesNote = """
+        By making an account you agree to the [Feed rules](\(AppLinks.communityRules.absoluteString)): \
+        no offensive or abusive posts, comments or names. \
+        The [privacy policy](\(AppLinks.privacyPolicy.absoluteString)) says what the Feed stores.
+        """
 
     private var emailPasswordForm: some View {
         VStack(alignment: .leading, spacing: 12) {

@@ -1,8 +1,8 @@
 # D-Plane
 
-A personal iPhone app that turns your TrackMan data into golf dashboards. It
-signs in to your TrackMan account, syncs every range session and every
-round, and answers four questions: how did today go, what should I practice,
+A personal iPhone app that turns your golf data into dashboards. Import your
+own CSV files, or sync with a TrackMan account if you have one. It answers
+four questions: how did today go, what should I practice,
 am I improving, and how far does each club go. An AI coach explains any
 round or session, and a small social feed lets friends follow along.
 
@@ -309,8 +309,9 @@ URLs live in `Packages/TrackManKit/Sources/TrackManKit/TrackManConfig.swift`.
 ## Data and privacy
 
 TrackMan data is cached on the phone and never goes to a server of ours,
-except the summaries you choose to post on the feed or send to the Gemini
-coach. Raw shots and TrackMan credentials never leave the device. The app
+except the summaries you post on the feed or send to the Gemini coach, and,
+while you're signed in to the feed, course names with their hole pars and
+lengths to look up maps. Raw shots and TrackMan credentials never leave the device. The app
 never sees your TrackMan password. **Sign out** in Settings clears the token
 and cookies and deletes the cache; signing out of the feed leaves your
 dashboards alone.

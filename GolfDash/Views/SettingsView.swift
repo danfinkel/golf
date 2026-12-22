@@ -32,6 +32,7 @@ struct SettingsView: View {
                 strokesSection
                 coachSection
                 dataSection
+                AboutSection()
                 signOutSection
             }
             .onChange(of: coachProvider) { _, raw in

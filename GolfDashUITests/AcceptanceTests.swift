@@ -88,6 +88,13 @@ final class AcceptanceTests: XCTestCase {
             settle()
             assertRunning(after: "opening \(tab)")
             snapshot(tab)
+            if tab == "Feed" {
+                let rules = labelled("Feed rules")
+                for _ in 0..<4 where !(rules.exists && rules.isHittable) { app.swipeUp() }
+                XCTAssertTrue(rules.waitForExistence(timeout: 5), "Feed sign-in doesn't mention the rules")
+                settle()
+                snapshot("Feed, rules")
+            }
         }
 
         // Target practice: a simulator session that isn't a round. Entering
@@ -228,6 +235,13 @@ final class AcceptanceTests: XCTestCase {
         settle()
         assertRunning(after: "opening Settings")
         snapshot("Settings")
+        // The App Store requires the privacy policy and a contact in the app.
+        let contact = labelled("Email us")
+        for _ in 0..<8 where !(contact.exists && contact.isHittable) { app.swipeUp() }
+        XCTAssertTrue(contact.waitForExistence(timeout: 5), "Settings has no contact")
+        XCTAssertTrue(labelled("Privacy policy").exists, "Settings has no privacy policy link")
+        settle()
+        snapshot("Settings, About")
     }
 
     // MARK: - Helpers

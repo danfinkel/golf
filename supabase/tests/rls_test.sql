@@ -238,6 +238,33 @@ select pg_temp.ok(pg_temp.fails($q$select * from course_shapes$q$), 'a signed-in
 select pg_temp.ok(pg_temp.fails($q$insert into course_shapes (course_key, course_name) values ('x', 'X')$q$),
   'a signed-in user cannot write course shapes');
 
+-- Offensive text is refused on the server; ordinary golf talk isn't.
+reset role;
+select pg_temp.ok(is_offensive('what a fucking round') and is_offensive('Sh1t.') and is_offensive('$hit')
+  and is_offensive('fuuuuck') and is_offensive('go KILL yourself') and is_offensive('bad_bitch') and is_offensive('sh!t') and is_offensive('Bitch!!'),
+  'the filter catches offensive words and common disguises');
+select pg_temp.ok(not is_offensive('Mishit a 7175-yard par 72, 7175 yards, then hit 5 of 14 fairways')
+  and not is_offensive('Scunthorpe Golf Club') and not is_offensive('Dick hit it stiff, class wedge')
+  and not is_offensive('The Dyke Golf Club') and not is_offensive('Grape Creek') and not is_offensive(null),
+  'the filter leaves golf talk, course names and people''s names alone');
+set local role authenticated;
+select pg_temp.as_user('bob');
+select pg_temp.ok(pg_temp.fails($q$update profiles set display_name = 'Shit Head' where id = '00000000-0000-0000-0000-00000000000b'$q$),
+  'an offensive display name is refused');
+select pg_temp.ok(pg_temp.fails($q$insert into posts (kind, source_id, played_at, caption, summary) values ('round', 'filter-1', now(), 'fuck this course', '{}')$q$),
+  'an offensive caption is refused');
+select pg_temp.ok(pg_temp.fails($q$insert into posts (kind, source_id, played_at, summary) values ('round', 'filter-2', now(), '{"course": "Fuck Off Golf Club"}')$q$),
+  'an offensive course name inside a shared round is refused');
+insert into posts (id, kind, source_id, played_at, caption, summary)
+  values ('00000000-0000-0000-0000-0000000000f9', 'round', 'filter-3', now(), 'Mishit two, still broke 90', '{"course": "Pine Hills"}');
+select pg_temp.ok(pg_temp.fails($q$insert into comments (post_id, body) values ('00000000-0000-0000-0000-0000000000f9', 'you retard')$q$),
+  'an offensive comment is refused');
+insert into comments (post_id, body) values ('00000000-0000-0000-0000-0000000000f9', 'Nice round!');
+select pg_temp.ok((select count(*) from comments where post_id = '00000000-0000-0000-0000-0000000000f9') = 1,
+  'an ordinary post and comment go through');
+select pg_temp.ok(pg_temp.fails('select * from blocked_words') and pg_temp.fails($q$insert into blocked_words (word) values ('golf')$q$)
+  and pg_temp.fails($q$select is_offensive('x')$q$), 'a signed-in user cannot read or change the filter');
+
 reset role;
 do $$ begin raise notice 'ALL RLS TESTS PASSED'; end $$;
 rollback;
