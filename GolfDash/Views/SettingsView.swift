@@ -13,6 +13,11 @@ struct SettingsView: View {
     @AppStorage(StrokesBaselineLevel.storageKey) private var strokesBaseline: StrokesBaselineLevel = .tour
     @AppStorage(StrokesDisplay.storageKey) private var strokesDisplay: StrokesDisplay = .strokesGained
     @State private var askingGeminiConsent = false
+    @State private var showImport = false
+    @State private var showLogin = false
+    @State private var switchError: String?
+    @State private var confirmingRemoval = false
+    @State private var confirmingSignOut = false
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var sync: SyncService
@@ -21,6 +26,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 accountSection
+                if !session.isDemo { sourceSection }
                 feedSection
                 appearanceSection
                 strokesSection
@@ -37,6 +43,12 @@ struct SettingsView: View {
                 GeminiConsentSheet { allowed in
                     if !allowed { coachProvider = CoachProvider.onDevice.rawValue }
                 }
+            }
+            .sheet(isPresented: $showImport) {
+                ImportView(sync: sync).themed()
+            }
+            .sheet(isPresented: $showLogin) {
+                loginSheet
             }
             .onChange(of: autoShareRounds) { _, on in toggled(on) }
             .onChange(of: autoShareSessions) { _, on in toggled(on) }
@@ -59,16 +71,114 @@ struct SettingsView: View {
             } header: {
                 Text("TrackMan account")
             } footer: {
-                Text("You're looking at made-up rounds and sessions. Sign out below, then sign in with TrackMan to see your own.")
+                Text("You're looking at made-up rounds and sessions. Sign out below, then sync with TrackMan or import your own files.")
             }
-        } else {
+        } else if !session.usesFiles {
             Section("TrackMan account") {
                 Text(session.displayName ?? "Signed in")
             }
         }
     }
 
-    private var dataSection: some View {
+    private var loginSheet: some View {
+        TrackManLoginSheet(
+            onTokens: { tokens in
+                showLogin = false
+                Task {
+                    do {
+                        try await session.completeSignIn(with: tokens)
+                        await sync.sync(session: session, context: context)
+                    } catch {
+                        switchError = error.localizedDescription
+                    }
+                }
+            },
+            onError: { error in
+                showLogin = false
+                switchError = error.localizedDescription
+            }
+        )
+    }
+
+    /// Which place data comes from, and what goes with it.
+    private var sourceSection: some View {
+        Section {
+            Picker("Data source", selection: Binding(get: { session.dataSource }, set: { switchTo($0) })) {
+                ForEach(DataSource.allCases) { source in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(source.title)
+                        Text(source.detail).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .tag(source)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            .disabled(sync.isSyncing)
+            if session.usesFiles {
+                Button {
+                    showImport = true
+                } label: {
+                    Label("Import files", systemImage: "doc.badge.plus")
+                }
+            }
+            if let switchError {
+                Text(switchError).font(.footnote).foregroundStyle(.red)
+            }
+        } header: {
+            Text("Data source")
+        } footer: {
+            Text(session.usesFiles
+                 ? "Nothing is downloaded. Switching to TrackMan keeps what you've imported and adds your TrackMan history to it."
+                 : "Switching to your own files stops syncing and keeps the rounds and sessions already on this phone.")
+        }
+    }
+
+    /// To files at once; to TrackMan once there's a sign-in to sync with.
+    private func switchTo(_ source: DataSource) {
+        guard source != session.dataSource else { return }
+        switchError = nil
+        switch source {
+        case .files:
+            session.useFiles()
+        case .trackMan:
+            Task {
+                if await session.useTrackMan() {
+                    await sync.sync(session: session, context: context)
+                } else {
+                    showLogin = true
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var dataSection: some View {
+        if session.usesFiles { filesDataSection } else { syncDataSection }
+    }
+
+    private var filesDataSection: some View {
+        Section {
+            if let last = sync.lastSynced {
+                LabeledContent("Last import") {
+                    Text(last, format: .dateTime.month().day().hour().minute())
+                }
+            }
+            Button("Remove imported data", role: .destructive) { confirmingRemoval = true }
+                .confirmationDialog("Remove everything you imported?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                    Button("Remove imported data", role: .destructive) {
+                        do { try sync.removeImported(context: context) } catch { switchError = error.localizedDescription }
+                    }
+                } message: {
+                    Text("Rounds, sessions and handicaps from your files are deleted from this phone. Your files aren't touched, so you can import them again.")
+                }
+        } header: {
+            Text("Data")
+        } footer: {
+            Text("Anything TrackMan synced earlier stays.")
+        }
+    }
+
+    private var syncDataSection: some View {
         Section {
             if let last = sync.lastSynced {
                 LabeledContent("Last synced") {
@@ -102,17 +212,27 @@ struct SettingsView: View {
 
     private var signOutSection: some View {
         Section {
-            Button(session.isDemo ? "Leave sample data" : "Sign out", role: .destructive) {
-                sync.clearCache(context: context)
-                Task {
-                    await session.signOut()
-                    dismiss()
-                }
+            Button(session.isDemo ? "Leave sample data" : session.usesFiles ? "Erase data and start over" : "Sign out", role: .destructive) {
+                // Files can't be downloaded again the way TrackMan data can.
+                if session.usesFiles { confirmingSignOut = true } else { signOut() }
+            }
+            .confirmationDialog("Erase all rounds and sessions from this phone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+                Button("Erase and start over", role: .destructive) { signOut() }
             }
         } footer: {
             Text(session.isDemo
-                 ? "Removes the sample data and goes back to the TrackMan sign-in."
+                 ? "Removes the sample data and goes back to the first screen."
+                 : session.usesFiles
+                 ? "Deletes the golf data on this phone and goes back to the first screen. Your files aren't touched."
                  : "Signing out removes your TrackMan tokens from the Keychain and deletes the cached data on this phone.")
+        }
+    }
+
+    private func signOut() {
+        sync.clearCache(context: context)
+        Task {
+            await session.signOut()
+            dismiss()
         }
     }
 

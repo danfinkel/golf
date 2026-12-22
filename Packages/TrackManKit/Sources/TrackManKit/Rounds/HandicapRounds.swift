@@ -51,7 +51,9 @@ public enum HandicapRounds {
     /// first update are left out too: the history may not reach back that far.
     /// So are rounds whose update doesn't say whether it's in the average.
     public static func statuses(rounds: [Round], updates: [Update], window: TimeInterval = window) -> [String: Status] {
-        guard let firstUpdate = updates.map(\.date).min() else { return [:] }
+        // Handicaps from a player's own file never say what they average.
+        guard updates.contains(where: { $0.isInAverage != nil }),
+              let firstUpdate = updates.map(\.date).min() else { return [:] }
         let sortedRounds = rounds.sorted { $0.date < $1.date }
         var matched: [String: Update] = [:]
         // Oldest update first, each taking the latest round before it that

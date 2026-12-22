@@ -18,6 +18,7 @@ It is a personal project and is not affiliated with TrackMan.
 ## Contents
 
 - [Try it without TrackMan](#try-it-without-trackman)
+- [Bring your own data](#bring-your-own-data)
 - [The app, tab by tab](#the-app-tab-by-tab)
 - [Ask the coach](#ask-the-coach)
 - [How strokes gained works](#how-strokes-gained-works)
@@ -33,7 +34,17 @@ The welcome screen's **Try with sample data** opens the app on about four
 months of made-up rounds, practice sessions and handicap updates for a
 mid-handicap golfer (`Packages/TrackManKit/Sources/TrackManKit/Demo`). Every
 page works as it does with real data. **Leave sample data** in Settings goes
-back to the TrackMan sign-in. App Review uses this too.
+back to the first screen. App Review uses this too.
+
+## Bring your own data
+
+TrackMan is optional. On the first screen, **Use my own files** imports CSV
+files instead: practice shots (launch monitor exports are matched by their
+column names), rounds, holes and handicap history. Settings > **Data source** switches
+between syncing and your own files at any time and keeps what's already on
+the phone. The columns, units and rules are in
+[docs/csv-import.md](docs/csv-import.md). Files are read on the phone and
+never uploaded.
 
 ## The app, tab by tab
 
@@ -125,7 +136,8 @@ followers, choose who sees each post, block and report.
 
 ### Settings
 
-TrackMan account and sign out; the feed account (privacy, blocked golfers,
+TrackMan account and sign out; the data source (TrackMan sync or your own
+CSV files, with import and removal); the feed account (privacy, blocked golfers,
 sign out, delete); auto-share for new rounds and sessions; which coach
 answers; the strokes gained baseline (tour pro, scratch, or a 5 to 25
 handicap) and whether strokes gained pages show strokes or handicaps; five themes (Fairway, Clubhouse, Coastal, Desert, Night Range),
@@ -222,6 +234,7 @@ flowchart LR
   subgraph Phone["iPhone app (SwiftUI, iOS 17+)"]
     Views["Views: five tabs"] --> Store["SwiftData cache"]
     Sync["SyncService"] --> Store
+    CSV["Your CSV files"] --> Sync
     Kit["TrackManKit: portal session, GraphQL, metrics, strokes gained, grading"]
     Sync --> Kit
     Views --> Kit

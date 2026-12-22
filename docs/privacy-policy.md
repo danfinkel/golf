@@ -1,15 +1,24 @@
 # D-Plane privacy policy
 
-_Last updated: December 16, 2026_
+_Last updated: December 22, 2026_
 
-D-Plane is a free, open-source iPhone app that shows your TrackMan golf
-data as dashboards. It has no ads, no analytics and no tracking. This policy
+D-Plane is a free, open-source iPhone app that shows your golf data,
+from TrackMan or from your own files, as dashboards. It has no ads, no analytics and no tracking. This policy
 says what the app does with your data, in plain terms.
 
 D-Plane is a personal project. It is not made by or affiliated with
 TrackMan.
 
-## Your TrackMan data stays on your phone
+## Your golf data stays on your phone
+
+You choose where your data comes from, and can switch in Settings.
+
+**Your own files.** The app reads only the CSV files you pick, on your phone,
+and stores the rounds, shots and handicaps in them there. The files aren't
+uploaded or changed, and no account is needed. **Remove imported data** in
+Settings deletes what came from them.
+
+**TrackMan sync.**
 
 - You sign in on TrackMan's own login page, inside the app. Your TrackMan
   password goes only to TrackMan; the app never sees or stores it.
@@ -20,6 +29,9 @@ TrackMan.
   to share (below).
 - **Sign out** in Settings deletes the token, the cookies and the downloaded
   data from your phone.
+
+However it got there, none of your golf data is sent to us or anyone else,
+except the summaries you choose to share (below).
 
 Practice routines you build and their grades are also stored only on your
 phone.
@@ -73,7 +85,8 @@ problems.
 
 ## Deleting your data
 
-- **On your phone:** Sign out in Settings, or delete the app.
+- **On your phone:** Sign out (or, with your own files, Erase data and start
+  over) in Settings, or delete the app.
 - **On the Feed server:** Settings > Feed account > Delete account removes
   your account, profile, posts, comments, kudos, follows and blocks.
   Reports you filed are kept without anything linking them to you, so

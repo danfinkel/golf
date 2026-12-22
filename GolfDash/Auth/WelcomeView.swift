@@ -1,9 +1,14 @@
 import SwiftUI
 import TrackManKit
 
+/// The first screen: where should your golf data come from? Sync with
+/// TrackMan, bring your own CSV files, or look around on sample data.
 struct WelcomeView: View {
     @EnvironmentObject private var session: AppSession
+    /// Only stores what's imported here; the tabs make their own when they open.
+    @StateObject private var importer = SyncService()
     @State private var showLogin = false
+    @State private var showImport = false
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -18,7 +23,7 @@ struct WelcomeView: View {
                 .foregroundStyle(Theme.ink)
             Text(session.sessionEnded
                  ? "Your TrackMan session ended. Sign in again to pick up where you left off."
-                 : "Your rounds, practice sessions and progress from TrackMan, as simple dashboards. Sign in with your TrackMan account, or look around with sample data first.")
+                 : "Your rounds, practice sessions and progress, as simple dashboards. Where should your golf data come from?")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -35,21 +40,28 @@ struct WelcomeView: View {
                 if isSaving {
                     ProgressView().frame(maxWidth: .infinity)
                 } else {
-                    Text("Sign in with TrackMan").frame(maxWidth: .infinity)
+                    Label("Sync with TrackMan", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
                 }
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(isSaving)
             Button {
-                session.startDemo()
+                showImport = true
             } label: {
-                Text("Try with sample data").frame(maxWidth: .infinity)
+                Label("Use my own files", systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .disabled(isSaving)
-            Text("Your password goes only to TrackMan; this app never sees it. Tip: on the TrackMan login page, tap the key above the keyboard to fill your password from the Passwords app.")
+            // Not after a session ended: sample data would replace the
+            // rounds and sessions still on the phone.
+            if !session.sessionEnded {
+                Button("Try with sample data") { session.startDemo() }
+                    .controlSize(.large)
+                    .disabled(isSaving)
+            }
+            Text("Syncing signs in on TrackMan's own page; this app never sees your password. Your own files are CSVs, and need no account. You can switch any time in Settings.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -62,25 +74,17 @@ struct WelcomeView: View {
             if session.sessionEnded { showLogin = true }
         }
         .sheet(isPresented: $showLogin) {
-            NavigationStack {
-                LoginWebView(
-                    config: session.config,
-                    onTokens: { tokens in finish(with: tokens) },
-                    onError: { error in
-                        showLogin = false
-                        errorMessage = error.localizedDescription
-                    }
-                )
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle("TrackMan")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { showLogin = false }
-                    }
+            TrackManLoginSheet(
+                onTokens: { tokens in finish(with: tokens) },
+                onError: { error in
+                    showLogin = false
+                    errorMessage = error.localizedDescription
                 }
-            }
-            .themed()
+            )
+        }
+        .sheet(isPresented: $showImport) {
+            ImportView(sync: importer, doneTitle: "Open my dashboards") { session.useFiles() }
+                .themed()
         }
     }
 
@@ -96,5 +100,29 @@ struct WelcomeView: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+}
+
+/// TrackMan's own sign-in page in a sheet, from the first screen or from
+/// Settings when switching back to syncing.
+struct TrackManLoginSheet: View {
+    @EnvironmentObject private var session: AppSession
+    @Environment(\.dismiss) private var dismiss
+    let onTokens: (TokenSet) -> Void
+    let onError: (Error) -> Void
+
+    var body: some View {
+        NavigationStack {
+            LoginWebView(config: session.config, onTokens: onTokens, onError: onError)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle("TrackMan")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                    }
+                }
+        }
+        .themed()
     }
 }

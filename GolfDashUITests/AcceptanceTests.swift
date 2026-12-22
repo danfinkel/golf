@@ -16,8 +16,55 @@ final class AcceptanceTests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         // Start from a clean install every time: no saved demo mode, no data.
-        app.launchArguments += ["-demoMode", "NO"]
+        app.launchArguments += ["-demoMode", "NO", "-dataSource", "trackMan"]
+        // The system file picker can't be driven here, so "Choose files"
+        // takes the app's own example files.
+        app.launchArguments += ["-importExamples", "YES"]
         app.launch()
+    }
+
+    /// First launch without TrackMan: import CSV files and use the app on
+    /// them. Runs before the sample data tour, which replaces the data.
+    func testBringYourOwnFiles() throws {
+        let own = app.buttons["Use my own files"]
+        XCTAssertTrue(own.waitForExistence(timeout: 20), "The welcome screen doesn't offer your own files")
+        own.tap()
+        let choose = app.buttons["Choose files"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10), "The import screen never appeared")
+        settle()
+        snapshot("Import, what works")
+        choose.tap()
+        let add = app.buttons["Import"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "The example files weren't read")
+        settle()
+        snapshot("Import, files checked")
+        add.tap()
+        let open = app.buttons["Open my dashboards"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "The import didn't finish")
+        settle()
+        snapshot("Import, finished")
+        open.tap()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after importing")
+        settle(2)
+        snapshot("Own files, Home")
+        tabBar.buttons["Rounds"].tap()
+        settle()
+        XCTAssertTrue(labelled("Example Links").waitForExistence(timeout: 10), "The imported rounds aren't listed")
+        snapshot("Own files, Rounds")
+        tabBar.buttons["Practice"].tap()
+        settle()
+        XCTAssertTrue(labelled("12 shots").waitForExistence(timeout: 10), "The imported session isn't listed")
+        snapshot("Own files, Practice")
+
+        // The switch in Settings.
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(labelled("Sync with TrackMan").waitForExistence(timeout: 10), "Settings has no data source choice")
+        XCTAssertTrue(app.buttons["Import files"].firstMatch.exists, "Settings can't import more files")
+        settle()
+        assertRunning(after: "opening Settings with your own files")
+        snapshot("Own files, Settings")
     }
 
     func testSampleDataTour() throws {
@@ -130,6 +177,11 @@ final class AcceptanceTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Anything on screen whose label contains `text`.
+    private func labelled(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
 
     /// Lets animations and async loads finish before a screenshot.
     private func settle(_ seconds: TimeInterval = 1.5) {

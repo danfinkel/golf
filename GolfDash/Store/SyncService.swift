@@ -30,7 +30,8 @@ final class SyncService: ObservableObject {
     private static let handicapKey = "trackmanHandicap"
 
     func sync(session: AppSession, context: ModelContext, fullResync: Bool = false) async {
-        guard !isSyncing else { return }
+        // With your own files there's nothing to download.
+        guard !isSyncing, !session.usesFiles else { return }
         isSyncing = true
         lastError = nil
         if session.isDemo {
@@ -66,6 +67,7 @@ final class SyncService: ObservableObject {
 
             try upsert(cards, into: context)
             try upsert(activities, into: context)
+            try removeImportedCopies(context: context)
             try context.save()
             // The handicap is a bonus: a failure here must not fail the sync.
             if let hcp = try? await api.handicap() {
@@ -171,6 +173,149 @@ final class SyncService: ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.handicapKey)
     }
 
+    // MARK: The player's own files
+
+    /// What an import added, for the summary shown after it.
+    struct ImportSummary: Equatable {
+        var sessions = 0
+        var shots = 0
+        var rounds = 0
+        var handicaps = 0
+        /// Rounds and sessions the app already had, left as they were.
+        var alreadyHere = 0
+    }
+
+    /// Stores what was read from CSV files next to what's already here.
+    /// Importing a file again updates its rounds and sessions instead of
+    /// adding them twice, and anything TrackMan already synced is kept.
+    func importFiles(_ result: ImportResult, context: ModelContext) throws -> ImportSummary {
+        var summary = ImportSummary()
+
+        let storedRounds = try context.fetch(FetchDescriptor<StoredRound>())
+        let roundsByID = Dictionary(storedRounds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let syncedRounds = storedRounds.filter { !CSVImporter.isImported($0.id) }
+        for card in result.rounds {
+            guard let date = card.date else { continue }
+            if let existing = roundsByID[card.id] {
+                existing.fill(from: card, date: date)
+                summary.alreadyHere += 1
+            } else if syncedRounds.contains(where: { $0.isSameRound(date: date, course: card.course?.displayName, score: card.grossScore) }) {
+                summary.alreadyHere += 1
+            } else {
+                let round = StoredRound(id: card.id, date: date)
+                context.insert(round)
+                round.update(from: card, date: date)
+                summary.rounds += 1
+            }
+        }
+
+        let storedSessions = try context.fetch(FetchDescriptor<StoredActivity>())
+        let sessionsByID = Dictionary(storedSessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let syncedSessions = storedSessions.filter { !CSVImporter.isImported($0.id) }
+        for session in result.sessions {
+            let activity = session.activity
+            guard let date = activity.date else { continue }
+            if syncedSessions.contains(where: { $0.isSameSession(date: date, shots: activity.strokeCount) }) {
+                summary.alreadyHere += 1
+                continue
+            }
+            let activityID = activity.id
+            let stored: StoredActivity
+            if let existing = sessionsByID[activityID] {
+                // Replace the shots: the file may have more, or was read
+                // with other units. Saved first, so the same shot ids can
+                // go back in.
+                for shot in try context.fetch(FetchDescriptor<StoredShot>(predicate: #Predicate { $0.activityID == activityID })) {
+                    context.delete(shot)
+                }
+                try context.save()
+                stored = existing
+                summary.alreadyHere += 1
+            } else {
+                stored = StoredActivity(id: activityID, typename: activity.typename, date: date)
+                context.insert(stored)
+                summary.sessions += 1
+                summary.shots += session.strokes.count
+            }
+            stored.update(from: activity, date: date)
+            for (number, stroke) in session.strokes.enumerated() {
+                context.insert(StoredShot(activityID: activityID, index: number, sessionDate: date, stroke: stroke))
+            }
+            stored.shotsFetched = true
+            stored.shotFieldsVersion = Self.shotFieldsVersion
+        }
+
+        let storedHandicaps = try context.fetch(FetchDescriptor<StoredHandicap>())
+        let handicapsByID = Dictionary(storedHandicaps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for record in result.handicaps {
+            guard let date = record.date, let value = record.hcpNew else { continue }
+            if let existing = handicapsByID[record.id] {
+                existing.value = value
+                existing.scoreDifferential = record.scoreDifferential
+            } else {
+                context.insert(StoredHandicap(record: record, date: date, value: value))
+                summary.handicaps += 1
+            }
+        }
+        try context.save()
+
+        try useLatestHandicap(context: context)
+        let now = Date()
+        lastSynced = now
+        UserDefaults.standard.set(now, forKey: Self.lastSyncedKey)
+        return summary
+    }
+
+    /// Deletes everything that came from the player's files, and nothing
+    /// that TrackMan synced.
+    func removeImported(context: ModelContext) throws {
+        for round in try context.fetch(FetchDescriptor<StoredRound>()) where CSVImporter.isImported(round.id) { context.delete(round) }
+        for session in try context.fetch(FetchDescriptor<StoredActivity>()) where CSVImporter.isImported(session.id) { context.delete(session) }
+        for shot in try context.fetch(FetchDescriptor<StoredShot>()) where CSVImporter.isImported(shot.activityID) { context.delete(shot) }
+        for entry in try context.fetch(FetchDescriptor<StoredHandicap>()) where CSVImporter.isImported(entry.id) { context.delete(entry) }
+        try context.save()
+        try useLatestHandicap(context: context)
+    }
+
+    /// Without a sync to ask, the current handicap is the newest entry.
+    private func useLatestHandicap(context: ModelContext) throws {
+        let latest = try context.fetch(FetchDescriptor<StoredHandicap>(sortBy: [SortDescriptor(\StoredHandicap.date)])).last?.value
+        handicap = latest
+        if let latest {
+            UserDefaults.standard.set(latest, forKey: Self.handicapKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.handicapKey)
+        }
+    }
+
+    /// After switching from files to TrackMan, drops imported rounds and
+    /// sessions that the sync has now downloaded too. A feed post made from
+    /// the imported copy stays with the round. A session that a routine was
+    /// graded from is kept, since the grade points at its shots.
+    private func removeImportedCopies(context: ModelContext) throws {
+        let rounds = try context.fetch(FetchDescriptor<StoredRound>())
+        for copy in rounds where CSVImporter.isImported(copy.id) {
+            guard let original = rounds.first(where: {
+                !CSVImporter.isImported($0.id) && $0.isSameRound(date: copy.date, course: copy.courseName, score: copy.grossScore)
+            }) else { continue }
+            original.sharedPostID = original.sharedPostID ?? copy.sharedPostID
+            context.delete(copy)
+        }
+        let sessions = try context.fetch(FetchDescriptor<StoredActivity>())
+        let graded = Set(try context.fetch(FetchDescriptor<StoredRoutineRun>()).map(\.activityID))
+        for copy in sessions where CSVImporter.isImported(copy.id) && !graded.contains(copy.id) {
+            guard let original = sessions.first(where: {
+                !CSVImporter.isImported($0.id) && $0.isSameSession(date: copy.date, shots: copy.strokeCount)
+            }) else { continue }
+            original.sharedPostID = original.sharedPostID ?? copy.sharedPostID
+            let copyID = copy.id
+            for shot in try context.fetch(FetchDescriptor<StoredShot>(predicate: #Predicate { $0.activityID == copyID })) {
+                context.delete(shot)
+            }
+            context.delete(copy)
+        }
+    }
+
     /// Stores TrackMan's handicap history: adds new entries and updates which
     /// ones the current handicap is averaged from, which every round can change.
     private func syncHandicapHistory(api: TrackManAPI, context: ModelContext) async throws {
@@ -183,7 +328,7 @@ final class SyncService: ObservableObject {
         // so a stored entry that wasn't fetched is no longer in it.
         if !records.isEmpty {
             let fetched = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for entry in stored {
+            for entry in stored where !CSVImporter.isImported(entry.id) {
                 let isInAverage: Bool?
                 if let record = fetched[entry.id] { isInAverage = record.isInAvg } else { isInAverage = false }
                 if entry.isInAverage != isInAverage { entry.isInAverage = isInAverage }
@@ -193,6 +338,11 @@ final class SyncService: ObservableObject {
             // Some records carry only the old value; skip ones with neither.
             guard let date = record.date, let value = record.hcpNew ?? record.hcpOld else { continue }
             context.insert(StoredHandicap(record: record, date: date, value: value))
+        }
+        // TrackMan's entry for a day replaces an imported one.
+        let days = Set(records.compactMap { $0.date.map { Calendar.current.startOfDay(for: $0) } })
+        for entry in stored where CSVImporter.isImported(entry.id) && days.contains(Calendar.current.startOfDay(for: entry.date)) {
+            context.delete(entry)
         }
     }
 

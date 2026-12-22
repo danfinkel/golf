@@ -71,8 +71,8 @@ struct PracticeTab: View {
 
                 if sessions.isEmpty {
                     Section("Sessions") {
-                        Text("No practice sessions yet. Hit some balls on TrackMan, then pull down to refresh.")
-                            .foregroundStyle(.secondary)
+                        NoDataHint(trackMan: "No practice sessions yet. Hit some balls on TrackMan, then pull down to refresh.",
+                                   files: "No practice sessions yet. Import a CSV of your shots to see them here.")
                     }
                 }
                 ForEach(months) { group in

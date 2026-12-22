@@ -81,6 +81,7 @@ struct PracticeDetailView: View {
 /// Handicap over time from TrackMan's history, plus the course handicap
 /// assigned each round.
 struct HandicapDetailView: View {
+    @EnvironmentObject private var session: AppSession
     @ObservedObject var sync: SyncService
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
@@ -103,7 +104,7 @@ struct HandicapDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    StatTile(label: "TrackMan handicap", value: (sync.handicap ?? history.last?.value).map(Format.handicap) ?? "–",
+                    StatTile(label: session.usesFiles ? "Handicap" : "TrackMan handicap", value: (sync.handicap ?? history.last?.value).map(Format.handicap) ?? "–",
                              detail: "Current")
                     StatTile(label: "Change", value: change ?? "–", detail: changeDetail)
                     StatTile(label: "Lowest", value: shown.map(\.value).min().map(Format.handicap) ?? "–", detail: "In this time frame")
@@ -113,7 +114,7 @@ struct HandicapDetailView: View {
                     TimeFramePicker(window: $range, includesLast5: false)
                     if shown.count < 2 {
                         EmptyChartText(history.isEmpty
-                            ? "No handicap history downloaded yet. Pull down to refresh."
+                            ? (session.usesFiles ? "No handicap history yet. Import a CSV with dates and handicaps." : "No handicap history downloaded yet. Pull down to refresh.")
                             : "Not enough handicap history in this time frame. Try All.")
                         if history.isEmpty, let issue = sync.handicapIssue {
                             Text("TrackMan said: \(issue)").font(.caption).foregroundStyle(.secondary)
@@ -150,7 +151,7 @@ struct HandicapDetailView: View {
                         }
                     }
                 }
-                DashboardCard(title: "Course handicap by round", subtitle: "Strokes TrackMan gave you each round",
+                DashboardCard(title: "Course handicap by round", subtitle: "Strokes you were given each round",
                               headline: nil, showsChevron: false) {
                     if rounds.isEmpty {
                         EmptyChartText("No rounds with a course handicap yet.")

@@ -6,6 +6,7 @@ import TrackManKit
 /// trends, approach proximity, driving and practice against scoring, all under one time frame.
 struct ProgressTab: View {
     @EnvironmentObject private var sync: SyncService
+    @EnvironmentObject private var session: AppSession
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @Query(filter: #Predicate<StoredShot> { $0.club == "Driver" }) private var drives: [StoredShot]
@@ -46,9 +47,10 @@ struct ProgressTab: View {
                     .buttonStyle(.plain)
 
                     if finished.isEmpty {
-                        DashboardCard(title: "No rounds yet", subtitle: "Play a round with TrackMan and pull down to refresh.",
+                        DashboardCard(title: "No rounds yet", subtitle: "Rounds show how you're improving",
                                       headline: nil, showsChevron: false) {
-                            EmptyView()
+                            NoDataHint(trackMan: "Play a round with TrackMan and pull down to refresh.",
+                                       files: "Import a CSV of your rounds to see your trends.")
                         }
                     } else {
                         NavigationLink {
@@ -117,7 +119,7 @@ struct ProgressTab: View {
         // Last 5 starts at the first of your last five rounds.
         let start = window == .last5 ? rounds.last?.date : window.start()
         let inWindow = history.filter { entry in start.map { entry.date >= $0 } ?? true }
-        var subtitle = "TrackMan handicap"
+        var subtitle = session.usesFiles ? "From your files" : "TrackMan handicap"
         if let first = inWindow.first?.value, let last = inWindow.last?.value, inWindow.count >= 2 {
             let change = last - first
             let size = abs(change).formatted(.number.precision(.fractionLength(1)))
