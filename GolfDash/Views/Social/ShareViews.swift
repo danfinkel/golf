@@ -64,7 +64,7 @@ struct ShareToFeedSheet: View {
             let options = SharingOptions(includeHandicap: false, includeHoles: includeHoles)
             return PostSummaries.round(round.facts, options: options).map(PostBody.round) ?? .unknown
         case .session(let activity, let shots):
-            return .practice(PostSummaries.practice(kind: activity.kind ?? activity.typename, shots: shots))
+            return .practice(PostSummaries.practice(kind: activity.label, shots: shots))
         }
     }
 
@@ -162,7 +162,7 @@ struct ShareToFeedSheet: View {
                 round.sharedPostID = id.uuidString
             case .session(let activity, let shots):
                 let id = try await social.share(sessionID: activity.id, date: activity.date,
-                                                kind: activity.kind ?? activity.typename, shots: shots,
+                                                kind: activity.label, shots: shots,
                                                 visibility: visibility, caption: text.isEmpty ? nil : text)
                 activity.sharedPostID = id.uuidString
             }

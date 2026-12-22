@@ -39,6 +39,25 @@ enum AppSchemaV1: VersionedSchema {
             self.value = value
         }
     }
+
+    /// The practice session as versions 1 and 2 stored it.
+    @Model
+    final class StoredActivity {
+        @Attribute(.unique) var id: String
+        var typename: String
+        var kind: String?
+        var date: Date
+        var strokeCount: Int?
+        var shotsFetched: Bool = false
+        var shotFieldsVersion: Int = 0
+        var sharedPostID: String?
+
+        init(id: String, typename: String, date: Date) {
+            self.id = id
+            self.typename = typename
+            self.date = date
+        }
+    }
 }
 
 /// Version 2 adds `StoredHandicap.isInAverage`.
@@ -46,15 +65,27 @@ enum AppSchemaV2: VersionedSchema {
     static let versionIdentifier = Schema.Version(2, 0, 0)
 
     static var models: [any PersistentModel.Type] {
-        [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self,
+        [StoredRound.self, AppSchemaV1.StoredActivity.self, StoredShot.self, StoredHandicap.self,
          StoredRoutine.self, StoredDrill.self, StoredRoutineRun.self]
     }
 }
 
+/// Version 3 adds `StoredActivity.roundID` and `theme`, and pin distances
+/// for target practice.
+enum AppSchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [StoredRound.self, StoredActivity.self, StoredShot.self, StoredHandicap.self,
+         StoredRoutine.self, StoredDrill.self, StoredRoutineRun.self, StoredTargetPractice.self]
+    }
+}
+
 enum AppMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [AppSchemaV1.self, AppSchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] { [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self] }
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: AppSchemaV1.self, toVersion: AppSchemaV2.self)]
+        [.lightweight(fromVersion: AppSchemaV1.self, toVersion: AppSchemaV2.self),
+         .lightweight(fromVersion: AppSchemaV2.self, toVersion: AppSchemaV3.self)]
     }
 }
 
@@ -64,7 +95,7 @@ enum LocalStore {
     /// rather than crash or delete the file, so an update that fixes the
     /// migration can still read everything that was saved.
     static func makeContainer() -> ModelContainer {
-        let schema = Schema(versionedSchema: AppSchemaV2.self)
+        let schema = Schema(versionedSchema: AppSchemaV3.self)
         do {
             return try ModelContainer(for: schema, migrationPlan: AppMigrationPlan.self,
                                       configurations: ModelConfiguration(schema: schema))

@@ -90,6 +90,42 @@ final class AcceptanceTests: XCTestCase {
             snapshot(tab)
         }
 
+        // Target practice: a simulator session that isn't a round. Entering
+        // the pin distances shows the misses at each one.
+        tabBar.buttons["Practice"].tap()
+        settle()
+        let target = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Target practice'")).firstMatch
+        for _ in 0..<8 where !(target.exists && target.isHittable) { app.swipeUp() }
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "Practice has no target practice session")
+        target.tap()
+        settle()
+        assertRunning(after: "opening a target practice session")
+        snapshot("Target practice session")
+        let misses = app.buttons["Misses by distance"].firstMatch
+        XCTAssertTrue(misses.waitForExistence(timeout: 5), "The session has no misses by distance")
+        misses.tap()
+        settle()
+        let pins = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Pin distance'"))
+        XCTAssertTrue(pins.firstMatch.waitForExistence(timeout: 5), "There's nowhere to enter a pin distance")
+        for (index, yards) in ["90", "120", "155"].enumerated() where index < pins.count {
+            pins.element(boundBy: index).tap()
+            pins.element(boundBy: index).typeText(yards)
+        }
+        app.buttons["Done"].firstMatch.tap()
+        settle()
+        assertRunning(after: "entering pin distances")
+        snapshot("Target practice, pin distances")
+        let result = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'typical miss'")).firstMatch
+        for _ in 0..<4 where !result.exists { app.swipeUp() }
+        XCTAssertTrue(result.waitForExistence(timeout: 5), "Entering pin distances showed no misses")
+        app.swipeUp()
+        settle()
+        snapshot("Target practice, misses by distance")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
+
         // Progress, with strokes shown as handicaps: the card keeps to one
         // line, and the page it opens says the handicaps allow for how hard
         // each course plays.

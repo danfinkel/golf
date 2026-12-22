@@ -227,6 +227,23 @@ score (the average of the drills' hit rates), the score over time, and a
 short coach's note written on device. Routines and runs are stored on the
 phone and survive clearing the TrackMan cache.
 
+## Rounds, practice and target practice
+
+TrackMan saves each course round a second time as a "Simulator" session with
+the same shots. After every sync, a simulator session with at least half its
+carries in a round from within a day is tied to that round and left out of
+practice (`RoundCopies`, `SessionSorting`). A session graded against a
+routine is left alone, because its grade needs the shots.
+
+The remaining simulator sessions are labeled **Target practice**. TrackMan
+doesn't say which practice mode was used, so this is an assumption, and the
+session's page can change it. It doesn't save the pin distance either: under
+**Misses by distance**, enter one for each block of shots (a new block starts
+when the club changes, and blocks can be split or joined). Each distance then
+shows the typical miss, short or long, left or right, and the share finishing
+within 10 yards, assuming the pin was straight ahead. The distances are
+stored on the phone and survive clearing the TrackMan cache.
+
 ## Architecture
 
 ```mermaid

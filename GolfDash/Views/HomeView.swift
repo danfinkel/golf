@@ -10,7 +10,7 @@ struct HomeView: View {
     @ObservedObject var sync: SyncService
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
-    @Query(sort: \StoredActivity.date) private var activities: [StoredActivity]
+    @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date) private var activities: [StoredActivity]
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
     @State private var month = Date()
@@ -160,7 +160,7 @@ struct LatestSessionCard: View {
     var body: some View {
         DashboardCard(
             title: "Latest session",
-            subtitle: [Metrics.kindLabel(session.kind ?? session.typename),
+            subtitle: [session.label,
                        session.date.formatted(.dateTime.weekday(.abbreviated).month().day())].joined(separator: " · "),
             headline: "\(session.strokeCount ?? 0)",
             kind: .practice

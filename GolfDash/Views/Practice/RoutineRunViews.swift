@@ -213,7 +213,7 @@ struct AttachSessionView: View {
     let onPick: (StoredActivity) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
-    @Query(sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
+    @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
     /// Shot count per club, per session, for the sessions listed.
     @State private var clubsBySession: [String: [String: Int]] = [:]
 
@@ -270,7 +270,7 @@ struct AttachSessionView: View {
                 Text(session.date, format: .dateTime.weekday().month().day().hour().minute())
                     .foregroundStyle(Theme.ink)
                 if clubs.isEmpty {
-                    Text(Metrics.kindLabel(session.kind ?? session.typename)).font(.footnote).foregroundStyle(.secondary)
+                    Text(session.label).font(.footnote).foregroundStyle(.secondary)
                 } else if missing.isEmpty {
                     Label("Has every club in the routine", systemImage: "checkmark.seal.fill")
                         .font(.footnote).foregroundStyle(Theme.pine)

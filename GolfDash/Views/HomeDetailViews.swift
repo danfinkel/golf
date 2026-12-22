@@ -6,7 +6,7 @@ import TrackManKit
 /// Everything about practice volume: this month, all time, per month,
 /// per day and streaks.
 struct PracticeDetailView: View {
-    @Query(sort: \StoredActivity.date) private var activities: [StoredActivity]
+    @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date) private var activities: [StoredActivity]
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
 
     private var samples: [ActivitySample] { activities.map(\.sample) }

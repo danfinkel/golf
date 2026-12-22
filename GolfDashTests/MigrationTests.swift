@@ -18,11 +18,14 @@ final class MigrationTests: XCTestCase {
             let entry = AppSchemaV1.StoredHandicap(id: "h1", date: Date(timeIntervalSince1970: 1_700_000_000), value: 14.2)
             entry.scoreDifferential = 12.5
             context.insert(entry)
+            let session = AppSchemaV1.StoredActivity(id: "a1", typename: "SimulatorSessionActivity", date: Date(timeIntervalSince1970: 1_700_000_000))
+            session.shotsFetched = true
+            context.insert(session)
             context.insert(StoredRoutine(name: "Wedges", drills: []))
             try context.save()
         }
 
-        let schema = Schema(versionedSchema: AppSchemaV2.self)
+        let schema = Schema(versionedSchema: AppSchemaV3.self)
         let container = try ModelContainer(for: schema, migrationPlan: AppMigrationPlan.self,
                                            configurations: ModelConfiguration(schema: schema, url: url))
         let context = ModelContext(container)
@@ -31,6 +34,11 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(history.first?.value, 14.2)
         XCTAssertEqual(history.first?.scoreDifferential, 12.5)
         XCTAssertNil(history.first?.isInAverage)
+        let sessions = try context.fetch(FetchDescriptor<StoredActivity>())
+        XCTAssertEqual(sessions.map(\.id), ["a1"])
+        XCTAssertEqual(sessions.first?.shotsFetched, true)
+        XCTAssertNil(sessions.first?.roundID)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<StoredTargetPractice>()).isEmpty)
         XCTAssertEqual(try context.fetch(FetchDescriptor<StoredRoutine>()).map(\.name), ["Wedges"])
     }
 }

@@ -73,8 +73,9 @@ extension SocialSession {
                 }
             }
             if sessions {
+                try SessionSorting.run(context: context)
                 let pending = try context.fetch(FetchDescriptor<StoredActivity>(
-                    predicate: #Predicate { $0.shotsFetched && $0.sharedPostID == nil && $0.date >= since },
+                    predicate: #Predicate { $0.roundID == nil && $0.shotsFetched && $0.sharedPostID == nil && $0.date >= since },
                     sortBy: [SortDescriptor(\.date)]))
                 for activity in pending where Metrics.isFullSwing(typename: activity.typename, kind: activity.kind) {
                     let activityID = activity.id
@@ -82,7 +83,7 @@ extension SocialSession {
                         predicate: #Predicate { $0.activityID == activityID })).map(\.sample)
                     guard !shots.isEmpty else { continue }
                     let id = try await share(sessionID: activity.id, date: activity.date,
-                                             kind: activity.kind ?? activity.typename, shots: shots,
+                                             kind: activity.label, shots: shots,
                                              visibility: visibility, caption: nil)
                     activity.sharedPostID = id.uuidString
                     try context.save()

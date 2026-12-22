@@ -27,7 +27,7 @@ struct DeepDiveFlow: View {
 
 struct SessionPickerView: View {
     @Binding var selected: Set<String>
-    @Query(sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
+    @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
 
     /// Practice sessions with downloaded shots.
     private var sessions: [StoredActivity] {
@@ -68,7 +68,7 @@ struct SessionPickerView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(session.date, format: .dateTime.weekday().month().day().hour().minute())
                                     .foregroundStyle(Theme.ink)
-                                Text(Metrics.kindLabel(session.kind ?? session.typename))
+                                Text(session.label)
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
