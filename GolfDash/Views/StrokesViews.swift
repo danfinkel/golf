@@ -125,7 +125,7 @@ struct StrokesGainedCard: View {
                 EmptyChartText("No rounds with tracked shots \(window.phrase). Try a longer time frame.")
             } else if report.holes == 0 {
                 EmptyChartText(report.holesWithShots > 0
-                    ? "Couldn't follow the ball from tee to cup on any of the \(report.holesWithShots) holes with tracked shots. \(skipSummary)"
+                    ? "Couldn't follow the ball from tee to cup on any of the \(report.holesWithShots) holes with tracked shots. \(report.skipSummary)"
                     : "Needs rounds with shot tracking, so each shot has a lie and a distance to the pin.")
             } else {
                 StrokesDisplayPicker(display: $display)
@@ -145,42 +145,44 @@ struct StrokesGainedCard: View {
         }
     }
 
-    private var courseNote: String {
-        report.handicaps.courseAdjusted
-            ? "Approximate, from strokes gained tables scaled by handicap, allowing for how hard each course plays (from TrackMan's course handicap) and that a typical round runs about 3 over a handicap."
-            : "Approximate, from strokes gained tables scaled by handicap and hole length alone, so it reads high on hard courses."
-    }
-
+    /// One line on what the bars add up to and how many holes are behind
+    /// them. How the numbers are worked out is on the pages the card opens.
     private var caption: String {
-        let skipped = report.holesWithShots - report.holes
-        let holes = skipped > 0
-            ? "\(report.holes) of \(report.holesWithShots) holes with tracked shots could be followed tee to cup"
-            : "\(report.holes) holes with tracked shots"
-        let skippedText = skipped > 0 ? " \(skipSummary)" : ""
-        let rounds = window.map { " \($0.phrase)" } ?? ""
+        let count = report.holesWithShots > report.holes
+            ? "\(report.holes) of \(report.holesWithShots)" : "\(report.holes)"
+        let holes = "\(count) tracked \(report.holesWithShots == 1 ? "hole" : "holes")"
         if showsHandicap {
-            let overall = report.handicaps.total.map { " Overall you played to about \(handicapWithArticle($0))." } ?? ""
-            return "\(holes)\(rounds).\(overall) Each bar is the handicap of a golfer who would typically do what you did there, so the highest bar is where the most strokes go. Below zero is a plus handicap. \(courseNote)\(skippedText)"
+            guard let overall = report.handicaps.total else { return "From \(holes)." }
+            return "About \(handicapWithArticle(overall)) overall, from \(holes)."
         }
         let total = showsTotals ? report.totalPer18 * Double(report.holes) / 18 : report.totalPer18
-        let penalties = report.penaltyStrokes > 0
-            ? " \(report.penaltyStrokes) penalty \(report.penaltyStrokes == 1 ? "stroke" : "strokes")."
-            : " No penalty strokes."
-        let reading = report.baseline == .tour
-            ? "A tour pro scores 0, so bars are usually negative: the longest bar is where the most strokes go."
-            : "\(report.baseline.title) scores 0: bars left of zero are strokes lost to one, and the bar furthest left is where the most strokes go."
-        return "\(holes)\(rounds). \(signed(total)) in total.\(penalties) \(reading)\(skippedText)"
+        return "\(signed(total)) in total, from \(holes)."
     }
+}
 
+private extension StrokesReport {
     /// Why holes were left out, in plain words, so a data problem can be
     /// reported rather than guessed at.
-    private var skipSummary: String {
-        let reasons = report.skipped.prefix(3).map { "\($0.holes) because \($0.reason.explanation)" }
+    var skipSummary: String {
+        let reasons = skipped.prefix(3).map { "\($0.holes) because \($0.reason.explanation)" }
         var text = reasons.isEmpty ? "" : "Left out: " + reasons.joined(separator: "; ") + "."
-        if !report.unknownLies.isEmpty {
-            text += " Lie names not recognized: " + report.unknownLies.prefix(5).joined(separator: ", ") + "."
+        if !unknownLies.isEmpty {
+            text += " Lie names not recognized: " + unknownLies.prefix(5).joined(separator: ", ") + "."
         }
         return text
+    }
+
+    /// The small print kept off the card: what the handicaps allow for, and
+    /// any holes left out. Empty when there's nothing to say.
+    func notes(for display: StrokesDisplay) -> String {
+        var notes: [String] = []
+        if display == .handicap {
+            notes.append(handicaps.courseAdjusted
+                ? "Handicaps allow for how hard each course plays, and for a typical round running about 3 over a handicap."
+                : "Handicaps come from hole length alone, so they read high on hard courses.")
+        }
+        if holesWithShots > holes, !skipSummary.isEmpty { notes.append(skipSummary) }
+        return notes.joined(separator: " ")
     }
 }
 
@@ -374,12 +376,20 @@ struct StrokesByDistanceCard: View {
 struct RoundStrokesView: View {
     let report: StrokesReport
     let title: String
+    @AppStorage(StrokesDisplay.storageKey) private var display: StrokesDisplay = .strokesGained
 
     var body: some View {
+        let notes = report.notes(for: display)
         ScrollView {
             VStack(spacing: 14) {
                 StrokesGainedCard(report: report, perRound: true)
                 StrokesByDistanceCard(report: report, perRound: true)
+                if !notes.isEmpty {
+                    Text(notes)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding()
         }
@@ -437,7 +447,7 @@ struct StrokesDetailView: View {
                 ProximityCard(bands: report.proximity)
                 PuttingBandsCard(bands: report.putting)
                 ParTypeCard(scores: report.parTypes)
-                Text("\(baselineNote) Driving is tee shots on par 4s and 5s; approach is everything over \(Int(StrokeCategory.shortGameYards)) yards; short game is off the green inside that. Penalties are penalty strokes: balls that finished in water, out of bounds or another penalty lie, plus a drop TrackMan didn't list when the tracked shots come up one short of the score. \(report.rounds) \(report.rounds == 1 ? "round" : "rounds") with tracked shots \(window.phrase).")
+                Text("\(baselineNote) Driving is tee shots on par 4s and 5s; approach is everything over \(Int(StrokeCategory.shortGameYards)) yards; short game is off the green inside that. Penalties are penalty strokes: balls that finished in water, out of bounds or another penalty lie, plus a drop TrackMan didn't list when the tracked shots come up one short of the score. \(report.rounds) \(report.rounds == 1 ? "round" : "rounds") with tracked shots \(window.phrase). \(report.notes(for: display))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -43,8 +43,9 @@ final class AcceptanceTests: XCTestCase {
             snapshot(tab)
         }
 
-        // Progress, with strokes shown as handicaps: the caption says
-        // they allow for how hard each course plays.
+        // Progress, with strokes shown as handicaps: the card keeps to one
+        // line, and the page it opens says the handicaps allow for how hard
+        // each course plays.
         tabBar.buttons["Progress"].tap()
         settle()
         var handicapSegment = app.segmentedControls.buttons["Handicap"].firstMatch
@@ -55,9 +56,26 @@ final class AcceptanceTests: XCTestCase {
         app.swipeUp()
         settle()
         assertRunning(after: "showing strokes as handicaps")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'how hard each course plays'")).firstMatch
-                        .waitForExistence(timeout: 5), "The handicap view doesn't allow for course difficulty")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'overall, from '")).firstMatch
+                        .waitForExistence(timeout: 5), "The handicap view doesn't say what it adds up to")
         snapshot("Progress, handicaps")
+        app.swipeDown()
+        settle()
+        // Tap the card by its title: its middle is the picker and the bars.
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Where you lose strokes'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "Progress has no strokes card")
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.08)).tap()
+        settle()
+        XCTAssertTrue(app.navigationBars["Where you lose strokes"].waitForExistence(timeout: 10),
+                      "Tapping the strokes card didn't open its page")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'how hard each course plays'")).firstMatch
+                        .waitForExistence(timeout: 5), "The handicap view doesn't allow for course difficulty")
+        snapshot("Where you lose strokes, handicaps")
+        for _ in 0..<5 { app.swipeUp() }
+        settle()
+        snapshot("Where you lose strokes, notes")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
         let strokesSegment = app.segmentedControls.buttons["Strokes gained"].firstMatch
         if strokesSegment.exists { strokesSegment.tap() } else { app.buttons["Strokes gained"].firstMatch.tap() }
         settle()
