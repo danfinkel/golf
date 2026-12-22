@@ -30,14 +30,13 @@ the answers are statements to Apple.
 | Marketing URL | https://github.com/danfinkel/golf |
 | Category | Sports |
 | Price | Free |
-| Availability | United States only at first. Gemini's free tier isn't allowed for users in the EEA, UK or Switzerland, and the EU also needs a trader declaration. |
+| Availability | Not decided. The EU needs a trader declaration first. |
 | Export compliance | Already answered in the app (HTTPS only) |
 | Version | Must match the build, now 0.1.0. Raise `MARKETING_VERSION` in `project.yml` first if you want 1.0. |
 
 **Content rights: your decision.** Apple asks whether the app shows or accesses
 third-party content and, if so, whether you have the rights. It does:
-OpenStreetMap maps (ODbL) and Wikipedia facts (CC BY-SA) are licensed for this
-and credited in the app. TrackMan is different: we have no written permission,
+OpenStreetMap maps (ODbL) are licensed for this and credited in the app. TrackMan is different: we have no written permission,
 and rule 5.2.2 lets Apple ask for it.
 
 ## Screenshots
@@ -59,7 +58,6 @@ linked to the user, and its only purpose is App Functionality.
 | User ID | Feed account id and username |
 | Contacts | Who you follow and who follows you. Apple counts a social graph here; the phone's contacts aren't read. |
 | Other User Content | Shared rounds and sessions, comments, reports |
-| Other Usage Data | Gemini questions counted against the daily limit |
 
 These match `GolfDash/PrivacyInfo.xcprivacy`. Golf data that stays on the
 phone isn't "collected".
@@ -78,8 +76,6 @@ phone isn't "collected".
 | Mature themes, medical, sexuality, violence | None |
 | Gambling, contests, loot boxes | None |
 
-Expected result: 13+, because of Social media.
-
-Our privacy policy says the Gemini coach is for people 18 and over, as Google's
-terms require, but the app doesn't say so or check. Add that, or launch
-without Gemini.
+Expected result with the Feed: 13+, because of Social media. Without the Feed,
+user-generated content, social media and messaging all become No, and 4+ is
+likely.

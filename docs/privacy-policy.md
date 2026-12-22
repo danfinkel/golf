@@ -29,8 +29,8 @@ Settings deletes what came from them.
   data from your phone.
 
 However it got there, your golf data leaves your phone only in the ways
-described below: what you share on the Feed, course lookups once you're
-signed in to the Feed, and what you ask the Google Gemini coach.
+described below: what you share on the Feed, and course lookups once you're
+signed in to the Feed.
 
 Practice routines you build and their grades are also stored only on your
 phone.
@@ -61,39 +61,22 @@ or accounts that break the [Feed rules](community-rules.md).
 
 ## Course lookups
 
-These happen only while you're signed in to the Feed.
+While you're signed in to the Feed, opening a round may send the course's name
+and each hole's number, par and length to the app's server, which looks the
+course up on [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy) to
+draw its hole maps.
 
-- **Hole maps.** When you open a round, the app may send the course's name
-  and each hole's number, par and length to its server, which looks the
-  course up on [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy).
-- **Course overviews.** Only if you've allowed Google Gemini (below), the app
-  sends the course's name, pars and lengths to its server, which looks the
-  course up on OpenStreetMap and Wikipedia and may ask Gemini to write a short
-  description.
-
-Neither includes your scores, your shots or your phone's location.
-OpenStreetMap, Wikipedia and Gemini get the request from our server, not from
-your phone, without your name or account. The server saves the course's name
-and the result for everyone who plays there, not against your account.
+That doesn't include your scores, your shots or your phone's location.
+OpenStreetMap gets the request from our server, not from your phone, without
+your name or account. The server saves the course's name and map for everyone
+who plays there, not against your account.
 
 ## Ask the coach
 
-Round and session pages have an **Ask the coach** chat. You choose which AI
-answers in Settings:
-
-- **On this iPhone** (the default) uses Apple Intelligence on your device.
-  Nothing leaves your phone.
-- **Google Gemini** sends a text summary of that round or session (scores,
-  stats, club averages, strike and strokes gained, next to your recent
-  averages), your questions and the coach's earlier answers to the app's
-  server, which passes them to [Google Gemini](https://ai.google.dev/gemini-api/terms).
-  The summary contains golf numbers only, not your name or TrackMan login.
-  The app asks your permission before the first time anything is sent to
-  Gemini, and you can withdraw it in Settings. Google may keep these prompts
-  and answers, have people review them, and use them to improve its
-  products. The app's server records when you asked, whether it was about a
-  round, a session or a course, and the size of the question and answer, to
-  enforce a daily limit. It does not store the conversation.
+Round and session pages have an **Ask the coach** chat on iPhones that support
+Apple Intelligence. It runs on your iPhone: your questions, your golf data and
+the answers aren't sent to us or anyone else. The app also uses Apple
+Intelligence on your iPhone to write short summaries.
 
 ## What we don't do
 
@@ -113,14 +96,13 @@ problems.
 - **On the Feed server:** Settings > Feed account > Delete account removes
   your account, profile, posts, comments, kudos, follows and blocks.
   Reports you filed are kept without anything linking them to you, so
-  moderation decisions can stand. Question counts for Ask the coach are
-  deleted with your account.
-- Prompts already sent to Google Gemini are handled under Google's terms.
+  moderation decisions can stand.
 
 ## Children
 
-D-Plane isn't meant for children under 13, and the Google Gemini coach is
-only for people 18 and over.
+The dashboards and the coach are for all ages, need no account and send us
+nothing. The Feed isn't meant for children under 13. If a child under 13 has
+made a Feed account, email us and we'll delete it.
 
 ## Changes
 

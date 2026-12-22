@@ -47,6 +47,7 @@ targets:
         GIDClientID: $(GOOGLE_IOS_CLIENT_ID)
         SignInWithAppleEnabled: $(SIGN_IN_WITH_APPLE_ENABLED)
         EmailSignInEnabled: $(EMAIL_SIGN_IN_ENABLED)
+        GeminiEnabled: $(GEMINI_ENABLED)
         # HTTPS only, which is exempt: skips the export compliance question on every upload.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:

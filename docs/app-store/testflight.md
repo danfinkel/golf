@@ -17,8 +17,8 @@ Copy these into App Store Connect.
 > - Rounds: every round with its scorecard, hole maps and strokes gained.
 > - Progress: handicap history, where you lose strokes, and trends.
 > - Feed: share rounds with friends (optional).
-> - Ask the coach: an AI read of any round or session, on your iPhone by
->   default.
+> - Ask the coach: an AI read of any round or session, on iPhones with Apple
+>   Intelligence.
 >
 > No files handy? Tap "Try with sample data" to look around with made-up
 > rounds. If you use TrackMan, you can also sync your own account.
@@ -87,9 +87,9 @@ works without signing in.
 > - Contact, Feed rules, terms and privacy policy: person icon (top right) > About.
 > - Account deletion: person icon > Feed account > Delete feed account.
 >
-> Ask the coach uses on-device Apple Intelligence by default. The optional
-> Google Gemini coach asks the user's permission before anything is sent,
-> and needs a Feed sign-in.
+> Ask the coach runs entirely on the iPhone with Apple Intelligence and sends
+> nothing. It appears on round and session pages only on iPhones that support
+> Apple Intelligence, with iOS 26 or later.
 
 ## App Store listing (for later)
 

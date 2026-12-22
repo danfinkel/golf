@@ -54,7 +54,8 @@ struct CourseSummaryCard: View {
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("courseSummary")
-            webSection(profile)
+            // Gemini writes the overview, so it goes when Gemini is off.
+            if SocialConfig.geminiEnabled { webSection(profile) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
