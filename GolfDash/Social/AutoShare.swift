@@ -57,7 +57,7 @@ extension SocialSession {
         let defaults = UserDefaults.standard
         let rounds = defaults.bool(forKey: AutoShare.roundsKey)
         let sessions = defaults.bool(forKey: AutoShare.sessionsKey)
-        guard rounds || sessions, let since = AutoShare.since, let profile else { return }
+        guard !FeedAgeStore.isBlocked, rounds || sessions, let since = AutoShare.since, let profile else { return }
         let visibility = defaults.string(forKey: AutoShare.visibilityKey).flatMap(PostVisibility.init(rawValue:))
             ?? profile.defaultVisibility
 

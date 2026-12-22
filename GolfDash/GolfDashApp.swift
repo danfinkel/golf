@@ -8,6 +8,7 @@ struct GolfDashApp: App {
     private let container = LocalStore.makeContainer()
 
     init() {
+        FeedAgeStore.resetIfTesting()
         // UIKit bars and controls take the theme's font before the first screen.
         ThemeChrome.apply(ThemeStore.shared.theme)
     }

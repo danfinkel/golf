@@ -77,9 +77,12 @@ works without signing in.
 >
 > The Feed tab (optional social sharing) has its own account, made with an
 > email address and password. Use the review account in the sign-in fields
-> above; it follows a test golfer, so its feed has posts. To check the
-> safeguards for user content:
+> above; it follows a test golfer, so its feed has posts. The Feed is for
+> people 13 and over: before sign-in it asks for a birth month and year, so
+> enter an adult's. To check the safeguards for user content:
 >
+> - Age check: on a fresh install, open the Feed tab and enter a recent birth
+>   year. The Feed stays closed; delete the app to answer again.
 > - Filter: comment on a post with a swear word. The server refuses it.
 > - Report: press and hold a post in the Feed, swipe left on a comment, or use
 >   the menu on a golfer's page.

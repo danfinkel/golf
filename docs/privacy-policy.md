@@ -101,8 +101,14 @@ problems.
 ## Children
 
 The dashboards and the coach are for all ages, need no account and send us
-nothing. The Feed isn't meant for children under 13. If a child under 13 has
-made a Feed account, email us and we'll delete it.
+nothing. The Feed is for people 13 and over, or older where local law says so.
+
+Before you can sign in to the Feed, the app asks for your birth month and year.
+It checks them on your iPhone and doesn't save them or send them anywhere. It
+keeps only that you're old enough or, if you aren't yet, the date it can ask
+again.
+
+If a child under 13 has made a Feed account, email us and we'll delete it.
 
 ## Changes
 

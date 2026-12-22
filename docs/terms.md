@@ -36,7 +36,8 @@ doesn't depend on it.
 
 ## The Feed
 
-If you make a Feed account, you agree to the [Feed rules](community-rules.md).
+The Feed is for people 13 and over, or older where local law says so. If you
+make a Feed account, you agree to the [Feed rules](community-rules.md).
 You're responsible for what you post and for keeping your password safe. We may
 remove posts or accounts that break the rules. You can delete your account in
 the app.

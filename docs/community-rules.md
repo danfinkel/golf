@@ -1,7 +1,7 @@
 # D-Plane Feed rules
 
 The Feed is for sharing golf with friends. By making a Feed account you agree
-to these rules.
+to these rules. You must be 13 or over, or older where local law says so.
 
 **Don't post, comment or use a name that:**
 

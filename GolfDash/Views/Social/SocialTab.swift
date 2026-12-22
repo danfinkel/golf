@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// The Feed tab: sign in, pick a username, then your feed.
+/// The Feed tab: an age check, sign in, pick a username, then your feed.
 struct SocialTab: View {
     @EnvironmentObject private var social: SocialSession
 
@@ -16,11 +16,11 @@ struct SocialTab: View {
                 case .loading:
                     ProgressView()
                 case .signedOut:
-                    SocialSignInView()
+                    FeedAgeGate { SocialSignInView() }
                 case .needsProfile(let email):
-                    ProfileSetupView(email: email)
+                    FeedAgeGate { ProfileSetupView(email: email) }
                 case .ready(let profile):
-                    FeedView(profile: profile)
+                    FeedAgeGate { FeedView(profile: profile) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

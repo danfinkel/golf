@@ -66,16 +66,36 @@ phone isn't "collected".
 
 | Question | Answer |
 | --- | --- |
-| Parental controls, age assurance | No |
+| Parental controls | No |
+| Age assurance | No. The Feed asks for a birthday, but nothing confirms the answer. |
 | Unrestricted web access | No. The only web page inside the app is TrackMan's sign-in. |
 | User-generated content | Yes |
 | Social media | Yes: a feed with kudos and comments |
-| Social media disabled for under 13s | No. The app doesn't check age. |
+| Social media disabled for under 13s | No. Apple allows a Yes only when the app calls its Declared Age Range API. |
 | Messaging and chat | Yes. Apple includes public posting. |
 | Shared location, advertising | No |
 | Mature themes, medical, sexuality, violence | None |
 | Gambling, contests, loot boxes | None |
 
-Expected result with the Feed: 13+, because of Social media. Without the Feed,
-user-generated content, social media and messaging all become No, and 4+ is
-likely.
+Expected result: 13+, because of Social media. Apple's table rates social media
+higher in some countries: 16+ in Brazil and Vietnam, and 15+ in Korea.
+
+## Age laws
+
+Checked December 22, 2026. This is a summary to plan from, not legal advice.
+
+| Where | Status | What it asks of apps |
+| --- | --- | --- |
+| US, under 13 (COPPA) | In force | The Feed's birthday question turns away under-13s before anything is collected, following the [FTC's guidance](https://www.ftc.gov/business-guidance/resources/complying-coppa-frequently-asked-questions). |
+| Texas (SB 2420) | Enforceable since June 4, 2026; appeal pending | Get each user's age range from the App Store, and parents' consent again after significant changes |
+| California (AB 1043) | January 1, 2027 | Request the age signal when the app is downloaded and opened |
+| Alabama (HB 161) | January 1, 2027; court challenge pending | Similar to Texas |
+| Utah, Louisiana | May 6 and July 1, 2027 | Similar to Texas |
+
+The state laws cover the whole app, not only the Feed, and [the summary we
+used](https://www.privacyworld.blog/2026/11/app-store-age-verification-laws-your-questions-answered-updated/)
+mentions no exemption for free or small apps. The birthday question doesn't
+meet them. That takes Apple's
+[Declared Age Range API](https://developer.apple.com/documentation/declaredagerange/requesting-people-share-their-age-range-with-your-app),
+**which isn't built yet**. It needs the Declared Age Range capability turned on
+for the app in the Apple Developer account, which only Dan can do.
