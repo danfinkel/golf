@@ -135,6 +135,11 @@ final class StoredActivity {
     var shotFieldsVersion: Int = 0
     /// The social post made from this session, once shared.
     var sharedPostID: String?
+    /// The round this "Simulator" session is TrackMan's copy of, when it
+    /// is one (see `SessionSorting`). Copies aren't practice.
+    var roundID: String?
+    /// `SimulatorTheme` raw value, when the golfer picked one.
+    var theme: String?
 
     init(id: String, typename: String, date: Date) {
         self.id = id
@@ -150,7 +155,7 @@ final class StoredActivity {
     }
 
     var sample: ActivitySample {
-        ActivitySample(id: id, typename: typename, kind: kind, date: date, strokeCount: strokeCount)
+        ActivitySample(id: id, typename: typename, kind: label, date: date, strokeCount: strokeCount)
     }
 }
 

@@ -47,6 +47,8 @@ final class SyncService: ObservableObject {
 
     private func run(session: AppSession, context: ModelContext, fullResync: Bool) async {
         do {
+            // Sorts sessions synced by older versions, even when offline.
+            try? SessionSorting.run(context: context)
             let knownRounds = Set(try context.fetch(FetchDescriptor<StoredRound>()).map(\.id))
             let knownActivities = Set(try context.fetch(FetchDescriptor<StoredActivity>()).map(\.id))
             let api = session.api
@@ -83,6 +85,7 @@ final class SyncService: ObservableObject {
                 handicapIssue = error.localizedDescription
             }
             try await fetchShots(api: api, context: context)
+            try SessionSorting.run(context: context)
 
             let now = Date()
             lastSynced = now
@@ -106,6 +109,11 @@ final class SyncService: ObservableObject {
             try? context.delete(model: StoredActivity.self)
             try? context.delete(model: StoredShot.self)
             try? context.delete(model: StoredHandicap.self)
+            // Sample sessions get new shots, so pin distances entered on them no longer fit.
+            let prefix = DemoData.idPrefix
+            for entered in (try? context.fetch(FetchDescriptor<StoredTargetPractice>())) ?? [] where entered.activityID.hasPrefix(prefix) {
+                context.delete(entered)
+            }
             let demo = DemoData()
             for card in demo.scorecards {
                 guard let date = card.date else { continue }
@@ -129,6 +137,7 @@ final class SyncService: ObservableObject {
                 context.insert(StoredHandicap(record: record, date: date, value: value))
             }
             try? context.save()
+            try? SessionSorting.run(context: context)
             handicap = demo.currentHandicap
             UserDefaults.standard.set(demo.currentHandicap, forKey: Self.handicapKey)
             courseClubData = nil
@@ -201,7 +210,7 @@ final class SyncService: ObservableObject {
     private func fetchShots(api: TrackManAPI, context: ModelContext) async throws {
         defer { progress = nil }
         let pending = try context.fetch(FetchDescriptor<StoredActivity>(sortBy: [SortDescriptor(\StoredActivity.date, order: .reverse)]))
-            .filter { (!$0.shotsFetched || $0.shotFieldsVersion < Self.shotFieldsVersion) && ($0.strokeCount ?? 0) > 0 && Metrics.isFullSwing(typename: $0.typename, kind: $0.kind) }
+            .filter { $0.roundID == nil && (!$0.shotsFetched || $0.shotFieldsVersion < Self.shotFieldsVersion) && ($0.strokeCount ?? 0) > 0 && Metrics.isFullSwing(typename: $0.typename, kind: $0.kind) }
         for (index, activity) in pending.enumerated() {
             progress = "Loading shots, session \(index + 1) of \(pending.count)"
             let strokes: [Stroke]

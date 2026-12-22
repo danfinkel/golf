@@ -799,20 +799,15 @@ struct SessionShotsView: View {
         _runs = Query(filter: #Predicate<StoredRoutineRun> { $0.activityID == id }, sort: \StoredRoutineRun.createdAt)
     }
 
-    /// Shots in hit order. Ids end in "#<index>", which beats timestamps
-    /// that TrackMan sometimes leaves equal.
-    private var ordered: [StoredShot] {
-        shots.sorted { index(of: $0) < index(of: $1) }
-    }
-
-    private func index(of shot: StoredShot) -> Int {
-        shot.id.split(separator: "#").last.flatMap { Int($0) } ?? 0
-    }
+    private var ordered: [StoredShot] { shots.inHitOrder }
 
     var body: some View {
         List {
             if shots.isEmpty {
                 Text("No shots synced for this session yet. Pull down to refresh.").foregroundStyle(.secondary)
+            }
+            if !shots.isEmpty, session.simulatorTheme != nil {
+                SimulatorThemeSection(session: session)
             }
             if !shots.isEmpty {
                 let strikes = shots.compactMap { shot in
@@ -881,7 +876,7 @@ struct SessionShotsView: View {
         .navigationDestination(item: $openedRun) { run in
             RunResultView(run: run)
         }
-        .navigationTitle(Metrics.kindLabel(session.kind ?? session.typename))
+        .navigationTitle(session.label)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !shots.isEmpty {

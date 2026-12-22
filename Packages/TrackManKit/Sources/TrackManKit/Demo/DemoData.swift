@@ -535,6 +535,22 @@ struct DemoGenerator {
             daysAgo -= Int(random.uniform(4, 9))
         }
 
+        // Like TrackMan: the latest rounds also come back as "Simulator"
+        // sessions with the same shots. Only measured swings are included.
+        for card in cards.suffix(2) {
+            let id = "\(DemoData.idPrefix)round-copy-\(card["id"] as? String ?? "")"
+            let shots = (card["holes"] as? [[String: Any]] ?? []).flatMap { $0["shots"] as? [[String: Any]] ?? [] }
+            let copy = shots.compactMap { shot -> Stroke? in
+                guard let club = shot["club"] as? String, let values = shot["measurement"] as? [String: Double],
+                      values["carry"] != nil else { return nil }
+                return Self.stroke(time: card["startedAt"] as? String ?? "", club: club, values: values)
+            }
+            activities.append(Activity(typename: "SimulatorSessionActivity", id: id, kind: "SIMULATOR",
+                                       time: card["startedAt"] as? String, strokeCount: copy.count))
+            strokes[id] = copy
+        }
+        activities.sort { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+
         // Like TrackMan: the best 8 differentials of the latest 20 rounds.
         let inAverage = Set(history.suffix(20)
             .sorted { ($0.scoreDifferential ?? .infinity) < ($1.scoreDifferential ?? .infinity) }

@@ -141,8 +141,9 @@ extension StoredShot {
 }
 
 extension Array where Element == StoredShot {
-    /// The order the shots were hit.
+    /// The order the shots were hit. TrackMan doesn't list a session's shots
+    /// in order, so their times decide, then their place in its list.
     var inHitOrder: [StoredShot] {
-        sorted { ($0.indexInSession, $0.date) < ($1.indexInSession, $1.date) }
+        sorted { ($0.date, $0.indexInSession) < ($1.date, $1.indexInSession) }
     }
 }

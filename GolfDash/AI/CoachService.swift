@@ -183,7 +183,7 @@ enum CoachService {
                 predicate: #Predicate { $0.date >= start && $0.date <= end && $0.activityID != id }))) ?? []
             let records = shots.map(\.record)
             let clubs = Dictionary(grouping: records, by: \.club).sorted { $0.value.count > $1.value.count }.map(\.key)
-            let kind = session.kind ?? session.typename
+            let kind = session.label
             let baseline = recent.map(\.record)
             return Context(full: CoachContext.practice(kind: kind, date: session.date, shots: records, baseline: baseline),
                            compact: CoachContext.practice(kind: kind, date: session.date, shots: records,

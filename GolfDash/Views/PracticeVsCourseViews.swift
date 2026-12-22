@@ -30,7 +30,7 @@ struct PracticeVsCourseCard: View {
 struct PracticeVsCourseView: View {
     @Query(filter: #Predicate<StoredShot> { $0.club == "Driver" }, sort: \StoredShot.date) private var drives: [StoredShot]
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
-    @Query(sort: \StoredActivity.date) private var activities: [StoredActivity]
+    @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date) private var activities: [StoredActivity]
     @Query(sort: \StoredHandicap.date) private var handicaps: [StoredHandicap]
     @State private var months = 12
 

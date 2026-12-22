@@ -7,7 +7,7 @@ import TrackManKit
 /// every practice session, newest first, with Compare to study several.
 struct PracticeTab: View {
     @EnvironmentObject private var sync: SyncService
-    @Query(sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
+    @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
     @AppStorage(NextRoutine.storageKey) private var nextRoutineID = ""
@@ -149,7 +149,7 @@ struct PracticeSessionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(ActivityKind.practice.glyph) \(session.date.formatted(.dateTime.weekday(.abbreviated).month().day()))")
                     .foregroundStyle(Theme.ink)
-                Text("\(Metrics.kindLabel(session.kind ?? session.typename)) · \(session.date.formatted(.dateTime.hour().minute()))")
+                Text("\(session.label) · \(session.date.formatted(.dateTime.hour().minute()))")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Spacer()

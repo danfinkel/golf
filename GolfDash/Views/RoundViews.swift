@@ -510,7 +510,7 @@ struct DayDetailView: View {
         let start = Calendar.current.startOfDay(for: day)
         let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
         self.day = start
-        _activities = Query(filter: #Predicate<StoredActivity> { $0.date >= start && $0.date < end }, sort: \StoredActivity.date)
+        _activities = Query(filter: #Predicate<StoredActivity> { $0.roundID == nil && $0.date >= start && $0.date < end }, sort: \StoredActivity.date)
         _rounds = Query(filter: #Predicate<StoredRound> { $0.date >= start && $0.date < end }, sort: \StoredRound.date)
         _shots = Query(filter: #Predicate<StoredShot> { $0.date >= start && $0.date < end }, sort: \StoredShot.date)
     }
@@ -602,7 +602,7 @@ struct SessionRowLabel: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(ActivityKind.practice.glyph) \(Metrics.kindLabel(session.kind ?? session.typename))")
+                Text("\(ActivityKind.practice.glyph) \(session.label)")
                 Text(session.date, format: .dateTime.hour().minute())
                     .font(.footnote).foregroundStyle(.secondary)
             }
