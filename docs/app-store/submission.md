@@ -30,7 +30,7 @@ the answers are statements to Apple.
 | Marketing URL | https://github.com/danfinkel/golf |
 | Category | Sports |
 | Price | Free |
-| Availability | Not decided. The EU needs a trader declaration first. |
+| Availability | United States only. In Pricing and Availability, choose specific countries and tick only the United States. |
 | Export compliance | Already answered in the app (HTTPS only) |
 | Version | Must match the build, now 0.1.0. Raise `MARKETING_VERSION` in `project.yml` first if you want 1.0. |
 
@@ -77,8 +77,7 @@ phone isn't "collected".
 | Mature themes, medical, sexuality, violence | None |
 | Gambling, contests, loot boxes | None |
 
-Expected result: 13+, because of Social media. Apple's table rates social media
-higher in some countries: 16+ in Brazil and Vietnam, and 15+ in Korea.
+Expected result in the US: 13+, because of Social media.
 
 ## Age laws
 
@@ -94,8 +93,16 @@ Checked December 22, 2026. This is a summary to plan from, not legal advice.
 
 The state laws cover the whole app, not only the Feed, and [the summary we
 used](https://www.privacyworld.blog/2026/11/app-store-age-verification-laws-your-questions-answered-updated/)
-mentions no exemption for free or small apps. The birthday question doesn't
+mentions no exemption for free or small apps. Launching in the US only doesn't
+avoid them, because App Store availability is set by country, not state. The birthday question doesn't
 meet them. That takes Apple's
 [Declared Age Range API](https://developer.apple.com/documentation/declaredagerange/requesting-people-share-their-age-range-with-your-app),
 **which isn't built yet**. It needs the Declared Age Range capability turned on
 for the app in the Apple Developer account, which only Dan can do.
+
+## Before adding other countries
+
+- The EU needs a trader declaration.
+- Apple's table rates social media higher in some countries: 16+ in Brazil and
+  Vietnam, and 15+ in Korea.
+- Check each country's age and privacy laws.
