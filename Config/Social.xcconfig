@@ -18,6 +18,12 @@ GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.not-configured
 // TestFlight. Turn off once Sign in with Apple or Google works.
 EMAIL_SIGN_IN_ENABLED = YES
 
+// The Google Gemini coach and the course overviews it writes. Off: Google's
+// terms require users to be 18 or over, and D-Plane is for all ages. The
+// coach on the iPhone doesn't need this. Before turning it on, update
+// docs/privacy-policy.md, the privacy manifest and the App Store answers.
+GEMINI_ENABLED = NO
+
 // Turn on after joining the Apple Developer Program and adding the
 // Sign in with Apple capability.
 SIGN_IN_WITH_APPLE_ENABLED = NO

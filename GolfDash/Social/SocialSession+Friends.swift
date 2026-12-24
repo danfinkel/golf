@@ -276,7 +276,8 @@ extension SocialSession {
 
     /// Deletes the account and everything it posted, then signs out.
     func deleteAccount() async throws {
-        let (client, _) = try me()
+        // Works before a username is picked, too.
+        guard let client else { throw SocialError.notSignedIn }
         try await client.rpc("delete_my_account").execute()
         await signOut()
     }

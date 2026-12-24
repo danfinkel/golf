@@ -1,0 +1,23 @@
+# D-Plane help and support
+
+Email **dan.finkel@gmail.com** with questions, problems, ideas, or anything
+on the Feed you want us to look at.
+
+**I don't have a TrackMan account.** Tap **Use my own files** on the first
+screen to import CSV files ([what works](csv-import.md)), or **Try with sample
+data** to look around.
+
+**TrackMan sync stopped.** Tap the person icon (top right) > **Data source**
+and sync again. If TrackMan asks, sign in on its page. D-Plane isn't made by
+or affiliated with TrackMan, and sync can break when TrackMan changes its
+website; importing files always works.
+
+**Delete my Feed account.** Person icon > **Feed account** > **Delete feed
+account**. It removes your profile, posts, comments, kudos and follows for
+good.
+
+**I forgot my Feed password.** Email us from the address on the account.
+
+**Report someone.** See the [Feed rules](community-rules.md).
+
+[Privacy policy](privacy-policy.md) · [Terms](terms.md)
