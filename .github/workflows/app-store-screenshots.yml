@@ -1,0 +1,137 @@
+name: App Store screenshots
+
+# Takes the App Store listing's screenshots on a 6.9-inch iPhone simulator
+# with sample data, adds the captions, and puts them on the ci-screenshots
+# branch under app-store/. Runs by hand, or on a pull request that changes
+# how they're made. See docs/app-store/submission.md.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/app-store-screenshots.yml
+      - GolfDashUITests/AppStoreScreenshots.swift
+      - scripts/app-store/**
+
+concurrency:
+  group: app-store-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture the screens
+    # The Intel pool is slow, so the screens are shared out between runners.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: home
+            tests: testHomeAndProgress testImport
+          - part: round
+            tests: testRound
+          - part: practice
+            tests: testClubs testStrikes testLeaderboard
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-release
+          /tmp/xcodegen-release/xcodegen/bin/xcodegen generate
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: .spm
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Download Swift packages
+        run: |
+          for attempt in 1 2 3; do
+            xcodebuild -resolvePackageDependencies -project GolfDash.xcodeproj -scheme GolfDash \
+              -clonedSourcePackagesDirPath .spm > /tmp/resolve.log 2>&1 && exit 0
+            grep -E 'error|fatal' /tmp/resolve.log | head -10
+            sleep 20
+          done
+          exit 1
+
+      - name: Boot a 6.9-inch simulator
+        run: |
+          udid=$(scripts/ci/pick_simulator.sh "Pro Max")
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          xcrun simctl ui "$udid" appearance light
+          xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
+
+      - name: Capture the screens
+        env:
+          # xcodebuild hands TEST_RUNNER_ variables to the tests without the prefix.
+          TEST_RUNNER_APP_STORE_SCREENSHOTS: ${{ github.workspace }}/build/raw
+        run: |
+          mkdir -p build/raw
+          set -o pipefail
+          only=()
+          for test in ${{ matrix.tests }}; do only+=("-only-testing:GolfDashUITests/AppStoreScreenshots/$test"); done
+          xcodebuild test \
+            -project GolfDash.xcodeproj -scheme GolfDash \
+            -destination "id=$SIMULATOR" -configuration Debug \
+            -clonedSourcePackagesDirPath .spm \
+            "${only[@]}" \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
+            -retry-tests-on-failure -test-iterations 3 \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/xcodebuild.log \
+            | { grep --line-buffered -E '(error:|Test Case .* (passed|failed|skipped)|\*\* .* \*\*)' || true; }
+
+      - name: List the screens
+        if: always()
+        run: |
+          ls -l build/raw
+          grep -v CoreData build/xcodebuild.log | tail -60
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-store-raw-${{ matrix.part }}
+          path: build/raw
+
+  compose:
+    name: Add captions
+    needs: capture
+    # Same-repo only: a fork's token can't push the images.
+    if: >-
+      !cancelled() && needs.capture.result != 'skipped' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-store-raw-*
+          merge-multiple: true
+          path: app-store/raw
+      - name: Publish the raw screens, then the captioned ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/app-store/publish.sh app-store
+          sudo apt-get update -q && sudo apt-get install -q -y fonts-inter python3-pil
+          python3 scripts/app-store/compose.py app-store/raw app-store
+          scripts/app-store/publish.sh app-store
