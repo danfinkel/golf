@@ -344,6 +344,61 @@ final class AcceptanceTests: XCTestCase {
         snapshot("Leaderboard, a friend's round")
     }
 
+    /// Forgot password, on the made-up feed: ask for a code, get it wrong,
+    /// then choose a new password and land in the feed.
+    func testFeedPasswordReset() throws {
+        app.terminate()
+        app.launchArguments += ["-sampleFeed", "YES", "-sampleFeedSignedOut", "YES"]
+        app.launch()
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        settle(3)
+        tabBar.buttons["Feed"].tap()
+        answerBirthday(month: "6", year: "1985")
+
+        let signIn = app.segmentedControls.buttons["Sign in"].firstMatch
+        XCTAssertTrue(signIn.waitForExistence(timeout: 10), "The Feed has no Sign in choice")
+        signIn.tap()
+        let forgot = app.buttons["Forgot password?"].firstMatch
+        XCTAssertTrue(forgot.waitForExistence(timeout: 5), "Sign in has no Forgot password")
+        for _ in 0..<4 where !forgot.isHittable { app.swipeUp() }
+        settle()
+        snapshot("Feed, forgot password")
+        forgot.tap()
+
+        let email = app.textFields["Account email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10), "The reset doesn't ask for an email")
+        email.tap()
+        email.typeText("golfer@example.com")
+        settle()
+        snapshot("Password reset, email")
+        app.buttons["Email me a code"].firstMatch.tap()
+
+        let code = app.textFields["Code from the email"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10), "The reset doesn't ask for the code")
+        code.tap()
+        code.typeText("000000")
+        let password = app.secureTextFields["New password (8+ characters)"]
+        password.tap()
+        password.typeText("fairway-and-green")
+        let save = app.buttons["Save password"].firstMatch
+        save.tap()
+        XCTAssertTrue(labelled("wrong or has expired").waitForExistence(timeout: 5), "A wrong code was accepted")
+        settle()
+        snapshot("Password reset, wrong code")
+
+        code.tap()
+        code.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "123456")
+        save.tap()
+        XCTAssertTrue(labelled("Maya Test").waitForExistence(timeout: 10), "The new password didn't open the feed")
+        settle()
+        assertRunning(after: "resetting the password")
+        snapshot("Password reset, signed in")
+    }
+
     // MARK: - Helpers
 
     private func answerBirthday(month: String, year: String) {

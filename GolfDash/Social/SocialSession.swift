@@ -30,12 +30,19 @@ final class SocialSession: ObservableObject {
     private var authTask: Task<Void, Never>?
     /// The raw nonce for an in-flight Sign in with Apple request.
     private var appleNonce: String?
+    /// True from checking a reset code until the new password is saved. The
+    /// code alone signs you in, so `apply` waits rather than opening the feed
+    /// on a password that hasn't changed yet.
+    private var isResettingPassword = false
+    /// The email whose reset code was accepted. A code works once, so trying
+    /// another password after that skips the check.
+    private var resetVerifiedEmail: String?
 
     init() {
         #if DEBUG
         if SampleFeed.isOn {
             client = nil
-            state = .ready(SampleFeed.profile)
+            state = SampleFeed.startsSignedOut ? .signedOut : .ready(SampleFeed.profile)
             return
         }
         #endif
@@ -67,6 +74,7 @@ final class SocialSession: ObservableObject {
     }
 
     private func apply(_ session: Session?) async {
+        guard !isResettingPassword else { return }
         guard let session, !session.isExpired else {
             state = .signedOut
             return
@@ -196,6 +204,93 @@ final class SocialSession: ObservableObject {
             return "Pick a longer password: at least 8 characters."
         }
         return describe(error)
+    }
+
+    // MARK: Forgotten password
+
+    struct PasswordResetError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// Emails a code for choosing a new password. Supabase doesn't say when
+    /// no account has that email, so neither can we. Needs custom SMTP and the
+    /// code in the email template: see supabase/README.md.
+    func sendPasswordResetCode(to email: String) async throws {
+        #if DEBUG
+        if SampleFeed.isOn { return }
+        #endif
+        guard let client else { return }
+        do {
+            try await client.auth.resetPasswordForEmail(email)
+        } catch let error as AuthError where [.emailAddressNotAuthorized, .unexpectedFailure].contains(error.errorCode) {
+            // Email isn't set up on the server, or its email service refused.
+            throw PasswordResetError(message: "We couldn't send the email. Write to \(AppLinks.supportEmail) and we'll help.")
+        } catch {
+            throw Self.passwordResetError(error)
+        }
+    }
+
+    /// Checks the emailed code, saves the new password and opens the feed.
+    /// Supabase signs the account out everywhere else.
+    func resetPassword(email: String, code: String, newPassword: String) async throws {
+        #if DEBUG
+        if SampleFeed.isOn {
+            guard code == SampleFeed.resetCode else { throw Self.wrongResetCode }
+            state = .ready(SampleFeed.profile)
+            return
+        }
+        #endif
+        guard let client else { return }
+        isResettingPassword = true
+        do {
+            if resetVerifiedEmail != email {
+                try await client.auth.verifyOTP(email: email, token: code, type: .recovery)
+                resetVerifiedEmail = email
+            }
+            do {
+                _ = try await client.auth.update(user: UserAttributes(password: newPassword))
+            } catch let error as AuthError where error.errorCode == .samePassword {
+                // They typed the password they'd forgotten. It works, so carry on.
+            }
+            let session = try await client.auth.session
+            isResettingPassword = false
+            resetVerifiedEmail = nil
+            errorMessage = nil
+            await apply(session)
+        } catch {
+            // Still signed out unless the code was accepted; then the next
+            // try, or cancelPasswordReset, finishes it.
+            if resetVerifiedEmail == nil { isResettingPassword = false }
+            throw Self.passwordResetError(error)
+        }
+    }
+
+    /// Leaving after the code was accepted but before a password was saved:
+    /// drop the sign-in the code made, on this phone only.
+    func cancelPasswordReset() async {
+        guard resetVerifiedEmail != nil else { return }
+        try? await client?.auth.signOut(scope: .local)
+        resetVerifiedEmail = nil
+        isResettingPassword = false
+        state = .signedOut
+    }
+
+    private static let wrongResetCode = PasswordResetError(
+        message: "That code is wrong or has expired. Check the newest email, or send another code.")
+
+    private static func passwordResetError(_ error: Error) -> PasswordResetError {
+        guard let auth = error as? AuthError else { return PasswordResetError(message: describe(error)) }
+        switch auth.errorCode {
+        case .otpExpired:
+            return wrongResetCode
+        case .weakPassword:
+            return PasswordResetError(message: "Pick a stronger password: at least 8 characters, and not a common one.")
+        case .overEmailSendRateLimit, .overRequestRateLimit:
+            return PasswordResetError(message: "Too many tries just now. Wait a few minutes, then try again.")
+        default:
+            return PasswordResetError(message: describe(error))
+        }
     }
 
     // MARK: Profile

@@ -18,7 +18,9 @@ each of the five tabs, the first round and Settings. A second one
 (`testBringYourOwnFiles`) starts with **Use my own files** and imports the
 app's example CSVs. A third checks that the Feed turns away a child, and a
 fourth (`testFeedLeaderboard`) opens the feed on made-up friends
-(`-sampleFeed YES`, debug builds only), since CI can't sign in. A crash, a missing
+(`-sampleFeed YES`, debug builds only), since CI can't sign in. A fifth
+(`testFeedPasswordReset`) resets a password there, starting signed out with
+`-sampleFeedSignedOut YES`; it sends no email. A crash, a missing
 tab or a screen that never appears fails the check. It uses the app's
 sample data, so it needs no TrackMan account and no secrets.
 

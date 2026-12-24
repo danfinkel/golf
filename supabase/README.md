@@ -113,6 +113,42 @@ Turn **Confirm email** back on (with custom SMTP) before real users arrive.
 Set `EMAIL_SIGN_IN_ENABLED = NO` once Google or Apple sign-in works if
 you want to hide it.
 
+### Password reset emails
+
+**Forgot password?** on the Feed's sign-in emails a code, which the golfer
+types into the app with a new password. It needs no website or redirect link.
+It does need two dashboard changes, because Supabase's built-in email
+[only sends to your own team, twice an hour](https://supabase.com/docs/guides/auth/auth-smtp),
+and its standard email has a link instead of the code.
+
+1. **Get an email sender.** Any SMTP service works. [Brevo](https://www.brevo.com/free-smtp-server)
+   has a free plan and lets you start without owning a domain, though it then
+   [sends from a substitute address](https://help.brevo.com/hc/de/articles/14925263522578)
+   that is likelier to land in spam. Resend and others need a domain. Verify
+   your sender address there and create an SMTP key.
+2. **Connect it.** In Supabase, open Authentication > Emails > **SMTP
+   Settings**, turn on custom SMTP, and enter the sender address, the name
+   D-Plane, and the service's host, port, username and key. The key belongs
+   only there, never in this repository.
+3. **Put the code in the email.** In Authentication > Emails > Templates >
+   **Reset password**, set the subject to `Your D-Plane code` and the body to:
+
+   ```html
+   <h2>Reset your Feed password</h2>
+   <p>Enter this code in D-Plane, with your new password:</p>
+   <p style="font-size: 28px; letter-spacing: 4px"><strong>{{ .Token }}</strong></p>
+   <p>If you didn't ask for this, ignore this email. Your password hasn't changed.</p>
+   ```
+
+   Leave out `{{ .ConfirmationURL }}`: some mail services open links to scan
+   them, which would use up the code.
+4. **Check it.** Make a Feed account with an email that isn't on your Supabase
+   team, sign out, and reset its password.
+
+The code's length (6 to 10 digits; the app accepts any of these) and how long
+it lasts are in Authentication > Sign In / Providers > Email. An hour or less
+is sensible. Saving a new password signs the account out on other phones.
+
 ### Google
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project

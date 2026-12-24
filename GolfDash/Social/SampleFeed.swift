@@ -6,6 +6,10 @@ import TrackManKit
 /// with the launch arguments `-sampleFeed YES`; not in release builds.
 enum SampleFeed {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "sampleFeed") }
+    /// `-sampleFeedSignedOut YES` starts at sign-in, to test the password reset.
+    static var startsSignedOut: Bool { UserDefaults.standard.bool(forKey: "sampleFeedSignedOut") }
+    /// The only reset code the made-up feed accepts.
+    static let resetCode = "123456"
 
     static let profile = SocialProfile(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
                                        username: "sample_golfer", displayName: "Sample Golfer",

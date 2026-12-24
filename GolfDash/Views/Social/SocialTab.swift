@@ -40,6 +40,7 @@ struct SocialSignInView: View {
     @State private var password = ""
     /// New golfers far outnumber returning ones here, so start on Create.
     @State private var emailMode: EmailMode = .create
+    @State private var showReset = false
     @FocusState private var focus: Field?
 
     private enum Field { case email, password }
@@ -157,6 +158,16 @@ struct SocialSignInView: View {
             .controlSize(.large)
             .disabled(!canSubmit)
 
+            if emailMode == .signIn {
+                Button("Forgot password?") {
+                    focus = nil
+                    social.errorMessage = nil
+                    showReset = true
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity)
+            }
+
             Text(emailMode == .create
                  ? "Use any email and a new password. Next you'll pick a username friends can find you by."
                  : "Use the email and password you made your Feed account with.")
@@ -166,6 +177,9 @@ struct SocialSignInView: View {
         .padding(16)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .disabled(busy)
+        .sheet(isPresented: $showReset) {
+            PasswordResetView(email: email).themed()
+        }
     }
 
     private var canSubmit: Bool {

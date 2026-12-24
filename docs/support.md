@@ -16,7 +16,9 @@ website; importing files always works.
 account**. It removes your profile, posts, comments, kudos and follows for
 good.
 
-**I forgot my Feed password.** Email us from the address on the account.
+**I forgot my Feed password.** On the Feed tab, choose **Sign in** >
+**Forgot password?**. We email you a code to set a new one. If it doesn't
+arrive, check spam, then email us from the address on the account.
 
 **Report someone.** See the [Feed rules](community-rules.md).
 
