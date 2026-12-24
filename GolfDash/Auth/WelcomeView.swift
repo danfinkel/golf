@@ -1,8 +1,8 @@
 import SwiftUI
 import TrackManKit
 
-/// The first screen: where should your golf data come from? Sync with
-/// TrackMan, bring your own CSV files, or look around on sample data.
+/// The first screen: where should your golf data come from? Bring your own
+/// CSV files, sync with TrackMan, or look around on sample data.
 struct WelcomeView: View {
     @EnvironmentObject private var session: AppSession
     /// Only stores what's imported here; the tabs make their own when they open.
@@ -33,27 +33,15 @@ struct WelcomeView: View {
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
             }
-            Button {
-                errorMessage = nil
-                showLogin = true
-            } label: {
-                if isSaving {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else {
-                    Label("Sync with TrackMan", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
-                }
+            // Your own files lead, and syncing is an extra, except when you
+            // were syncing and only need to sign in again.
+            if session.sessionEnded {
+                syncButton.buttonStyle(.borderedProminent)
+                filesButton.buttonStyle(.bordered)
+            } else {
+                filesButton.buttonStyle(.borderedProminent)
+                syncButton.buttonStyle(.bordered)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(isSaving)
-            Button {
-                showImport = true
-            } label: {
-                Label("Use my own files", systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .disabled(isSaving)
             // Not after a session ended: sample data would replace the
             // rounds and sessions still on the phone.
             if !session.sessionEnded {
@@ -61,10 +49,15 @@ struct WelcomeView: View {
                     .controlSize(.large)
                     .disabled(isSaving)
             }
-            Text("Syncing signs in on TrackMan's own page; this app never sees your password. Your own files are CSVs, and need no account. You can switch any time in Settings.")
+            Text("Your own files are CSVs, and need no account. If you use TrackMan, you can sync instead: you sign in on its own page, and this app never sees your password. Switch any time in Settings.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            HStack(spacing: 20) {
+                Link("Privacy policy", destination: AppLinks.privacyPolicy)
+                Link("Terms", destination: AppLinks.terms)
+            }
+            .font(.footnote)
         }
         .padding(24)
         .background(Theme.ground.ignoresSafeArea())
@@ -86,6 +79,31 @@ struct WelcomeView: View {
             ImportView(sync: importer, doneTitle: "Open my dashboards") { session.useFiles() }
                 .themed()
         }
+    }
+
+    private var filesButton: some View {
+        Button {
+            showImport = true
+        } label: {
+            Label("Use my own files", systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
+        }
+        .controlSize(.large)
+        .disabled(isSaving)
+    }
+
+    private var syncButton: some View {
+        Button {
+            errorMessage = nil
+            showLogin = true
+        } label: {
+            if isSaving {
+                ProgressView().frame(maxWidth: .infinity)
+            } else {
+                Label("Sync with TrackMan", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
+            }
+        }
+        .controlSize(.large)
+        .disabled(isSaving)
     }
 
     @MainActor

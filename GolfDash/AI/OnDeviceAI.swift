@@ -61,6 +61,18 @@ enum OnDeviceAI {
 
     static var isAvailable: Bool { status == .available }
 
+    /// False when this iPhone or its iOS can't run the model at all. True
+    /// when it only has to be turned on or finish downloading.
+    static var isSupported: Bool {
+        #if canImport(FoundationModels)
+        if #available(iOS 26, *) {
+            if case .unavailable(.deviceNotEligible) = SystemLanguageModel.default.availability { return false }
+            return true
+        }
+        #endif
+        return false
+    }
+
     static let coachInstructions = """
     You are a golf coach reading TrackMan launch monitor data for one golfer. \
     Use only the numbers you are given or that your tools return. Never invent a number. \

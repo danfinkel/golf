@@ -20,6 +20,7 @@ final class AcceptanceTests: XCTestCase {
         // The system file picker can't be driven here, so "Choose files"
         // takes the app's own example files.
         app.launchArguments += ["-importExamples", "YES"]
+        app.launchArguments += ["-resetFeedAge", "YES"]
         app.launch()
     }
 
@@ -88,6 +89,17 @@ final class AcceptanceTests: XCTestCase {
             settle()
             assertRunning(after: "opening \(tab)")
             snapshot(tab)
+            if tab == "Feed" {
+                answerBirthday(month: "6", year: "1985")
+                XCTAssertTrue(labelled("Share rounds with friends").waitForExistence(timeout: 5),
+                              "An adult didn't get past the Feed's age check")
+                snapshot("Feed, sign in")
+                let rules = labelled("Feed rules")
+                for _ in 0..<4 where !(rules.exists && rules.isHittable) { app.swipeUp() }
+                XCTAssertTrue(rules.waitForExistence(timeout: 5), "Feed sign-in doesn't mention the rules")
+                settle()
+                snapshot("Feed, rules")
+            }
         }
 
         // Target practice: a simulator session that isn't a round. Entering
@@ -228,6 +240,35 @@ final class AcceptanceTests: XCTestCase {
         settle()
         assertRunning(after: "opening Settings")
         snapshot("Settings")
+        // The App Store requires the privacy policy and a contact in the app.
+        let contact = labelled("Email us")
+        for _ in 0..<8 where !(contact.exists && contact.isHittable) { app.swipeUp() }
+        XCTAssertTrue(contact.waitForExistence(timeout: 5), "Settings has no contact")
+        XCTAssertTrue(labelled("Privacy policy").exists, "Settings has no privacy policy link")
+        settle()
+        snapshot("Settings, About")
+    }
+
+    /// A child is turned away from the Feed, before any sign-up form, and
+    /// the answer sticks.
+    func testFeedAgeCheckTurnsChildrenAway() throws {
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        tabBar.buttons["Feed"].tap()
+        settle()
+        XCTAssertFalse(app.textFields["Email"].exists, "Sign-up shows before the age check")
+        let year = Calendar(identifier: .gregorian).component(.year, from: Date()) - 10
+        answerBirthday(month: "1", year: String(year))
+        let turnedAway = labelled("isn't available to you yet")
+        XCTAssertTrue(turnedAway.waitForExistence(timeout: 5), "A ten-year-old got past the Feed's age check")
+        snapshot("Feed, too young")
+        tabBar.buttons["Home"].tap()
+        settle()
+        tabBar.buttons["Feed"].tap()
+        XCTAssertTrue(turnedAway.waitForExistence(timeout: 5), "The age check asked again")
     }
 
     /// The feed's leaderboard, on a made-up feed because CI can't sign in.
@@ -243,6 +284,7 @@ final class AcceptanceTests: XCTestCase {
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
         settle(3)
         tabBar.buttons["Feed"].tap()
+        answerBirthday(month: "6", year: "1985")
         XCTAssertTrue(labelled("Maya Test").waitForExistence(timeout: 10), "The sample feed has no posts")
         settle()
         snapshot("Feed, posts")
@@ -270,6 +312,18 @@ final class AcceptanceTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func answerBirthday(month: String, year: String) {
+        let monthField = app.textFields["Month (1 to 12)"]
+        XCTAssertTrue(monthField.waitForExistence(timeout: 10), "The Feed doesn't ask for a birthday")
+        monthField.tap()
+        monthField.typeText(month)
+        let yearField = app.textFields["Year (4 digits)"]
+        yearField.tap()
+        yearField.typeText(year)
+        app.buttons["Continue"].firstMatch.tap()
+        settle()
+    }
 
     /// Anything on screen whose label contains `text`.
     private func labelled(_ text: String) -> XCUIElement {

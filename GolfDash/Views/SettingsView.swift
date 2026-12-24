@@ -32,10 +32,11 @@ struct SettingsView: View {
                 strokesSection
                 coachSection
                 dataSection
+                AboutSection()
                 signOutSection
             }
             .onChange(of: coachProvider) { _, raw in
-                if CoachProvider(rawValue: raw)?.needsConsent == true && !GeminiConsent.isGranted(geminiConsent) {
+                if CoachProvider.chosen(raw).needsConsent && !GeminiConsent.isGranted(geminiConsent) {
                     askingGeminiConsent = true
                 }
             }
@@ -290,18 +291,25 @@ struct SettingsView: View {
 
     private var coachSection: some View {
         Section {
-            Picker("Coach", selection: $coachProvider) {
-                ForEach(CoachProvider.allCases) { option in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(option.title)
-                        Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+            if CoachProvider.offered.count > 1 {
+                Picker("Coach", selection: $coachProvider) {
+                    ForEach(CoachProvider.offered) { option in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option.title)
+                            Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .tag(option.rawValue)
                     }
-                    .tag(option.rawValue)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(CoachProvider.onDevice.title)
+                    Text(CoachProvider.onDevice.detail).font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
-            if coachProvider == CoachProvider.onDevice.rawValue, case .unavailable(let reason) = OnDeviceAI.status {
+            if CoachProvider.chosen(coachProvider) == .onDevice, case .unavailable(let reason) = OnDeviceAI.status {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
             }
             if GeminiConsent.isGranted(geminiConsent) {
@@ -313,7 +321,9 @@ struct SettingsView: View {
         } header: {
             Text("Ask the coach")
         } footer: {
-            Text("Which AI answers questions on a round's or session's page. Both are free.")
+            Text(CoachProvider.offered.count > 1
+                 ? "Which AI answers questions on a round's or session's page. Both are free."
+                 : "Answers questions on a round's or session's page.")
         }
     }
 

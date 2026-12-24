@@ -40,7 +40,7 @@ extension OnDeviceAI {
                 return try await session.respond(to: prompt).content
             } catch {
                 if isContextFull(error) {
-                    throw Failure.unavailable("That's more than the on-device model can take in. Tap New chat, or switch to Gemini.")
+                    throw Failure.unavailable("That's more than the on-device model can take in. Tap New chat, or ask something shorter.")
                 }
                 if let error = error as? LanguageModelSession.GenerationError, case .guardrailViolation = error {
                     throw Failure.unavailable("The on-device model wouldn't answer that one. Try rephrasing.")
@@ -50,7 +50,7 @@ extension OnDeviceAI {
         }
         #endif
         if case .unavailable(let reason) = status {
-            throw Failure.unavailable(reason + " You can switch the coach to Gemini instead.")
+            throw Failure.unavailable(reason)
         }
         throw Failure.unavailable("Apple Intelligence isn't available right now.")
     }
