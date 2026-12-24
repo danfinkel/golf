@@ -24,6 +24,11 @@ final class AppStoreScreenshots: XCTestCase {
     func testHomeAndProgress() throws {
         try openDashboards()
         try snapshot("home")
+        // Strokes gained can't come from imported files, so this one mustn't
+        // say "Your files" at the top.
+        launch(["-demoMode", "YES"])
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 60), "Sample data didn't open")
+        settle(5)
         open("Progress")
         try snapshot("progress")
     }
