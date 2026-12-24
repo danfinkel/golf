@@ -91,6 +91,9 @@ jobs:
         run: |
           mkdir -p build
           set -o pipefail
+          scripts/ci/watch_for_hangs.sh build/samples build/xcodebuild.log &
+          watcher=$!
+          trap 'kill $watcher 2>/dev/null || true' EXIT
           # The full log goes to build/xcodebuild.log; the console shows progress.
           xcodebuild test \
             -project GolfDash.xcodeproj \
@@ -109,6 +112,10 @@ jobs:
           grep -E 'error:' build/xcodebuild.log | sort -u | head -60 || true
           echo "Last 80 lines of the build log:"
           tail -80 build/xcodebuild.log || true
+
+      - name: Show slow steps, and what the app was doing
+        if: always()
+        run: scripts/ci/hang_report.sh build/samples build/xcodebuild.log
 
       - name: Export screenshots
         if: always()

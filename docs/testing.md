@@ -35,6 +35,8 @@ to delete).
 2. If **iOS build and acceptance tests** fails, the run's **Show compile
    errors** step lists the errors, and the failing run uploads the build log
    and test results as artifacts. Whoever wrote the PR fixes it and pushes.
+   If the app froze ("Timed out while evaluating UI query"), **Show slow
+   steps, and what the app was doing** has the slow steps and stack samples.
 3. When it's green, look at the screenshots comment.
 4. Merge. Xcode Cloud ships `main` to TestFlight, for checking on the phone
    with real TrackMan data.
