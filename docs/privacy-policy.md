@@ -1,6 +1,6 @@
 # D-Plane privacy policy
 
-_Last updated: December 22, 2026_
+_Last updated: December 24, 2026_
 
 D-Plane is a free, open-source iPhone app that shows your golf data,
 from TrackMan or from your own files, as dashboards. It has no ads, no analytics and no tracking. This policy
@@ -47,6 +47,8 @@ app stores the following on its server, which runs on
 
 - Your account: your email address, an account id and your password. The
   password is stored only in scrambled (hashed) form, so we can't read it.
+  If you ask to reset it, an email service we use gets your address to send
+  you a code.
 - Your profile: the username and display name you choose.
 - What you share: summaries of rounds and sessions you post (for example
   course, score, holes, and carry distance by club), who can see each post,

@@ -17,7 +17,10 @@ the answers are statements to Apple.
    Testing Only)" can't be. In Xcode Cloud, edit the workflow's **Archive**
    action, set Deployment Preparation to the option that includes the **App
    Store**, and make a new build.
-4. **Check reports.** Read new ones in Supabase regularly; there's no
+4. **Turn on password reset emails.** Until you do, **Forgot password?** in
+   the Feed sends nothing to golfers. Follow "Password reset emails" in
+   [supabase/README.md](../../supabase/README.md).
+5. **Check reports.** Read new ones in Supabase regularly; there's no
    notification yet. See "Moderating the Feed" in
    [supabase/README.md](../../supabase/README.md).
 
