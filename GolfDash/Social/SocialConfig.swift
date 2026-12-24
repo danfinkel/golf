@@ -30,5 +30,8 @@ enum SocialConfig {
         #endif
     }
 
+    /// The Gemini coach and course overviews; off unless GEMINI_ENABLED is YES.
+    static var geminiEnabled: Bool { string("GeminiEnabled")?.uppercased() == "YES" }
+
     static var isConfigured: Bool { supabaseURL != nil && supabaseKey != nil }
 }

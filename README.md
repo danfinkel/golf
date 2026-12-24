@@ -1,8 +1,8 @@
 # D-Plane
 
-A personal iPhone app that turns your TrackMan data into golf dashboards. It
-signs in to your TrackMan account, syncs every range session and every
-round, and answers four questions: how did today go, what should I practice,
+A personal iPhone app that turns your golf data into dashboards. Import your
+own CSV files, or sync with a TrackMan account if you have one. It answers
+four questions: how did today go, what should I practice,
 am I improving, and how far does each club go. An AI coach explains any
 round or session, and a small social feed lets friends follow along.
 
@@ -153,8 +153,15 @@ strike and spread), next to the same numbers from your recent rounds or the
 last 90 days of practice, so answers compare with your own norm. It
 suggests a few questions to start.
 
-Pick who answers in Settings or at the top of the chat. Both are free.
-The first time Gemini is picked, a sheet says what is sent, to whom, and
+The coach runs on the iPhone with Apple Intelligence. Phones that can't run it
+don't show the card; if Apple Intelligence is only turned off or still
+downloading, the chat says so.
+
+Google Gemini is a second coach, **off** in the app today
+(`GEMINI_ENABLED = NO` in `Config/Social.xcconfig`) because Google's terms
+require users to be 18 or over. Course overviews from Wikipedia use Gemini, so
+they're off too. With it on, players pick who answers in Settings or at the
+top of the chat. The first time Gemini is picked, a sheet says what is sent, to whom, and
 that Google may use it, and nothing goes to Gemini until the player allows
 it (App Store guideline 5.1.2(i)). Settings can withdraw it.
 
@@ -309,8 +316,9 @@ URLs live in `Packages/TrackManKit/Sources/TrackManKit/TrackManConfig.swift`.
 ## Data and privacy
 
 TrackMan data is cached on the phone and never goes to a server of ours,
-except the summaries you choose to post on the feed or send to the Gemini
-coach. Raw shots and TrackMan credentials never leave the device. The app
+except the summaries you post on the feed and,
+while you're signed in to the feed, course names with their hole pars and
+lengths to look up maps. Raw shots and TrackMan credentials never leave the device. The app
 never sees your TrackMan password. **Sign out** in Settings clears the token
 and cookies and deletes the cache; signing out of the feed leaves your
 dashboards alone.
@@ -335,7 +343,9 @@ the Xcode project is generated, not committed.
 In Xcode, select the **GolfDash** target, open **Signing & Capabilities**
 and pick your Personal Team. If Xcode says the bundle id is taken, change
 `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` and regenerate. With free
-signing the app must be reinstalled from Xcode every 7 days.
+signing the app must be reinstalled from Xcode every 7 days. If your team
+can't sign the Declared Age Range capability, remove the `entitlements` block
+from `project.yml` for your own builds.
 
 The feed and the Gemini coach read their settings from
 `Config/Social.xcconfig`: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,

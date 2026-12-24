@@ -18,6 +18,12 @@ extension SocialSession {
         }
     }
 
+    /// The server's filter refused the text (see the text_filter migration).
+    /// Its message says so in plain words, ready to show.
+    static func isRefusedText(_ error: Error) -> Bool {
+        String(describing: error).contains("DP001")
+    }
+
     private struct InsertedID: Decodable { let id: UUID }
 
     private func requireClient() throws -> (SupabaseClient, SocialProfile) {

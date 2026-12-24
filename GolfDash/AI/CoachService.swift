@@ -33,6 +33,15 @@ enum CoachProvider: String, CaseIterable, Identifiable {
     static let storageKey = "coachProvider"
     static let defaultValue = CoachProvider.onDevice
 
+    /// The coaches this build offers.
+    static var offered: [CoachProvider] { SocialConfig.geminiEnabled ? allCases : [.onDevice] }
+
+    /// The saved choice, or the iPhone's own when this build doesn't offer it.
+    static func chosen(_ raw: String) -> CoachProvider {
+        guard let choice = CoachProvider(rawValue: raw), offered.contains(choice) else { return defaultValue }
+        return choice
+    }
+
     var id: String { rawValue }
 
     var title: String {
@@ -45,7 +54,7 @@ enum CoachProvider: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .onDevice:
-            return "Apple Intelligence. Free and private: nothing leaves your phone. Needs iOS 26 and gives shorter answers."
+            return "Apple Intelligence. Free and private: nothing leaves your phone. Needs iOS 26."
         case .gemini:
             return "Google's free tier. Sends the summary to Google, which may use it to improve its products. Needs the Feed tab's sign-in."
         }
@@ -68,7 +77,7 @@ enum GeminiConsent {
     /// 2 added course overviews (a course's name and scorecard).
     static let currentVersion = 2
 
-    static func isGranted(_ stored: Int) -> Bool { stored >= currentVersion }
+    static func isGranted(_ stored: Int) -> Bool { SocialConfig.geminiEnabled && stored >= currentVersion }
 
     static var isGranted: Bool { isGranted(UserDefaults.standard.integer(forKey: storageKey)) }
 }

@@ -8,6 +8,11 @@ struct AskCoachButton: View {
     @State private var showSheet = false
 
     var body: some View {
+        // Nothing to offer on a phone that can't run the coach.
+        if OnDeviceAI.isSupported || SocialConfig.geminiEnabled { button }
+    }
+
+    private var button: some View {
         Button {
             showSheet = true
         } label: {
@@ -61,7 +66,7 @@ struct AskCoachSheet: View {
     /// Matches the server's limit: six follow-ups after the first question.
     private static let maxQuestions = 7
 
-    private var provider: CoachProvider { CoachProvider(rawValue: providerRaw) ?? CoachProvider.defaultValue }
+    private var provider: CoachProvider { CoachProvider.chosen(providerRaw) }
 
     private var socialSignedIn: Bool {
         switch social.state {
@@ -70,12 +75,21 @@ struct AskCoachSheet: View {
         }
     }
 
-    /// Ready to ask with the chosen model.
     private var signedIn: Bool { !provider.needsSignIn || socialSignedIn }
+
+    /// Why the iPhone's own coach can't answer yet, such as Apple
+    /// Intelligence being off. Nil when it can, or Gemini is picked.
+    private var notReady: String? {
+        guard provider == .onDevice, case .unavailable(let reason) = OnDeviceAI.status else { return nil }
+        return reason
+    }
+
+    /// Ready to ask with the chosen model.
+    private var ready: Bool { signedIn && notReady == nil }
 
     private var questionsAsked: Int { messages.filter { $0.role == .user }.count }
     private var canAsk: Bool {
-        signedIn && context != nil && !asking && questionsAsked < Self.maxQuestions
+        ready && context != nil && !asking && questionsAsked < Self.maxQuestions
             && (provider != .gemini || questionsLeft != 0)
     }
 
@@ -84,7 +98,7 @@ struct AskCoachSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        providerPicker
+                        if CoachProvider.offered.count > 1 { providerPicker }
                         intro
                         ForEach(messages) { message in
                             CoachBubble(message: message).id(message.id)
@@ -101,7 +115,7 @@ struct AskCoachSheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(Theme.flag)
                         }
-                        if messages.isEmpty && signedIn {
+                        if messages.isEmpty && ready {
                             suggestionList
                         }
                     }
@@ -173,6 +187,14 @@ struct AskCoachSheet: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+        } else if let notReady {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("The coach isn't ready").font(.headline).foregroundStyle(Theme.ink)
+                Text(notReady).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
         } else if messages.isEmpty {
             Text("Ask anything about this \(subject.noun). The coach sees its numbers next to your recent averages, and answers from those. \(provider.detail)")
                 .font(.footnote)
@@ -182,7 +204,7 @@ struct AskCoachSheet: View {
 
     private var providerPicker: some View {
         Picker("Coach", selection: $providerRaw) {
-            ForEach(CoachProvider.allCases) { option in
+            ForEach(CoachProvider.offered) { option in
                 Text(option.title).tag(option.rawValue)
             }
         }
@@ -220,7 +242,7 @@ struct AskCoachSheet: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
-                    .disabled(!signedIn)
+                    .disabled(!ready)
                     .onSubmit { send(draft) }
                 Button {
                     send(draft)

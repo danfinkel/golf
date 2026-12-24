@@ -44,7 +44,10 @@ The script must stay executable (`chmod +x`) and in a folder named
      Changes**, Source Branch **main**. Turn off "Auto-cancel builds" so a
      quick second merge doesn't cancel the first.
    - **Actions**: add **Archive**, platform iOS, scheme **GolfDash**,
-     Deployment Preparation **TestFlight (Internal Testing Only)**.
+     Deployment Preparation **TestFlight (Internal Testing Only)**. Builds
+     made this way can't be submitted to the App Store. When you're ready to
+     submit, switch to the option that includes the App Store and make a new
+     build.
    - **Post-Actions**: add **TestFlight Internal Testing** and pick your
      internal tester group.
 5. Save. Xcode offers to start a build. Start one on `main` to check it.
