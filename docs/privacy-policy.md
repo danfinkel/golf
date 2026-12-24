@@ -1,6 +1,6 @@
 # D-Plane privacy policy
 
-_Last updated: December 22, 2026_
+_Last updated: December 24, 2026_
 
 D-Plane is a free, open-source iPhone app that shows your golf data,
 from TrackMan or from your own files, as dashboards. It has no ads, no analytics and no tracking. This policy
