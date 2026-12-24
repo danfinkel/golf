@@ -19,6 +19,32 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
 
+# A shared scheme, so xcodebuild resolves Swift packages the way Xcode does.
+# Product > Test (⌘U) runs the acceptance tests in GolfDashUITests.
+schemes:
+  GolfDash:
+    build:
+      targets:
+        GolfDash: all
+        GolfDashTests: [test]
+        GolfDashUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - GolfDashTests
+        - GolfDashUITests
+      # Not a video, which is the default: encoding it took more CPU than
+      # the app on CI's Macs, and the tests timed out waiting for the app.
+      preferredScreenCaptureFormat: screenshots
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+
 targets:
   GolfDash:
     type: application
@@ -30,12 +56,6 @@ targets:
       # The privacy manifest ships as a resource at the bundle's root.
       - path: GolfDash/PrivacyInfo.xcprivacy
         buildPhase: resources
-    # A shared scheme, so xcodebuild resolves Swift packages the way Xcode does.
-    # Product > Test (⌘U) runs the acceptance tests in GolfDashUITests.
-    scheme:
-      testTargets:
-        - GolfDashTests
-        - GolfDashUITests
     configFiles:
       Debug: Config/Social.xcconfig
       Release: Config/Social.xcconfig

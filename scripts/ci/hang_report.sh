@@ -34,9 +34,10 @@ for list in "$samples"/*.ps; do
   # The first thread listed is the main one.
   awk '/^Call graph:/ {on = 1; next} on && /^ +[0-9]+ Thread_/ {if (++threads > 1) exit} on' "$file" > /tmp/main-thread.txt
   echo "--- the app's own code on the main thread"
-  grep -E '\(in GolfDash|\(in SwiftData\)|TrackManKit' /tmp/main-thread.txt | cut -c1-260 | head -50
+  grep -E '\(in GolfDash|\(in SwiftData\)|TrackManKit' /tmp/main-thread.txt | sed -E 's/^[ +!:|]+//' | cut -c1-160 | head -30
   echo "--- the innermost frames on the main thread"
-  tail -25 /tmp/main-thread.txt | cut -c1-260
+  # Without the tree's indentation, which runs to hundreds of characters.
+  tail -15 /tmp/main-thread.txt | sed -E 's/^[ +!:|]+//' | cut -c1-160
   echo "--- where the time went, all threads"
   sed -n '/Sort by top of stack/,/^$/p' "$file" | cut -c1-200 | head -20
 done
