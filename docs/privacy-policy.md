@@ -29,8 +29,8 @@ Settings deletes what came from them.
   data from your phone.
 
 However it got there, your golf data leaves your phone only in the ways
-described below: what you share on the Feed, and course lookups once you're
-signed in to the Feed.
+described below: files you export, what you share on the Feed, and course
+lookups once you're signed in to the Feed.
 
 Practice routines you build and their grades are also stored only on your
 phone.
