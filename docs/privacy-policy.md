@@ -49,6 +49,8 @@ app stores the following on its server, which runs on
 - What you share: summaries of rounds and sessions you post (for example
   score, holes, and carry distance by club), who can see each post, and your
   kudos and comments.
+- Your net score and course handicap on rounds you share, only if you turn on
+  **Share your net score**. Turning it off removes them from your posts.
 - Who you follow, who follows you, who you block, and any reports you file.
 
 Your posts are visible to the people you choose when you post. Everyone

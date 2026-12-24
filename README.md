@@ -134,6 +134,13 @@ The feed shows only posts from golfers you follow, not your own; a
 shared round or session's Share sheet can remove its post. You can approve
 followers, choose who sees each post, block and report.
 
+**Leaderboard**, at the top of the feed, ranks your best round of the past
+7 days against those of golfers you follow, by gross or net score. Nine and
+eighteen hole rounds have separate boards. Friends appear with rounds they've
+shared; yours come from your phone, shared or not. Net needs each golfer to
+turn on **Share your net score** (off by default), which adds the net score
+and course handicap to their shared rounds.
+
 ### Settings
 
 TrackMan account and sign out; the data source (TrackMan sync or your own

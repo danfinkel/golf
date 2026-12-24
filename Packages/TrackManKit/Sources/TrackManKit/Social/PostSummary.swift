@@ -20,7 +20,7 @@ public enum PostVisibility: String, Codable, Sendable, Equatable, CaseIterable {
 /// Choices the player makes about what a round post reveals.
 public struct SharingOptions: Sendable, Equatable {
     /// Net score and course handicap reveal the handicap, so they are sent
-    /// only when the player turns on "Show your handicap".
+    /// only when the player turns on "Share your net score".
     public var includeHandicap: Bool
     /// Par, score and putts for each hole, for a scorecard view.
     public var includeHoles: Bool
@@ -158,6 +158,17 @@ public struct RoundSummary: Codable, Sendable, Equatable {
         case courseHandicap = "course_handicap"
         case driveAvgM = "drive_avg_m"
         case driveMaxM = "drive_max_m"
+    }
+}
+
+extension RoundSummary {
+    /// The same card with the round's net score and course handicap, or
+    /// without them when given no round.
+    public func withHandicap(from round: RoundFacts?) -> RoundSummary {
+        var copy = self
+        copy.net = round?.netScore
+        copy.courseHandicap = round?.courseHandicap
+        return copy
     }
 }
 

@@ -1,8 +1,9 @@
 import SwiftUI
 import TrackManKit
 
-/// Posts from people you follow, newest round first. Your own posts aren't
-/// here: you share or unshare a round or session from its own page.
+/// Posts from people you follow, newest round first, and a leaderboard of
+/// the week's best rounds. Your own posts aren't in the list: you share or
+/// unshare a round or session from its own page.
 struct FeedView: View {
     @EnvironmentObject private var social: SocialSession
     let profile: SocialProfile
@@ -16,42 +17,39 @@ struct FeedView: View {
     /// How many golfers you follow; nil until loaded. At zero the empty
     /// feed says to find friends.
     @State private var following: Int?
+    @State private var section = FeedSection.posts
+    /// What friends posted in the past week; nil until loaded.
+    @State private var week: [FeedItem]?
+    @State private var weekError: String?
+
+    private enum FeedSection: String, CaseIterable, Identifiable {
+        case posts = "Posts", leaderboard = "Leaderboard"
+        var id: Self { self }
+    }
 
     var body: some View {
         List {
-            if items.isEmpty && !loading {
-                ContentUnavailableView {
-                    Label("No posts yet", systemImage: "flag.checkered")
-                } description: {
-                    Text(loadError ?? (following == 0
-                        ? "Follow golfers you know to see their rounds and practice sessions here."
-                        : "Rounds and practice sessions from golfers you follow show up here once they share them."))
-                } actions: {
-                    NavigationLink {
-                        FindGolfersView()
-                    } label: {
-                        Label("Find friends", systemImage: "person.badge.plus")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .listRowBackground(Color.clear)
+            Picker("Show", selection: $section) {
+                ForEach(FeedSection.allCases) { Text($0.rawValue).tag($0) }
             }
-            ForEach($items) { item in
-                postRow(item)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            }
-            if loading {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+            .pickerStyle(.segmented)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            switch section {
+            case .posts: posts
+            case .leaderboard: LeaderboardRows(profile: profile, week: week, loadError: weekError)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .refreshable { await reload() }
+        .refreshable { await refresh() }
         .task { if items.isEmpty { await reload() } }
+        .task(id: section) { if section == .leaderboard { await loadWeek() } }
         // Following or approving someone changes what the feed holds.
-        .onChange(of: social.followsVersion) { Task { await reload() } }
+        .onChange(of: social.followsVersion) {
+            week = nil
+            Task { await refresh() }
+        }
         .onAppear {
             // Back from Find golfers: update the empty feed's message.
             if following == 0 { Task { await refreshFollowing() } }
@@ -59,6 +57,9 @@ struct FeedView: View {
         .navigationDestination(for: UUID.self) { id in
             if let index = items.firstIndex(where: { $0.id == id }) {
                 PostDetailView(item: $items[index], myID: profile.id)
+            } else if let post = week?.first(where: { $0.id == id }) {
+                // On the leaderboard, but further down the feed than it has loaded.
+                LeaderboardPostView(item: post, myID: profile.id)
             }
         }
         .toolbar {
@@ -100,6 +101,35 @@ struct FeedView: View {
         }
     }
 
+    @ViewBuilder private var posts: some View {
+        if items.isEmpty && !loading {
+            ContentUnavailableView {
+                Label("No posts yet", systemImage: "flag.checkered")
+            } description: {
+                Text(loadError ?? (following == 0
+                    ? "Follow golfers you know to see their rounds and practice sessions here."
+                    : "Rounds and practice sessions from golfers you follow show up here once they share them."))
+            } actions: {
+                NavigationLink {
+                    FindGolfersView()
+                } label: {
+                    Label("Find friends", systemImage: "person.badge.plus")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .listRowBackground(Color.clear)
+        }
+        ForEach($items) { item in
+            postRow(item)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+        }
+        if loading {
+            ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+        }
+    }
+
     private func postRow(_ item: Binding<FeedItem>) -> some View {
         let post = item.wrappedValue
         return ZStack {
@@ -118,6 +148,23 @@ struct FeedView: View {
     /// that change is deployed.
     private func othersOnly(_ page: [FeedItem]) -> [FeedItem] {
         page.filter { $0.ownerID != profile.id }
+    }
+
+    private func refresh() async {
+        await reload()
+        if section == .leaderboard { await loadWeek() }
+    }
+
+    private func loadWeek() async {
+        do {
+            let page = try await social.feedItems(since: WeeklyLeaderboard.start())
+            week = othersOnly(page)
+            weekError = nil
+        } catch {
+            // Switching back to Posts cancels it, which isn't worth a message.
+            guard !Task.isCancelled else { return }
+            weekError = error.localizedDescription
+        }
     }
 
     private func reload() async {
@@ -392,6 +439,11 @@ struct PostSummaryView: View {
                 }
                 if let scoring = r.scoring, let line = scoringLine(scoring) {
                     Text(line).font(.caption).foregroundStyle(.secondary)
+                }
+                if let net = r.net {
+                    Text("Net \(net)\(r.courseHandicap.map { " · course handicap \(Format.handicap($0))" } ?? "")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(14)

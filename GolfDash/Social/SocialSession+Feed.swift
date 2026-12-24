@@ -34,7 +34,7 @@ extension SocialSession {
     /// Shares (or re-shares) a finished round. Returns the post id.
     func share(round: RoundFacts, visibility: PostVisibility, caption: String?, includeHoles: Bool) async throws -> UUID {
         let (client, profile) = try requireClient()
-        let options = SharingOptions(includeHandicap: false, includeHoles: includeHoles)
+        let options = SharingOptions(includeHandicap: NetSharing.isOn, includeHoles: includeHoles)
         guard let post = PostSummaries.roundPost(round, visibility: visibility, caption: caption,
                                                  options: options, ownerID: profile.id) else {
             throw SocialError.cannotShare
@@ -67,6 +67,46 @@ extension SocialSession {
         try await client.from("posts").delete().eq("id", value: id.uuidString.lowercased()).execute()
     }
 
+    // MARK: Net score
+
+    private struct SharedRound: Decodable {
+        let id: UUID
+        let sourceID: String
+        let summary: RoundSummary
+
+        enum CodingKeys: String, CodingKey {
+            case id, summary
+            case sourceID = "source_id"
+        }
+    }
+
+    /// Brings rounds you've already shared in line with "Share your net
+    /// score": on adds it to the past week's posts, for the leaderboard; off
+    /// takes it off every post. Captions and who can see them stay as they are.
+    func updateSharedNet(_ on: Bool, rounds: [RoundFacts]) async throws {
+        let (client, profile) = try requireClient()
+        var query = client.from("posts")
+            .select("id, source_id, summary")
+            .eq("owner_id", value: profile.id.uuidString.lowercased())
+            .eq("kind", value: PostKind.round.rawValue)
+        if on {
+            query = query.gte("played_at", value: ISO8601DateFormatter().string(from: WeeklyLeaderboard.start()))
+        }
+        let response = try await query.execute()
+        let bySource = Dictionary(rounds.map { (PostSummaries.sourceID(forTrackManID: $0.id), $0) },
+                                  uniquingKeysWith: { first, _ in first })
+        for post in try decode([SharedRound].self, from: response.data) {
+            // A round no longer on this phone has no net score to add.
+            if on && bySource[post.sourceID] == nil { continue }
+            let summary = post.summary.withHandicap(from: on ? bySource[post.sourceID] : nil)
+            guard summary != post.summary else { continue }
+            try await client.from("posts")
+                .update(["summary": summary])
+                .eq("id", value: post.id.uuidString.lowercased())
+                .execute()
+        }
+    }
+
     // MARK: Feed
 
     private struct FeedParams: Encodable {
@@ -91,15 +131,34 @@ extension SocialSession {
     static let feedPageSize = 20
 
     /// A page of the feed, newest first. Pass the last item you have to get the next page.
-    func feedPage(after last: FeedItem? = nil) async throws -> [FeedItem] {
+    func feedPage(after last: FeedItem? = nil, pageSize: Int = SocialSession.feedPageSize) async throws -> [FeedItem] {
+        #if DEBUG
+        if SampleFeed.isOn { return try last == nil ? SampleFeed.items() : [] }
+        #endif
         let (client, _) = try requireClient()
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let params = FeedParams(beforePlayedAt: last.map { formatter.string(from: $0.playedAt) },
                                 beforeID: last?.id.uuidString.lowercased(),
-                                pageSize: Self.feedPageSize)
+                                pageSize: pageSize)
         let response = try await client.rpc("get_feed", params: params).execute()
         return try decode([FeedItem].self, from: response.data)
+    }
+
+    /// Everything in the feed played since `start`, for the leaderboard.
+    func feedItems(since start: Date) async throws -> [FeedItem] {
+        // The most the server returns at once.
+        let pageSize = 50
+        var found: [FeedItem] = []
+        var last: FeedItem?
+        // A ceiling of 1,000 posts, far more than a week holds.
+        for _ in 0..<20 {
+            let page = try await feedPage(after: last, pageSize: pageSize)
+            found += page.filter { $0.playedAt >= start }
+            guard page.count == pageSize, let oldest = page.last, oldest.playedAt >= start else { break }
+            last = oldest
+        }
+        return found
     }
 
     // MARK: Kudos
@@ -136,6 +195,9 @@ extension SocialSession {
     }
 
     func comments(for postID: UUID) async throws -> [PostComment] {
+        #if DEBUG
+        if SampleFeed.isOn { return [] }
+        #endif
         let (client, _) = try requireClient()
         let response = try await client.from("comments")
             .select("id, body, created_at, author_id, profiles(username, display_name)")

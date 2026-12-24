@@ -32,6 +32,13 @@ final class SocialSession: ObservableObject {
     private var appleNonce: String?
 
     init() {
+        #if DEBUG
+        if SampleFeed.isOn {
+            client = nil
+            state = .ready(SampleFeed.profile)
+            return
+        }
+        #endif
         if let url = SocialConfig.supabaseURL, let key = SocialConfig.supabaseKey {
             client = SupabaseClient(supabaseURL: url, supabaseKey: key)
         } else {

@@ -61,7 +61,7 @@ struct ShareToFeedSheet: View {
     private var preview: PostBody {
         switch subject {
         case .round(let round):
-            let options = SharingOptions(includeHandicap: false, includeHoles: includeHoles)
+            let options = SharingOptions(includeHandicap: NetSharing.isOn, includeHoles: includeHoles)
             return PostSummaries.round(round.facts, options: options).map(PostBody.round) ?? .unknown
         case .session(let activity, let shots):
             return .practice(PostSummaries.practice(kind: activity.label, shots: shots))
@@ -81,7 +81,9 @@ struct ShareToFeedSheet: View {
                 } header: {
                     Text("Friends will see")
                 } footer: {
-                    Text("Only this summary is shared. Your individual shots and your handicap stay on this phone.")
+                    Text(isRound && NetSharing.isOn
+                         ? "Only this summary is shared, with your net score and course handicap. Your individual shots stay on this phone."
+                         : "Only this summary is shared. Your individual shots and your handicap stay on this phone.")
                 }
                 Section {
                     TextField("Add a caption", text: $caption, axis: .vertical)
