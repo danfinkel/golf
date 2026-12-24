@@ -7,26 +7,27 @@ Copy these into App Store Connect.
 **Beta App Description** (shown to testers, up to 4,000 characters)
 
 > D-Plane turns your golf rounds and practice sessions into simple
-> dashboards on your iPhone. Sync with TrackMan or import your own CSV files. See how today went, what to practice next,
+> dashboards on your iPhone. Bring your own data: import CSV files of your
+> shots, rounds or handicap. See how today went, what to practice next,
 > whether you're improving, and how far each club really goes.
 >
 > - Home: swings this month, handicap, streak, and a practice calendar.
 > - Practice: club gapping, every session with its strike spread, and
->   practice routines with TrackMan targets.
+>   practice routines with targets to hit.
 > - Rounds: every round with its scorecard, hole maps and strokes gained.
 > - Progress: handicap history, where you lose strokes, and trends.
 > - Feed: share rounds with friends (optional).
-> - Ask the coach: an AI read of any round or session, on your iPhone by
->   default.
+> - Ask the coach: an AI read of any round or session, on iPhones with Apple
+>   Intelligence.
 >
-> No TrackMan account? Import CSV files of your shots, rounds or handicap, or
-> tap "Try with sample data" to look around with made-up rounds.
+> No files handy? Tap "Try with sample data" to look around with made-up
+> rounds. If you use TrackMan, you can also sync your own account.
 >
 > D-Plane is free, open source, and not affiliated with TrackMan.
 
 **What to Test** (shown to testers with each build)
 
-> Tap "Sync with TrackMan", "Use my own files" or "Try with sample data". Look through each
+> Tap "Use my own files", "Sync with TrackMan" or "Try with sample data". Look through each
 > tab and tap into a round, a session and a club. Tell me anything that
 > looks wrong, confusing or slow, especially the first sync after signing
 > in. Shake your phone or take a screenshot to send feedback from TestFlight.
@@ -40,8 +41,9 @@ https://github.com/danfinkel/golf/blob/main/docs/privacy-policy.md
 
 ## Beta App Review Information
 
-**Sign-in required:** No. Leave the username and password empty; the app
-has a demo mode.
+**Sign-in required:** Yes, for the Feed only. Enter the review account you
+made in [submission.md](submission.md#before-you-submit). Everything else
+works without signing in.
 
 **Contact:** your name, phone and dan.finkel@gmail.com.
 
@@ -54,8 +56,10 @@ has a demo mode.
 > - "Use my own files" imports CSV files the golfer has, such as launch
 >   monitor exports. To try it: tap it, tap "Save example files" and save
 >   them to Files, then tap "Choose files", select them and tap "Import".
-> - "Sync with TrackMan" reads the golfer's own data from their TrackMan
->   (trackmangolf.com) account. It is optional.
+> - "Sync with TrackMan" reads the golfer's own data from their own TrackMan
+>   (trackmangolf.com) account, after they sign in. It is optional: every
+>   dashboard also works from imported files. D-Plane is not affiliated with
+>   TrackMan.
 >
 > To see every feature with months of data, use the demo mode:
 >
@@ -71,13 +75,25 @@ has a demo mode.
 > the app. The app never sees their password; it reads their data with the
 > session TrackMan gives them.
 >
-> The Feed tab (optional social sharing) needs Sign in with Apple or Google.
-> Blocking, reporting and account deletion are in the Feed tab and in
-> Settings > Feed account.
+> The Feed tab (optional social sharing) has its own account, made with an
+> email address and password. Use the review account in the sign-in fields
+> above; it follows a test golfer, so its feed has posts. The Feed is for
+> people 13 and over: before sign-in it asks for a birth month and year, so
+> enter an adult's. To check the safeguards for user content:
 >
-> Ask the coach uses on-device Apple Intelligence by default. The optional
-> Google Gemini coach asks the user's permission before anything is sent,
-> and needs a Feed sign-in.
+> - Age check: on a fresh install, open the Feed tab and enter a recent birth
+>   year. The Feed stays closed; delete the app to answer again.
+>   Where the law requires it, the app uses the Declared Age Range API instead.
+> - Filter: comment on a post with a swear word. The server refuses it.
+> - Report: press and hold a post in the Feed, swipe left on a comment, or use
+>   the menu on a golfer's page.
+> - Block: the menu on a golfer's page.
+> - Contact, Feed rules, terms and privacy policy: person icon (top right) > About.
+> - Account deletion: person icon > Feed account > Delete feed account.
+>
+> Ask the coach runs entirely on the iPhone with Apple Intelligence and sends
+> nothing. It appears on round and session pages only on iPhones that support
+> Apple Intelligence, with iOS 26 or later.
 
 ## App Store listing (for later)
 
@@ -87,8 +103,39 @@ has a demo mode.
 
 **Promotional text** (170 characters):
 
-> Your rounds and range sessions as clear dashboards, from TrackMan or your
-> own CSV files: scoring, club gapping, practice routines and an AI coach.
+> Bring your own golf data and see it as clear dashboards: scoring, strokes
+> gained, club gapping, practice routines and an AI coach.
+
+**Description** (up to 4,000 characters)
+
+> D-Plane turns your rounds and range sessions into simple dashboards. See
+> how today went, what to practice next, whether you're improving, and how
+> far each club really goes.
+>
+> BRING YOUR OWN DATA
+> Import CSV files of your shots, rounds, holes or handicap, such as launch
+> monitor exports. Files are read on your iPhone. No account needed.
+>
+> DASHBOARDS
+> - Home: swings this month, handicap, streak and a practice calendar.
+> - Practice: club gapping, strike spread and routines with targets to hit.
+> - Rounds: scorecards, round summaries and strokes gained.
+> - Progress: handicap history, trends and where you lose strokes.
+>
+> ASK THE COACH
+> Ask about any round or session. On iPhones with Apple Intelligence, the
+> answer is written on your phone.
+>
+> SHARE WITH FRIENDS
+> The Feed is optional. Follow friends, post a round and trade kudos. You
+> choose who sees each post.
+>
+> Just looking? Try it with sample data first.
+>
+> Optional: if you have a TrackMan account, you can sync your own data from
+> it. D-Plane is not made by, affiliated with or endorsed by TrackMan.
+>
+> Free, open source, no ads and no tracking.
 
 **Keywords** (100 characters):
 golf,stats,strokes gained,launch monitor,handicap,practice,driving range,club gapping,scorecard

@@ -25,13 +25,12 @@ Settings deletes what came from them.
 - The app keeps TrackMan's sign-in token and cookies in your iPhone's
   Keychain, and downloads your rounds, practice sessions, shots and handicap
   history into storage on your phone.
-- None of this is sent to us or anyone else, except the summaries you choose
-  to share (below).
 - **Sign out** in Settings deletes the token, the cookies and the downloaded
   data from your phone.
 
-However it got there, none of your golf data is sent to us or anyone else,
-except the summaries you choose to share (below).
+However it got there, your golf data leaves your phone only in the ways
+described below: what you share on the Feed, and course lookups once you're
+signed in to the Feed.
 
 Practice routines you build and their grades are also stored only on your
 phone.
@@ -46,34 +45,41 @@ optional: everything else works without it. If you sign in to the Feed, the
 app stores the following on its server, which runs on
 [Supabase](https://supabase.com/privacy):
 
-- Your account: the email address and name from Sign in with Apple or
-  Google, and an account id.
+- Your account: your email address, an account id and your password. The
+  password is stored only in scrambled (hashed) form, so we can't read it.
 - Your profile: the username and display name you choose.
 - What you share: summaries of rounds and sessions you post (for example
-  score, holes, and carry distance by club), who can see each post, and your
-  kudos and comments.
+  course, score, holes, and carry distance by club), who can see each post,
+  and your kudos and comments. If you turn on Auto-share in Settings, new
+  rounds or sessions, and those from the past week, are posted without asking
+  each time.
 - Who you follow, who follows you, who you block, and any reports you file.
 
 Your posts are visible to the people you choose when you post. Everyone
 signed in can see your username and display name, except people you block.
 
+The server checks names, posts and comments against a list of offensive words
+and refuses those that match. We may read reported content, and remove posts
+or accounts that break the [Feed rules](community-rules.md).
+
+## Course lookups
+
+While you're signed in to the Feed, opening a round may send the course's name
+and each hole's number, par and length to the app's server, which looks the
+course up on [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy) to
+draw its hole maps.
+
+That doesn't include your scores, your shots or your phone's location.
+OpenStreetMap gets the request from our server, not from your phone, without
+your name or account. The server saves the course's name and map for everyone
+who plays there, not against your account.
+
 ## Ask the coach
 
-Round and session pages have an **Ask the coach** chat. You choose which AI
-answers in Settings:
-
-- **On this iPhone** (the default) uses Apple Intelligence on your device.
-  Nothing leaves your phone.
-- **Google Gemini** sends a text summary of that round or session (scores,
-  stats, club averages, strike and strokes gained, next to your recent
-  averages), your questions and the coach's earlier answers to the app's
-  server, which passes them to [Google Gemini](https://ai.google.dev/gemini-api/terms).
-  The summary contains golf numbers only, not your name or TrackMan login.
-  The app asks your permission before the first time anything is sent to
-  Gemini, and you can withdraw it in Settings. Google may keep these prompts
-  and answers, have people review them, and use them to improve its
-  products. The app's server records how many questions you asked and their
-  size, to enforce a daily limit; it does not store the conversation.
+Round and session pages have an **Ask the coach** chat on iPhones that support
+Apple Intelligence. It runs on your iPhone: your questions, your golf data and
+the answers aren't sent to us or anyone else. The app also uses Apple
+Intelligence on your iPhone to write short summaries.
 
 ## What we don't do
 
@@ -93,14 +99,25 @@ problems.
 - **On the Feed server:** Settings > Feed account > Delete account removes
   your account, profile, posts, comments, kudos, follows and blocks.
   Reports you filed are kept without anything linking them to you, so
-  moderation decisions can stand. Question counts for Ask the coach are
-  deleted with your account.
-- Prompts already sent to Google Gemini are handled under Google's terms.
+  moderation decisions can stand.
 
 ## Children
 
-D-Plane isn't meant for children under 13, and the Google Gemini coach is
-only for people 18 and over.
+The dashboards and the coach are for all ages, need no account and send us
+nothing. The Feed is for people 13 and over, or older where local law says so.
+
+Where the law requires it, such as in Texas, the app asks the App Store for your
+age range (for example 13 to 15, or 18 and over) when it opens. That comes from
+your Apple Account and never includes your birthday. The app uses it only to
+decide whether you can use the Feed, and keeps just that yes or no on your
+iPhone.
+
+Otherwise, before you can sign in to the Feed, the app asks for your birth month
+and year. It checks them on your iPhone and doesn't save them or send them anywhere. It
+keeps only that you're old enough or, if you aren't yet, the date it can ask
+again.
+
+If a child under 13 has made a Feed account, email us and we'll delete it.
 
 ## Changes
 
@@ -110,7 +127,8 @@ app before anything new is sent.
 
 ## Contact
 
-Questions or requests: **dan.finkel@gmail.com**
+Questions or requests: **dan.finkel@gmail.com**, or see
+[Help and support](support.md).
 
 The app's source code is public at
 [github.com/danfinkel/golf](https://github.com/danfinkel/golf).

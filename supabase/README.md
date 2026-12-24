@@ -15,7 +15,8 @@ app because row-level security guards every table. Never put the secret
 Pick one:
 
 - **SQL editor (quickest).** In the Supabase dashboard, open SQL Editor, paste
-  the whole of `migrations/20261130000000_social.sql`, and run it once.
+  the whole of `migrations/20261130000000_social.sql`, and run it once. Then do
+  the same with each later file in `migrations/`, in order.
 - **Supabase CLI.** From the repo root: `supabase init` (first time only, keep
   the existing `supabase/` folder), `supabase link --project-ref syrkbwyjejfmrehhphdi`,
   then `supabase db push`.
@@ -33,6 +34,7 @@ The migration creates the tables, the policies, the `get_feed` and
 | `kudos` | post and person |
 | `comments` | comment on a post |
 | `blocks` | blocker and blocked; hides everything both ways and drops follows |
+| `blocked_words` | word or phrase the Feed refuses; readable only from the dashboard |
 | `reports` | report of a post, comment or profile; readable only from the dashboard |
 
 A post is visible to its owner, to any signed-in user when it is `everyone`,
@@ -41,7 +43,7 @@ to the owner alone. Kudos and comments follow their post's visibility.
 
 ## Tests
 
-`tests/rls_test.sql` signs in as four test users and checks 52 rules, such as
+`tests/rls_test.sql` signs in as four test users and checks more than 60 rules, such as
 "a pending follower cannot see a Followers post" and "a blocked user cannot
 find you". It runs in one transaction and rolls back.
 
@@ -50,7 +52,7 @@ Against a plain local Postgres (CI does this):
 ```sh
 createdb social_test
 psql -d social_test -v ON_ERROR_STOP=1 -f supabase/tests/local/supabase_stub.sql
-psql -d social_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261130000000_social.sql
+for f in supabase/migrations/*.sql; do psql -d social_test -v ON_ERROR_STOP=1 -f "$f"; done
 psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
 ```
 
@@ -58,6 +60,37 @@ psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
 schemas. Never run it against the real project. The RLS test itself can run
 against the real database (`psql "$DB_URL" -f supabase/tests/rls_test.sql`);
 it leaves nothing behind.
+
+## Moderating the Feed
+
+**Filter.** `migrations/20261222000000_text_filter.sql` refuses offensive
+words in names, captions, comments and shared rounds. Add or remove words in
+the SQL editor; no app update is needed:
+
+```sql
+insert into blocked_words (word) values ('example');
+delete from blocked_words where word = 'example';
+```
+
+It applies to new and edited text, not to what's already there.
+
+**Reports.** Nothing notifies you, so check regularly:
+
+```sql
+select r.created_at, r.reason, r.post_id, r.comment_id, r.profile_id,
+       p.caption, c.body as comment, coalesce(pr.username, po.username, ca.username) as about
+from reports r
+left join posts p on p.id = r.post_id
+left join profiles po on po.id = p.owner_id
+left join comments c on c.id = r.comment_id
+left join profiles ca on ca.id = c.author_id
+left join profiles pr on pr.id = r.profile_id
+order by r.created_at desc;
+```
+
+Delete a post or comment by its id in the Table Editor. To close an account,
+delete the user under Authentication > Users, which removes everything they
+posted.
 
 ## Sign-in setup
 

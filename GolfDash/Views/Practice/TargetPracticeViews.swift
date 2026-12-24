@@ -114,9 +114,13 @@ struct TargetPracticeView: View {
         .navigationTitle("Misses by distance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { focused = nil }
+            // The number pad has no return key. This is in the navigation bar
+            // because a keyboard toolbar can go missing in a tab view once
+            // another tab has shown the keyboard.
+            if focused != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { focused = nil }
+                }
             }
         }
     }
