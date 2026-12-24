@@ -265,6 +265,7 @@ struct SettingsView: View {
             } footer: {
                 Text(autoShareFooter)
             }
+            ShareNetSection()
         } else {
             Section("Feed") {
                 Text("Sign in on the Feed tab to post rounds and practice sessions and follow friends.")

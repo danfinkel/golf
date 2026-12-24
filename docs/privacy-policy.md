@@ -50,6 +50,8 @@ app stores the following on its server, which runs on
   and your kudos and comments. If you turn on Auto-share in Settings, new
   rounds or sessions, and those from the past week, are posted without asking
   each time.
+- Your net score and course handicap on rounds you share, only if you turn on
+  **Share your net score**. Turning it off removes them from your posts.
 - Who you follow, who follows you, who you block, and any reports you file.
 
 Your posts are visible to the people you choose when you post. Everyone

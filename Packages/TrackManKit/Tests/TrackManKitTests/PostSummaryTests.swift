@@ -44,6 +44,18 @@ final class PostSummaryTests: XCTestCase {
         XCTAssertEqual(shown.courseHandicap, 12.4)
     }
 
+    func testNetScoreCanBeAddedToAndTakenOffASharedRound() throws {
+        let shared = try XCTUnwrap(PostSummaries.round(sampleRound()))
+        let added = shared.withHandicap(from: sampleRound())
+        XCTAssertEqual(added.net, 78)
+        XCTAssertEqual(added.courseHandicap, 12.4)
+        XCTAssertEqual(added.withHandicap(from: nil), shared, "nothing else on the card changes")
+
+        let json = String(decoding: try PostSummaries.encoder().encode(added.withHandicap(from: nil)), as: UTF8.self)
+        XCTAssertFalse(json.contains("\"net\""))
+        XCTAssertFalse(json.contains("course_handicap"))
+    }
+
     func testHolesCanBeLeftOut() throws {
         let summary = try XCTUnwrap(PostSummaries.round(sampleRound(), options: .init(includeHoles: false)))
         XCTAssertNil(summary.holes)

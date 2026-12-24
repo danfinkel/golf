@@ -271,6 +271,46 @@ final class AcceptanceTests: XCTestCase {
         XCTAssertTrue(turnedAway.waitForExistence(timeout: 5), "The age check asked again")
     }
 
+    /// The feed's leaderboard, on a made-up feed because CI can't sign in.
+    /// Switching to net reorders it.
+    func testFeedLeaderboard() throws {
+        app.terminate()
+        app.launchArguments += ["-sampleFeed", "YES"]
+        app.launch()
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        settle(3)
+        tabBar.buttons["Feed"].tap()
+        answerBirthday(month: "6", year: "1985")
+        XCTAssertTrue(labelled("Maya Test").waitForExistence(timeout: 10), "The sample feed has no posts")
+        settle()
+        snapshot("Feed, posts")
+
+        app.buttons["Leaderboard"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Net"].firstMatch.waitForExistence(timeout: 10), "The leaderboard has no gross / net switch")
+        app.buttons["Gross"].firstMatch.tap() // The app remembers the last choice.
+        XCTAssertTrue(labelled("Maya Test").waitForExistence(timeout: 10), "Friends aren't on the leaderboard")
+        settle()
+        XCTAssertLessThan(labelled("Maya Test").frame.minY, labelled("Sam Test").frame.minY, "Gross should put Maya's 79 above Sam's 88")
+        snapshot("Leaderboard, gross")
+
+        app.buttons["Net"].firstMatch.tap()
+        settle()
+        XCTAssertLessThan(labelled("Sam Test").frame.minY, labelled("Maya Test").frame.minY, "Net should put Sam's 69 above Maya's 74")
+        XCTAssertTrue(labelled("share a net score").exists, "A friend without a net score isn't marked")
+        XCTAssertTrue(app.switches["Share your net score"].firstMatch.exists, "The net board doesn't offer to share your net score")
+        assertRunning(after: "ranking by net")
+        snapshot("Leaderboard, net")
+
+        labelled("Sam Test").tap()
+        XCTAssertTrue(app.navigationBars["Sam Test"].waitForExistence(timeout: 10), "Tapping a friend didn't open their round")
+        settle()
+        snapshot("Leaderboard, a friend's round")
+    }
+
     // MARK: - Helpers
 
     private func answerBirthday(month: String, year: String) {
