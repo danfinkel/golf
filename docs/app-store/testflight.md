@@ -95,7 +95,7 @@ works without signing in.
 > nothing. It appears on round and session pages only on iPhones that support
 > Apple Intelligence, with iOS 26 or later.
 
-## App Store listing (for later)
+## App Store listing
 
 **Name:** D-Plane
 
@@ -114,21 +114,23 @@ works without signing in.
 >
 > BRING YOUR OWN DATA
 > Import CSV files of your shots, rounds, holes or handicap, such as launch
-> monitor exports. Files are read on your iPhone. No account needed.
+> monitor exports. Files are read on your iPhone. No account needed. It's
+> your data, so you can export it any time.
 >
 > DASHBOARDS
 > - Home: swings this month, handicap, streak and a practice calendar.
 > - Practice: club gapping, strike spread and routines with targets to hit.
-> - Rounds: scorecards, round summaries and strokes gained.
+> - Rounds: scorecards, round summaries, and strokes gained for rounds with
+>   shot tracking.
 > - Progress: handicap history, trends and where you lose strokes.
 >
 > ASK THE COACH
-> Ask about any round or session. On iPhones with Apple Intelligence, the
-> answer is written on your phone.
+> Ask about any round or session. Available on iPhones with Apple
+> Intelligence, with answers written on your phone.
 >
 > SHARE WITH FRIENDS
-> The Feed is optional. Follow friends, post a round and trade kudos. You
-> choose who sees each post.
+> The Feed is optional. Follow friends, post a round, trade kudos and see who
+> had the best round of the week. You choose who sees each post.
 >
 > Just looking? Try it with sample data first.
 >
