@@ -29,6 +29,10 @@ scroll to the **Acceptance screenshots** comment and check the change looks
 right. Images live on the `ci-screenshots` branch (CI writes it; it's safe
 to delete).
 
+`AppStoreScreenshots` is skipped here. It only runs in the **App Store
+screenshots** workflow; see
+[submission.md](app-store/submission.md#screenshots).
+
 ## Order of operations
 
 1. A PR is opened. Both workflows start automatically.

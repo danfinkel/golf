@@ -8,6 +8,8 @@ enum SampleFeed {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "sampleFeed") }
     /// `-sampleFeedSignedOut YES` starts at sign-in, to test the password reset.
     static var startsSignedOut: Bool { UserDefaults.standard.bool(forKey: "sampleFeedSignedOut") }
+    /// `-sampleFeedListing YES` uses everyday names, for the App Store screenshots.
+    private static var isListing: Bool { UserDefaults.standard.bool(forKey: "sampleFeedListing") }
     /// The only reset code the made-up feed accepts.
     static let resetCode = "123456"
 
@@ -29,9 +31,15 @@ enum SampleFeed {
         return try PostSummaries.decoder().decode([FeedItem].self, from: JSONSerialization.data(withJSONObject: rows))
     }
 
+    private static let listingNames: [String: (username: String, name: String)] = [
+        "maya_test": ("maya_golfs", "Maya R."), "sam_test": ("sam_on_the_tee", "Sam K."), "lee_test": ("lee_plays", "Lee T."),
+    ]
+
     private static func round(_ number: Int, golfer: Int, _ username: String, _ name: String, daysAgo: Double,
                               gross: Int, net: Int?, holes: Int = 18) -> [String: Any] {
-        var summary: [String: Any] = ["course": "Pine Hollow GC", "tee": "Blue", "holes_played": holes,
+        let listed = isListing ? listingNames[username] : nil
+        let course = isListing ? DemoData.courseName : "Pine Hollow GC"
+        var summary: [String: Any] = ["course": course, "tee": "Blue", "holes_played": holes,
                                       "par": holes * 4, "gross": gross, "to_par": gross - holes * 4, "putts": holes * 2]
         if let net {
             summary["net"] = net
@@ -41,7 +49,7 @@ enum SampleFeed {
         return ["id": "00000000-0000-4000-9000-00000000000\(number)",
                 "owner_id": "00000000-0000-4000-8000-00000000000\(golfer)",
                 "kind": "round", "visibility": "followers", "played_at": ISO8601DateFormatter().string(from: playedAt),
-                "summary": summary, "username": username, "display_name": name]
+                "summary": summary, "username": listed?.username ?? username, "display_name": listed?.name ?? name]
     }
 }
 #endif

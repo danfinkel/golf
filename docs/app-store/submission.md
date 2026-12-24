@@ -44,10 +44,20 @@ and rule 5.2.2 lets Apple ask for it.
 
 ## Screenshots
 
-iPhone only, 1 to 10, with no transparency. 1206 x 2622 is an accepted size.
-Use sample data. The pictures in `docs/screenshots` need their transparency
-removed, and `ask-the-coach.png` is the wrong size. Lead with the
-dashboards, then importing files.
+iPhone only, 1 to 10 per size, with no transparency. The **App Store
+screenshots** workflow makes them from sample data, in both sizes that current
+iPhones use (1320 x 2868 and 1206 x 2622). Apple scales them for older phones.
+It puts them in
+[`app-store/` on the `ci-screenshots` branch](https://github.com/danfinkel/golf/tree/ci-screenshots/app-store).
+Upload them in number order: search results show the first three.
+
+To redo them after the app changes, run the workflow from the Actions tab. The
+screens are picked in `GolfDashUITests/AppStoreScreenshots.swift`; the captions
+and order are in `scripts/app-store/compose.py`.
+
+Strokes gained and hole maps need shot tracking, which imported CSVs don't
+have, so their captions say so. Ask the coach is left out because it doesn't
+run on a simulator.
 
 ## Privacy labels
 
