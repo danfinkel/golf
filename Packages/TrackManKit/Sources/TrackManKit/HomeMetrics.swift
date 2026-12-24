@@ -87,7 +87,8 @@ public struct MonthSwings: Sendable, Equatable, Identifiable {
 extension HomeMetrics {
     /// Full swings and practice days per local month for the `months`
     /// months ending with `now`'s month, oldest first, zero months included.
-    public static func monthlySwings(_ activities: [ActivitySample], endingAt now: Date, months: Int = 12, calendar: Calendar = .current) -> [MonthSwings] {
+    /// `rounds` add their swings, but a round isn't a practice day.
+    public static func monthlySwings(_ activities: [ActivitySample], rounds: [ActivitySample] = [], endingAt now: Date, months: Int = 12, calendar: Calendar = .current) -> [MonthSwings] {
         guard months > 0, let current = calendar.dateInterval(of: .month, for: now)?.start,
               let first = calendar.date(byAdding: .month, value: -(months - 1), to: current) else { return [] }
         var swings: [Date: Int] = [:]
@@ -98,6 +99,11 @@ extension HomeMetrics {
                   let month = calendar.dateInterval(of: .month, for: activity.date)?.start else { continue }
             swings[month, default: 0] += strokes
             days[month, default: []].insert(calendar.startOfDay(for: activity.date))
+        }
+        for round in rounds where round.date >= first {
+            guard let strokes = round.strokeCount, strokes > 0,
+                  let month = calendar.dateInterval(of: .month, for: round.date)?.start else { continue }
+            swings[month, default: 0] += strokes
         }
         return (0..<months).compactMap { offset in
             guard let month = calendar.date(byAdding: .month, value: offset, to: first) else { return nil }

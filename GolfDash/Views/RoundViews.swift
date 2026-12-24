@@ -517,7 +517,7 @@ struct DayDetailView: View {
 
     private var sessions: [StoredActivity] { activities.filter { ($0.strokeCount ?? 0) > 0 } }
     private var finishedRounds: [StoredRound] { rounds.filter(\.isFinished) }
-    private var swings: Int { HomeMetrics.totalSwings(activities.map(\.sample)) }
+    private var swings: Int { HomeMetrics.totalSwings(activities.map(\.sample) + rounds.compactMap(\.swingSample)) }
     private var clubs: [ClubLine] { ClubMetrics.lines(shots.map(\.sample)) }
 
     var body: some View {

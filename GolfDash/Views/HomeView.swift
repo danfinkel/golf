@@ -35,12 +35,24 @@ struct HomeView: View {
         isCurrentMonth ? "this month" : "in \(month.formatted(.dateTime.month(.abbreviated)))"
     }
 
-    private var monthSwings: Int {
+    private var practiceSwingsInMonth: Int {
         HomeMetrics.totalSwings(samples, from: shownMonth?.start, to: shownMonth?.end)
+    }
+
+    /// Swings on the course, unfinished rounds included, putts left out.
+    private var roundSwingsInMonth: Int {
+        guard let shownMonth else { return 0 }
+        return HomeMetrics.totalSwings(allRounds.filter { shownMonth.contains($0.date) }.compactMap(\.swingSample),
+                                       from: shownMonth.start, to: shownMonth.end)
     }
 
     private var practiceDaysInMonth: Int {
         HomeMetrics.monthLog(containing: month, activities: samples, roundDates: []).filter { $0.sessions > 0 }.count
+    }
+
+    private func swingsDetail(practice: Int, rounds: Int) -> String {
+        if rounds > 0 { return "\(practice.formatted()) practice, \(rounds.formatted()) in rounds" }
+        return "\(practiceDaysInMonth) practice \(practiceDaysInMonth == 1 ? "day" : "days")"
     }
 
     private var activeDays: Set<Date> {
@@ -89,13 +101,15 @@ struct HomeView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     SyncStatusView(sync: sync)
+                    let practiceSwings = practiceSwingsInMonth
+                    let roundSwings = roundSwingsInMonth
                     // Tiles with a chevron open a page; the others are just numbers.
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         NavigationLink {
                             PracticeDetailView()
                         } label: {
-                            StatTile(label: "Swings \(monthPhrase)", value: monthSwings.formatted(),
-                                     detail: "\(practiceDaysInMonth) practice \(practiceDaysInMonth == 1 ? "day" : "days")", linked: true)
+                            StatTile(label: "Swings \(monthPhrase)", value: (practiceSwings + roundSwings).formatted(),
+                                     detail: swingsDetail(practice: practiceSwings, rounds: roundSwings), linked: true)
                         }
                         NavigationLink {
                             HandicapDetailView(sync: sync)

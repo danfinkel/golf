@@ -10,11 +10,11 @@ struct SwingsCard: View {
     var body: some View {
         DashboardCard(
             title: "Swings per day",
-            subtitle: "Full swings, last \(days.count) days",
+            subtitle: "Practice and rounds, last \(days.count) days",
             headline: total.formatted()
         ) {
             if total == 0 {
-                EmptyChartText("No full-swing sessions in the last \(days.count) days.")
+                EmptyChartText("No swings in the last \(days.count) days.")
             } else {
                 Chart(days) { day in
                     BarMark(
@@ -59,7 +59,7 @@ struct SwingsDetailView: View {
                 }
                 .chartLegend(position: .bottom)
                 .frame(height: 240)
-                Text("Putting sessions are excluded. Days use your phone's time zone.")
+                Text("Putting is excluded. Days use your phone's time zone.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
