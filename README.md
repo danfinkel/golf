@@ -149,7 +149,9 @@ sign out, delete); auto-share for new rounds and sessions; which coach
 answers; the strokes gained baseline (tour pro, scratch, or a 5 to 25
 handicap) and whether strokes gained pages show strokes or handicaps; five themes (Fairway, Clubhouse, Coastal, Desert, Night Range),
 each with its own colors and type and following light or dark mode; last
-sync and a full resync.
+sync and a full resync; and **Export your data**, which saves rounds, holes,
+shots, handicap and practice routines as files
+([docs/data-export.md](docs/data-export.md)).
 
 ## Ask the coach
 

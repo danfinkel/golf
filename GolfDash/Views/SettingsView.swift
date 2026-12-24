@@ -155,6 +155,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var dataSection: some View {
         if session.usesFiles { filesDataSection } else { syncDataSection }
+        ExportSection()
     }
 
     private var filesDataSection: some View {

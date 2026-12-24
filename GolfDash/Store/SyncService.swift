@@ -261,6 +261,11 @@ final class SyncService: ObservableObject {
             if let existing = handicapsByID[record.id] {
                 existing.value = value
                 existing.scoreDifferential = record.scoreDifferential
+            } else if storedHandicaps.contains(where: {
+                !CSVImporter.isImported($0.id) && abs($0.date.timeIntervalSince(date)) < 60 && abs($0.value - value) < 0.05
+            }) {
+                // TrackMan already synced this one.
+                continue
             } else {
                 context.insert(StoredHandicap(record: record, date: date, value: value))
                 summary.handicaps += 1

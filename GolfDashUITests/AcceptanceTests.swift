@@ -66,6 +66,25 @@ final class AcceptanceTests: XCTestCase {
         settle()
         assertRunning(after: "opening Settings with your own files")
         snapshot("Own files, Settings")
+
+        // Export: every imported file comes back out.
+        let export = app.buttons["Export your data"].firstMatch
+        for _ in 0..<8 where !(export.exists && export.isHittable) { app.swipeUp() }
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "Settings has no export")
+        settle()
+        snapshot("Settings, Export your data")
+        export.tap()
+        for name in ["practice-shots.csv", "rounds.csv", "holes.csv", "handicap.csv"] {
+            XCTAssertTrue(labelled(name).waitForExistence(timeout: 10), "The export has no \(name)")
+        }
+        settle()
+        snapshot("Export, files ready")
+        let share = app.buttons["Save or share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "The export can't be shared")
+        share.tap()
+        settle(3)
+        assertRunning(after: "sharing the export")
+        snapshot("Export, share sheet")
     }
 
     func testSampleDataTour() throws {
