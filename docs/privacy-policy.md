@@ -36,6 +36,9 @@ except the summaries you choose to share (below).
 Practice routines you build and their grades are also stored only on your
 phone.
 
+**Export your data** in Settings makes files of all this on your phone. They
+go only where you choose to save or send them.
+
 ## The Feed (optional)
 
 The Feed tab lets you follow friends and share rounds and sessions. It is

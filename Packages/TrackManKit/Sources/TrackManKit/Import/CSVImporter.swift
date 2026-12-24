@@ -12,7 +12,23 @@ public enum CSVImporter {
     /// this, so they never collide with TrackMan's.
     public static let idPrefix = "file:"
 
+    static let sessionPrefix = idPrefix + "session:"
+    static let roundPrefix = idPrefix + "round:"
+    static let handicapPrefix = idPrefix + "handicap:"
+
     public static func isImported(_ id: String) -> Bool { id.hasPrefix(idPrefix) }
+
+    /// The "session id" an export writes: the id the session gets when that
+    /// file is imported, so exporting and importing again finds the same one.
+    public static func exportedSessionID(_ id: String) -> String {
+        isImported(id) ? id : sessionPrefix + id
+    }
+
+    /// The date an imported handicap entry had in its file, which its id is
+    /// made from. Nil for entries TrackMan synced.
+    public static func importedHandicapDate(_ id: String) -> String? {
+        id.hasPrefix(handicapPrefix) ? String(id.dropFirst(handicapPrefix.count)) : nil
+    }
 
     public static func read(_ files: [ImportFile], options: ImportOptions = ImportOptions()) -> ImportResult {
         var reader = ImportReader(options: options)
@@ -123,6 +139,9 @@ struct ImportReader {
             return report(file, problem: "This file is empty or isn't a CSV. In a spreadsheet, use Save as or Export and pick CSV.")
         }
         let sheet = Sheet(table: table, options: options)
+        if sheet.isRoundShots {
+            return report(file, problem: "Shots hit during rounds can't be imported yet, only practice shots.")
+        }
         guard let kind = sheet.kind else {
             return report(file, problem: "Its columns don't match practice shots, rounds, holes or handicap history.")
         }
@@ -149,7 +168,7 @@ struct ImportReader {
         ImportResult(
             files: reports,
             sessions: sessions.values.sorted { ($0.activity.time ?? "", $0.activity.id) < ($1.activity.time ?? "", $1.activity.id) },
-            rounds: rounds.map { $1.scorecard(id: CSVImporter.idPrefix + "round:" + $0) }
+            rounds: rounds.map { $1.scorecard(id: CSVImporter.roundPrefix + $0) }
                 .sorted { ($0.startedAt ?? "", $0.id) < ($1.startedAt ?? "", $1.id) },
             handicaps: handicaps.values.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") },
             assumedUnits: assumedUnits,
@@ -167,6 +186,8 @@ struct ImportReader {
     private mutating func readShots(_ sheet: Sheet, file: ImportFile) -> Int {
         struct Group {
             var key: String
+            /// The session's id, when the app exported this file.
+            var id: String?
             var start: Date
             var last: Date
             var hasTime: Bool
@@ -176,6 +197,7 @@ struct ImportReader {
             var lastRow: [String] = []
         }
         let sessionColumn = sheet.index(["session date", "session start", "session id", "session"])
+        let idColumn = sheet.index(["session id"])
         let dateColumn = sheet.index(["session date", "session start", "date time", "date", "datetime", "timestamp", "shot time", "time"])
         let dates = sheet.dates(dateColumn)
         var groups: [Group] = []
@@ -195,14 +217,15 @@ struct ImportReader {
             var time: Date?
             if let parsed = dates[row] {
                 time = parsed.hasTime ? parsed.date : nil
-                let key = sessionColumn.map { cells[$0] } ?? ""
+                let exportedID = idColumn.map { cells[$0] }.flatMap { $0.hasPrefix(CSVImporter.sessionPrefix) ? $0 : nil }
+                let key = exportedID ?? sessionColumn.map { cells[$0] } ?? ""
                 let sameDay = groups.last.map { options.calendar.isDate($0.last, inSameDayAs: parsed.date) } ?? false
                 let near = groups.last.map { abs(parsed.date.timeIntervalSince($0.last)) <= Self.sessionGap } ?? false
                 let continues = sessionColumn != nil
                     ? groups.last?.key == key
                     : (parsed.hasTime ? near : sameDay)
                 if !continues {
-                    groups.append(Group(key: key, start: parsed.date, last: parsed.date, hasTime: parsed.hasTime))
+                    groups.append(Group(key: key, id: exportedID, start: parsed.date, last: parsed.date, hasTime: parsed.hasTime))
                 }
                 groups[groups.count - 1].start = min(groups[groups.count - 1].start, parsed.date)
                 groups[groups.count - 1].last = parsed.date
@@ -226,7 +249,7 @@ struct ImportReader {
             // stay two sessions, while a longer export of the same session
             // replaces the shorter one. Taken from the file's own text, so
             // reading it with other units still gives the same id.
-            let id = "\(CSVImporter.idPrefix)session:\(stamp(group.start, hasTime: group.hasTime)):\(Self.fingerprint(group.firstRow))"
+            let id = group.id ?? "\(CSVImporter.sessionPrefix)\(stamp(group.start, hasTime: group.hasTime)):\(Self.fingerprint(group.firstRow))"
             used += group.strokes.count
             if let existing = sessions[id], existing.strokes.count >= group.strokes.count { continue }
             sessions[id] = .init(
@@ -273,7 +296,10 @@ struct ImportReader {
     private func roundRow(_ sheet: Sheet, _ row: Int, dates: [ImportParsing.ParsedDate?]) -> RoundRow? {
         guard let parsed = dates[row] else { return nil }
         let course = sheet.text(row, ["course", "course name"])
-        let id = sheet.text(row, ["scorecard id", "round id"])
+        // An imported round that was exported keeps its id.
+        let id = sheet.text(row, ["scorecard id", "round id"]).map {
+            $0.hasPrefix(CSVImporter.roundPrefix) ? String($0.dropFirst(CSVImporter.roundPrefix.count)) : $0
+        }
         return RoundRow(key: id ?? "\(stamp(parsed.date, hasTime: parsed.hasTime)):\((course ?? "").lowercased())",
                         date: parsed.date, course: course)
     }
@@ -367,7 +393,7 @@ struct ImportReader {
         for row in sheet.table.rows.indices {
             guard let parsed = dates[row], let value = sheet.handicap(row) else { continue }
             let time = Self.timestamp(parsed.date)
-            let id = "\(CSVImporter.idPrefix)handicap:\(stamp(parsed.date, hasTime: parsed.hasTime))"
+            let id = "\(CSVImporter.handicapPrefix)\(stamp(parsed.date, hasTime: parsed.hasTime))"
             handicaps[id] = HandicapRecord(id: id, createdAt: time, hcpNew: value,
                                            scoreDifferential: sheet.number(row, ["score differential", "differential"]))
             used += 1
@@ -534,6 +560,13 @@ struct Sheet {
         if ratio > 2.1 { return ImportUnits(speed: .metersPerSecond, distance: .meters) }
         if ratio < 0.95 { return ImportUnits(speed: .kilometersPerHour, distance: .meters) }
         return ImportUnits()
+    }
+
+    /// Shots by hole, as the app's own round-shots.csv has them. They look
+    /// like practice shots but would be counted as practice.
+    var isRoundShots: Bool {
+        index(["hole", "hole number", "hole no"]) != nil && index(["shot number"]) != nil
+            && index(["score", "gross score", "gross", "strokes"]) == nil
     }
 
     /// What the file holds, from its columns.

@@ -246,4 +246,45 @@ final class CSVImportTests: XCTestCase {
         let updates = [HandicapRounds.Update(id: "u", date: date("2026-10-01T18:00:00Z"), isInAverage: nil)]
         XCTAssertTrue(HandicapRounds.statuses(rounds: rounds, updates: updates).isEmpty)
     }
+
+    // MARK: The app's own export
+
+    func testWrittenCellsReadBack() throws {
+        XCTAssertEqual(CSVWriter.number(44.704, in: .mph), "100")
+        XCTAssertEqual(CSVWriter.number(-0.001), "0")
+        XCTAssertEqual(CSVWriter.number(1.456), "1.46")
+        XCTAssertEqual(CSVWriter.number(Double.nan), "")
+        XCTAssertEqual(CSVWriter.number(nil as Int?), "")
+        let written = CSVWriter.date(date("2026-10-03T14:00:00Z"), timeZone: calendar.timeZone)
+        XCTAssertEqual(written, "2026-10-03T10:00:00-04:00")
+        XCTAssertEqual(ImportParsing.date(written, dayFirst: false, calendar: calendar)?.date, date("2026-10-03T14:00:00Z"))
+
+        var csv = CSVWriter(columns: ["date", "course"])
+        csv.add([written, "Pine, \"Old\" Course"])
+        XCTAssertEqual(try XCTUnwrap(CSVTable(csv.text)).rows, [[written, "Pine, \"Old\" Course"]])
+    }
+
+    func testExportedIdsAreKept() throws {
+        let shots = read("""
+        session date,session id,club,carry (yds)
+        2026-10-03T10:00:00-04:00,file:session:abc,7Iron,150
+        2026-10-03T10:00:00-04:00,file:session:def,7Iron,151
+        """)
+        XCTAssertEqual(Set(shots.sessions.map(\.activity.id)), ["file:session:abc", "file:session:def"])
+        let rounds = read("""
+        date,round id,course,score
+        2026-10-03T12:00:00-04:00,file:round:2026-10-03:pine,Pine,85
+        2026-10-04T12:00:00-04:00,xyz,Pine,84
+        """)
+        XCTAssertEqual(rounds.rounds.map(\.id), ["file:round:2026-10-03:pine", "file:round:xyz"])
+    }
+
+    func testRoundShotsAreNotTakenForPractice() {
+        let result = read("""
+        date,round id,course,hole,shot number,club,ball speed (mph),carry (yds)
+        2026-10-03T12:00:00-04:00,xyz,Pine,1,1,Driver,145,230
+        """)
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertNotNil(result.files.first?.problem)
+    }
 }

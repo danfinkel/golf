@@ -75,6 +75,9 @@ day, course and score, or same day and number of shots), the synced one is
 kept. Switching the data source never deletes anything; **Remove imported
 data** deletes only what came from files.
 
+Files from Settings > **Export your data** import the same way; see
+[data-export.md](data-export.md).
+
 ## What files can't fill in yet
 
 Strokes gained, hole maps and approach proximity need every shot of a round
