@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prints the slow steps of the acceptance tests and what the app was doing
-# whenever watch_for_hangs.sh caught it busy.
+# whenever watch_for_hangs.sh caught it frozen or busy.
 # Usage: hang_report.sh <samples folder> <xcodebuild log>
 samples="$1"
 log="$2"
@@ -20,14 +20,24 @@ awk '
   /Test Case .* (passed|failed)/ { print substr($0, 1, 160) }
 ' "$log" 2>/dev/null
 
-for file in "$samples"/*.txt; do
-  [ -f "$file" ] || continue
+for list in "$samples"/*.ps; do
+  [ -f "$list" ] || continue
+  name="${list%.ps}"
+  file="$name.txt"
   echo
-  echo "=== $(basename "$file" .txt): the app's own code on the main thread"
-  # The first thread listed is the main one; keep the frames from the app.
+  echo "=== $(basename "$name") (UTC): busiest processes"
+  cut -c1-200 "$list"
+  if [ ! -s "$file" ]; then
+    echo "No sample:"; tail -3 "$name.err"
+    continue
+  fi
+  # The first thread listed is the main one.
   awk '/^Call graph:/ {on = 1; next} on && /^ +[0-9]+ Thread_/ {if (++threads > 1) exit} on' "$file" > /tmp/main-thread.txt
-  grep -E '\(in GolfDash|\(in SwiftData\)|TrackManKit' /tmp/main-thread.txt | cut -c1-260 | head -60
-  echo "--- where the time went"
-  sed -n '/Sort by top of stack/,/^$/p' "$file" | cut -c1-200 | head -25
+  echo "--- the app's own code on the main thread"
+  grep -E '\(in GolfDash|\(in SwiftData\)|TrackManKit' /tmp/main-thread.txt | cut -c1-260 | head -50
+  echo "--- the innermost frames on the main thread"
+  tail -25 /tmp/main-thread.txt | cut -c1-260
+  echo "--- where the time went, all threads"
+  sed -n '/Sort by top of stack/,/^$/p' "$file" | cut -c1-200 | head -20
 done
 exit 0

@@ -91,7 +91,7 @@ jobs:
         run: |
           mkdir -p build
           set -o pipefail
-          scripts/ci/watch_for_hangs.sh build/samples &
+          scripts/ci/watch_for_hangs.sh build/samples build/xcodebuild.log &
           watcher=$!
           trap 'kill $watcher 2>/dev/null || true' EXIT
           # The full log goes to build/xcodebuild.log; the console shows progress.
