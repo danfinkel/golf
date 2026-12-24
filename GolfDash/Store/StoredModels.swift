@@ -135,31 +135,47 @@ final class StoredRound {
     /// decoding the whole scorecard, shots included, each time.
     var yardageLabel: String? { RoundYardage.yards(for: self).map(RoundMetrics.yardageLabel) }
 
+    /// The round's swings, putts left out, for swing counts; nil when
+    /// TrackMan recorded no shots. Practice counts leave rounds out.
+    var swingSample: ActivitySample? {
+        guard let swings = RoundYardage.swings(for: self), swings > 0 else { return nil }
+        return ActivitySample(id: id, typename: "CoursePlayActivity", kind: "Round", date: date, strokeCount: swings)
+    }
+
     var sample: RoundSample { RoundSample(id: id, date: date, driveAverageMeters: driveAverageMeters) }
 }
 
-/// Yards played per round, worked out once per scorecard. Only a hole's
-/// length and score are decoded, not its shots.
+/// Yards played and swings per round, worked out once per scorecard. Only a
+/// hole's length and score and its shots' clubs are decoded.
 enum RoundYardage {
     private struct HoleLength: Decodable {
         let distance: Double?
         let grossScore: Int?
+        let shots: [Shot]?
+
+        struct Shot: Decodable { let club: String? }
     }
 
     /// Keyed by round id; the scorecard's size tells when it was re-synced.
-    private nonisolated(unsafe) static var cache: [String: (size: Int, yards: Int?)] = [:]
+    private nonisolated(unsafe) static var cache: [String: (size: Int, yards: Int?, swings: Int)] = [:]
     private static let lock = NSLock()
 
-    static func yards(for round: StoredRound) -> Int? {
+    static func yards(for round: StoredRound) -> Int? { figures(for: round)?.yards }
+
+    static func swings(for round: StoredRound) -> Int? { figures(for: round)?.swings }
+
+    private static func figures(for round: StoredRound) -> (size: Int, yards: Int?, swings: Int)? {
         guard let data = round.holesData else { return nil }
         let id = round.id
-        if let hit = lock.withLock({ cache[id] }), hit.size == data.count { return hit.yards }
+        if let hit = lock.withLock({ cache[id] }), hit.size == data.count { return hit }
         let holes = (try? JSONDecoder().decode([HoleLength].self, from: data)) ?? []
         let yards = RoundMetrics.yardsPlayed(holes.map {
             Scorecard.Hole(holeNumber: nil, par: nil, distance: $0.distance, grossScore: $0.grossScore)
         })
-        lock.withLock { cache[id] = (data.count, yards) }
-        return yards
+        let swings = RoundMetrics.swings(clubs: holes.flatMap { $0.shots ?? [] }.map(\.club))
+        let figures = (size: data.count, yards: yards, swings: swings)
+        lock.withLock { cache[id] = figures }
+        return figures
     }
 }
 

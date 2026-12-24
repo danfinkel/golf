@@ -232,7 +232,8 @@ phone and survive clearing the TrackMan cache.
 TrackMan saves each course round a second time as a "Simulator" session with
 the same shots. After every sync, a simulator session with at least half its
 carries in a round from within a day is tied to that round and left out of
-practice (`RoundCopies`, `SessionSorting`). A session graded against a
+practice (`RoundCopies`, `SessionSorting`). Swing counts still include the
+round's own shots, without putts; practice days and yardages don't. A session graded against a
 routine is left alone, because its grade needs the shots.
 
 The remaining simulator sessions are labeled **Target practice**. TrackMan

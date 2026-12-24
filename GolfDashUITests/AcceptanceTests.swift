@@ -90,6 +90,20 @@ final class AcceptanceTests: XCTestCase {
             snapshot(tab)
         }
 
+        // Swings: the tile and its page count practice and rounds.
+        tabBar.buttons["Home"].tap()
+        settle()
+        let swings = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Swings this month'")).firstMatch
+        XCTAssertTrue(swings.waitForExistence(timeout: 5), "Home has no swings tile")
+        swings.tap()
+        settle()
+        assertRunning(after: "opening swings")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[1-9][0-9]* sessions, [1-9][0-9]* rounds'")).firstMatch
+                        .waitForExistence(timeout: 5), "Round swings aren't counted")
+        snapshot("Swings, practice and rounds")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
+
         // Target practice: a simulator session that isn't a round. Entering
         // the pin distances shows the misses at each one.
         tabBar.buttons["Practice"].tap()

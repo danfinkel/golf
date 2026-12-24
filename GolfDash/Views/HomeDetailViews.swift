@@ -3,16 +3,17 @@ import SwiftData
 import SwiftUI
 import TrackManKit
 
-/// Everything about practice volume: this month, all time, per month,
+/// Swings in practice and rounds, and practice volume: this month, all time, per month,
 /// per day and streaks.
 struct PracticeDetailView: View {
     @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date) private var activities: [StoredActivity]
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
 
     private var samples: [ActivitySample] { activities.map(\.sample) }
+    private var roundSamples: [ActivitySample] { allRounds.compactMap(\.swingSample) }
     private var thisMonth: DateInterval? { HomeMetrics.month(containing: Date()) }
-    private var monthly: [MonthSwings] { HomeMetrics.monthlySwings(samples, endingAt: Date()) }
-    private var daily: [DailySwings] { Metrics.dailySwings(samples, endingAt: Date()) }
+    private var monthly: [MonthSwings] { HomeMetrics.monthlySwings(samples, rounds: roundSamples, endingAt: Date()) }
+    private var daily: [DailySwings] { Metrics.dailySwings(samples + roundSamples, endingAt: Date()) }
     private var sessions: Int { activities.filter { ($0.strokeCount ?? 0) > 0 }.count }
 
     private var activeDays: Set<Date> {
@@ -25,14 +26,15 @@ struct PracticeDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    StatTile(label: "This month", value: HomeMetrics.totalSwings(samples, from: thisMonth?.start, to: thisMonth?.end).formatted(),
+                    StatTile(label: "This month", value: HomeMetrics.totalSwings(samples + roundSamples, from: thisMonth?.start, to: thisMonth?.end).formatted(),
                              detail: "\(monthly.last?.practiceDays ?? 0) practice days")
-                    StatTile(label: "All time", value: HomeMetrics.totalSwings(samples).formatted(), detail: "\(sessions) sessions")
+                    StatTile(label: "All time", value: HomeMetrics.totalSwings(samples + roundSamples).formatted(),
+                             detail: "\(sessions) sessions, \(roundSamples.count) rounds")
                     StatTile(label: "Current streak", value: days(HomeMetrics.streak(activeDays: activeDays, today: Date())),
                              detail: "Practice or rounds")
                     StatTile(label: "Longest streak", value: days(HomeMetrics.longestStreak(activeDays: activeDays)), detail: "All time")
                 }
-                DashboardCard(title: "Swings per month", subtitle: "Last 12 months, putting excluded",
+                DashboardCard(title: "Swings per month", subtitle: "Practice and rounds, putting excluded",
                               headline: nil, showsChevron: false) {
                     Chart(monthly) { month in
                         BarMark(x: .value("Month", month.month, unit: .month), y: .value("Swings", month.swings))

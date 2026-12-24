@@ -1,6 +1,11 @@
 import Foundation
 
 public enum RoundMetrics {
+    /// Swings among a round's shots: everything but putts.
+    public static func swings(clubs: [String?]) -> Int {
+        clubs.filter { $0?.caseInsensitiveCompare("Putter") != .orderedSame }.count
+    }
+
     /// A round counts when TrackMan marks it completed, or, failing that,
     /// when a full 9 or 18 holes were played.
     public static func isFinished(isCompleted: Bool?, holesPlayed: Int?) -> Bool {

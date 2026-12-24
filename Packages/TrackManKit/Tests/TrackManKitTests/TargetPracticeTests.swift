@@ -46,6 +46,18 @@ final class TargetPracticeTests: XCTestCase {
         XCTAssertEqual(copies, 2)
     }
 
+    func testRoundSwingsCountWithoutAddingPracticeDays() throws {
+        XCTAssertEqual(RoundMetrics.swings(clubs: ["Driver", "56Wedge", "Putter", "Putter", nil]), 3)
+        let practice = ActivitySample(id: "p", typename: "VirtualRangeSessionActivity", kind: "Virtual range", date: start, strokeCount: 31)
+        let round = ActivitySample(id: "r", typename: "CoursePlayActivity", kind: "Round", date: start, strokeCount: 28)
+        XCTAssertEqual(HomeMetrics.totalSwings([practice, round]), 59)
+        let month = try XCTUnwrap(HomeMetrics.monthlySwings([practice], rounds: [round], endingAt: start).last)
+        XCTAssertEqual(month.swings, 59)
+        XCTAssertEqual(month.practiceDays, 1)
+        XCTAssertEqual(HomeMetrics.monthlySwings([], rounds: [round], endingAt: start).last?.practiceDays, 0)
+        XCTAssertEqual(Metrics.dailySwings([practice, round], endingAt: start).last?.byKind, ["Virtual range": 31, "Round": 28])
+    }
+
     // MARK: Blocks
 
     func testBlocksFollowTheClub() {
