@@ -1,0 +1,7 @@
+contact_links:
+  - name: Help and support
+    url: https://github.com/danfinkel/golf/blob/main/docs/support.md
+    about: Common questions, and how to get in touch by email
+  - name: Security problem
+    url: https://github.com/danfinkel/golf/blob/main/SECURITY.md
+    about: Please report these privately

@@ -12,7 +12,7 @@ import DeclaredAgeRange
 ///
 /// The first App Store version has no earlier version to differ from. A later
 /// update that counts as a significant change (a new age rating, say) also
-/// has to ask parents again: see docs/app-store/submission.md.
+/// has to ask parents again, with Apple's SignificantAppUpdateTopic.
 struct AppAgeCheck: ViewModifier {
     func body(content: Content) -> some View {
         #if canImport(DeclaredAgeRange)

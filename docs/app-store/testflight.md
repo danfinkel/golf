@@ -42,7 +42,7 @@ https://github.com/danfinkel/golf/blob/main/docs/privacy-policy.md
 ## Beta App Review Information
 
 **Sign-in required:** Yes, for the Feed only. Enter the review account you
-made in [submission.md](submission.md#before-you-submit). Everything else
+made for App Review. Everything else
 works without signing in.
 
 **Contact:** your name, phone and dan.finkel@gmail.com.
