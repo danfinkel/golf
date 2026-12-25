@@ -1,0 +1,32 @@
+name: Bug report
+description: Something in D-Plane is broken, wrong or confusing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Issues are public. Please leave out passwords, sign-in tokens and
+        anything in a screenshot you don't want others to see.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where does your data come from?
+      options:
+        - TrackMan sync
+        - My own CSV files
+        - Sample data
+  - type: input
+    id: versions
+    attributes:
+      label: App version, iPhone model and iOS version
+      placeholder: D-Plane 1.0, iPhone 17, iOS 26.2
