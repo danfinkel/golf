@@ -7,10 +7,14 @@ am I improving, and how far does each club go. An AI coach explains any
 round or session, and a small social feed lets friends follow along.
 
 <p>
-  <img src="docs/screenshots/home.png" width="200" alt="Home: month tiles and the practice calendar">
-  <img src="docs/screenshots/progress.png" width="200" alt="Progress: handicap and where you lose strokes">
-  <img src="docs/screenshots/strike-spread.png" width="200" alt="A practice session's strike spread on the club face">
-  <img src="docs/screenshots/clubs.png" width="200" alt="Clubs: how far each club carries, and the gaps between them">
+  <img src="docs/screenshots/01-home.png" width="200" alt="Your golf, at a glance: the Home tab">
+  <img src="docs/screenshots/02-progress.png" width="200" alt="See where you lose strokes: the Progress tab">
+  <img src="docs/screenshots/03-import.png" width="200" alt="Bring your own data: importing CSV files">
+  <img src="docs/screenshots/04-round.png" width="200" alt="Every round, broken down: a round page">
+  <img src="docs/screenshots/05-clubs.png" width="200" alt="Know how far each club goes: the Clubs page">
+  <img src="docs/screenshots/06-strikes.png" width="200" alt="Find the center of the face: a session's strike spread">
+  <img src="docs/screenshots/07-hole-map.png" width="200" alt="Replay every hole: a hole's shot map">
+  <img src="docs/screenshots/08-leaderboard.png" width="200" alt="Play against your friends: the weekly leaderboard">
 </p>
 
 It is a personal project and is not affiliated with TrackMan.
@@ -426,7 +430,7 @@ setup is in [docs/app-store/xcode-cloud.md](docs/app-store/xcode-cloud.md).
 | `tools/` | Read-only Python scripts for exploring TrackMan's API and exporting round shots |
 | `site/` | The landing page |
 | `design/AppIcon.svg` | Icon source (also the in-app mark, `BrandMark` in the asset catalog) |
-| `docs/screenshots` | The screenshots above, made from the sample data |
+| `docs/screenshots` | The App Store screenshots shown above, made from the sample data |
 | `GolfDashUITests` | Acceptance tests run on every PR, with screenshots |
 | `scripts/ci` | Helpers for the Mac checks workflow |
 
