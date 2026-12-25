@@ -3,7 +3,7 @@ import XCTest
 /// Captures the screens for the App Store listing, on sample data. Not a
 /// check: it's skipped unless the "App Store screenshots" workflow asks for
 /// it. `scripts/app-store/compose.py` adds the captions, by the names used
-/// here. See docs/app-store/submission.md.
+/// here. See docs/testing.md.
 ///
 /// Each part of the listing is its own test, so one that gets stuck can be
 /// retried alone and doesn't cost the others.

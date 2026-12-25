@@ -3,7 +3,7 @@ name: App Store screenshots
 # Takes the App Store listing's screenshots on a 6.9-inch iPhone simulator
 # with sample data, adds the captions, and puts them on the ci-screenshots
 # branch under app-store/. Runs by hand, or on a pull request that changes
-# how they're made. See docs/app-store/submission.md.
+# how they're made. See docs/testing.md.
 
 on:
   workflow_dispatch:

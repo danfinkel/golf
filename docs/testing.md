@@ -31,7 +31,7 @@ to delete).
 
 `AppStoreScreenshots` is skipped here. It only runs in the **App Store
 screenshots** workflow; see
-[submission.md](app-store/submission.md#screenshots).
+[App Store screenshots](#app-store-screenshots).
 
 ## Order of operations
 
@@ -61,6 +61,23 @@ simulator selected. Or from Terminal:
 xcodebuild test -project GolfDash.xcodeproj -scheme GolfDash \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 ```
+
+## App Store screenshots
+
+iPhone only, 1 to 10 per size, with no transparency. The **App Store
+screenshots** workflow makes them from sample data, in both sizes that current
+iPhones use (1320 x 2868 and 1206 x 2622). Apple scales them for older phones.
+It puts them in
+[`app-store/` on the `ci-screenshots` branch](https://github.com/danfinkel/golf/tree/ci-screenshots/app-store).
+Upload them in number order: search results show the first three.
+
+To redo them after the app changes, run the workflow from the Actions tab. The
+screens are picked in `GolfDashUITests/AppStoreScreenshots.swift`; the captions
+and order are in `scripts/app-store/compose.py`.
+
+Strokes gained and hole maps need shot tracking, which imported CSVs don't
+have, so their captions say so. Ask the coach is left out because it doesn't
+run on a simulator.
 
 ## macOS runners
 
