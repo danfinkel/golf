@@ -16,7 +16,8 @@ the answers are statements to Apple.
 3. **Check a build can be submitted.** Builds made as "TestFlight (Internal
    Testing Only)" can't be. In Xcode Cloud, edit the workflow's **Archive**
    action, set Deployment Preparation to the option that includes the **App
-   Store**, and make a new build.
+   Store**, and make a new build. Builds made before the change stay greyed
+   out under **Add Build**, and so do builds whose version isn't 1.0.
 4. **Turn on password reset emails.** Until you do, **Forgot password?** in
    the Feed sends nothing to golfers. Follow "Password reset emails" in
    [supabase/README.md](../../supabase/README.md).
@@ -35,7 +36,7 @@ the answers are statements to Apple.
 | Price | Free |
 | Availability | United States only. In Pricing and Availability, choose specific countries and tick only the United States. |
 | Export compliance | Already answered in the app (HTTPS only) |
-| Version | Must match the build, now 0.1.0. Raise `MARKETING_VERSION` in `project.yml` first if you want 1.0. |
+| Version | 1.0. It must match `MARKETING_VERSION` in `project.yml`. |
 
 **Content rights: your decision.** Apple asks whether the app shows or accesses
 third-party content and, if so, whether you have the rights. It does:

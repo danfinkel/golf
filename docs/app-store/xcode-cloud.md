@@ -44,10 +44,9 @@ The script must stay executable (`chmod +x`) and in a folder named
      Changes**, Source Branch **main**. Turn off "Auto-cancel builds" so a
      quick second merge doesn't cancel the first.
    - **Actions**: add **Archive**, platform iOS, scheme **GolfDash**,
-     Deployment Preparation **TestFlight (Internal Testing Only)**. Builds
-     made this way can't be submitted to the App Store. When you're ready to
-     submit, switch to the option that includes the App Store and make a new
-     build.
+     Deployment Preparation set to the option that includes the **App
+     Store**. These builds go to TestFlight too. Builds made with
+     **TestFlight (Internal Testing Only)** can't be submitted.
    - **Post-Actions**: add **TestFlight Internal Testing** and pick your
      internal tester group.
 5. Save. Xcode offers to start a build. Start one on `main` to check it.
@@ -60,7 +59,9 @@ would clash with it. Before the first build, in App Store Connect open
 D-Plane > **Xcode Cloud** > **Settings** > **Build Number** and set the
 next build number above the highest one you've uploaded (for example 100).
 
-To ship a new version, bump `MARKETING_VERSION` in `project.yml`.
+To ship a new version, bump `MARKETING_VERSION` in `project.yml`. Do this
+right after a version is approved: App Store Connect refuses new builds of a
+version that's already approved.
 
 ## Day to day
 
