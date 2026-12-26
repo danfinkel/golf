@@ -55,7 +55,10 @@ final class SyncService: ObservableObject {
             let api = session.api
 
             // Rounds stored before scorecards were synced need one full pass.
-            let missingHoles = try context.fetch(FetchDescriptor<StoredRound>()).contains { $0.holesData == nil || $0.holesVersion < StoredRound.currentHolesVersion }
+            // Imported rounds aren't on TrackMan, so a sync can't update them.
+            let missingHoles = try context.fetch(FetchDescriptor<StoredRound>()).contains {
+                !CSVImporter.isImported($0.id) && ($0.holesData == nil || $0.holesVersion < StoredRound.currentHolesVersion)
+            }
             var clubRejection: String?
             let cards = try await Paging.fetchNew(knownIDs: knownRounds, fullResync: fullResync || missingHoles) { (skip: Int, take: Int) async throws -> [Scorecard] in
                 let page = try await api.scorecardsReportingClubFields(skip: skip, take: take)

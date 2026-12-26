@@ -14,12 +14,20 @@ struct TrueStroke: Equatable {
     var trouble = Trouble.none
     /// How far the ball went, yards; nil for straight at the pin.
     var went: Double?
+    /// Where it was played from, yards, with the pin at 0, 0; nil for on the
+    /// straight line from tee to pin.
+    var spot: (x: Double, y: Double)?
 
-    init(_ lie: Lie, _ yards: Double, trouble: Trouble = .none, went: Double? = nil) {
+    static func == (a: TrueStroke, b: TrueStroke) -> Bool {
+        a.lie == b.lie && a.yards == b.yards && a.trouble == b.trouble && a.went == b.went
+    }
+
+    init(_ lie: Lie, _ yards: Double, trouble: Trouble = .none, went: Double? = nil, spot: (x: Double, y: Double)? = nil) {
         self.lie = lie
         self.yards = yards
         self.trouble = trouble
         self.went = went
+        self.spot = spot
     }
 
     static func putt(_ feet: Double) -> TrueStroke { TrueStroke(.green, feet / 3) }
@@ -38,6 +46,8 @@ struct TrueHole {
 enum ReportFormat: String, CaseIterable {
     /// Only how far each ball went: what real GPS-tracked rounds look like.
     case groundDistance
+    /// How far each ball went, and where it started and stopped.
+    case positions
     /// Distance to the pin where each shot finished.
     case pinAtFinish
     /// Distance to the pin where each shot started.
@@ -46,6 +56,12 @@ enum ReportFormat: String, CaseIterable {
     func scorecard(_ hole: TrueHole, number: Int = 1) -> Scorecard.Hole {
         let meters = { (yards: Double) in yards / Units.yardsPerMeter }
         var shotNumber = 0
+        // Somewhere on a course: the pin isn't at 0, 0 and there's a height.
+        func place(_ stroke: TrueStroke?) -> Scorecard.Position? {
+            guard self == .positions else { return nil }
+            let spot: (x: Double, y: Double) = stroke.map { $0.spot ?? (x: 0, y: -$0.yards) } ?? (x: 0, y: 0)
+            return .init(x: 740 + meters(spot.x), y: 12, z: -310 + meters(spot.y))
+        }
         let shots = hole.strokes.enumerated().map { index, stroke -> Scorecard.HoleShot in
             let next = index + 1 < hole.strokes.count ? hole.strokes[index + 1] : nil
             let left = next?.yards ?? 0
@@ -54,7 +70,7 @@ enum ReportFormat: String, CaseIterable {
             let went = meters(stroke.went ?? abs(stroke.yards - left))
             let pin: Double?
             switch self {
-            case .groundDistance: pin = nil
+            case .groundDistance, .positions: pin = nil
             case .pinAtFinish: pin = meters(left)
             case .pinAtStart: pin = meters(stroke.yards)
             }
@@ -63,11 +79,11 @@ enum ReportFormat: String, CaseIterable {
                 club: stroke.lie == .green ? "Putter" : stroke.lie == .tee ? "Driver" : "7Iron",
                 launchLie: Self.name(stroke.lie),
                 finalLie: stroke.trouble == .water ? "Water" : next.map { Self.name($0.lie) } ?? "HoleCup",
-                total: went,
-                measurement: self == .groundDistance ? .init() : .init(total: went, distanceFromPin: pin))
+                total: went, launchPosition: place(stroke), finalPosition: place(next),
+                measurement: self == .groundDistance || self == .positions ? .init() : .init(total: went, distanceFromPin: pin))
         }
         return Scorecard.Hole(holeNumber: number, par: hole.par, distance: meters(hole.strokes[0].yards),
-                              grossScore: hole.score, putts: hole.strokes.filter { $0.lie == .green }.count, shots: shots)
+                              grossScore: hole.score, putts: hole.strokes.filter { $0.lie == .green }.count, shots: shots, pinPosition: place(nil))
     }
 
     func scorecards(_ holes: [TrueHole]) -> [Scorecard.Hole] {
@@ -189,10 +205,10 @@ enum SyntheticRounds {
                 let (nx, ny) = (x + went * (dx * cos(off) - dy * sin(off)), y + went * (dy * cos(off) + dx * sin(off)))
                 let after = (nx * nx + ny * ny).squareRoot()
                 if strokes.count > 14 || (putting && (after < 0.35 || left < 0.8)) {
-                    strokes.append(TrueStroke(lie, left, went: left))
+                    strokes.append(TrueStroke(lie, left, went: left, spot: (x, y)))
                     return TrueHole(par: par, strokes: strokes)
                 }
-                strokes.append(TrueStroke(lie, left, went: went))
+                strokes.append(TrueStroke(lie, left, went: went, spot: (x, y)))
                 (x, y) = after < 0.3 ? (0, 0.3) : (nx, ny)
                 lie = putting || after < 12 ? .green : [.fairway, .fairway, .rough, .sand][random.next(4)]
             }

@@ -79,10 +79,11 @@ on shots and strokes in all 17 bins of the "By distance" card:
 If you mean to change a baseline or a bin, change it in the app and in
 `StrokesOracle`.
 
-These rounds are played straight at the pin. GPS-tracked rounds don't say which
-way a ball went, so on real golf the starting distances are estimates.
-`testSidewaysMissesStayClose` holds that error where it is today, and the
-second table on the run's page shows its size.
+Those rounds are played straight at the pin. A second set misses sideways, like
+real golf. With TrackMan's shot positions the app must match it exactly. When a
+hole has no positions, or they don't fit the shots, the app only knows how far
+each ball went and estimates the rest; `testSidewaysMissesStayClose` limits that
+error, and the second table on the run's page shows its size.
 
 To run it by hand: Actions > **Strokes gained** > **Run workflow**, with a seed
 and a number of holes. The results table is on the run's summary page. On a

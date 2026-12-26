@@ -241,6 +241,57 @@ final class StrokesHarnessTests: XCTestCase {
         }
     }
 
+    /// With TrackMan's shot positions there's nothing to estimate: golf that
+    /// misses sideways and runs past matches exactly, in every bin.
+    func testPositionsMakeSidewaysMissesExact() {
+        let holes = SyntheticRounds.wild(holes: holeCount, seed: seed)
+        for baseline in StrokesBaselineLevel.allCases {
+            let report = StrokesGained.analyze([ReportFormat.positions.scorecards(holes)], against: baseline)
+            assertMatches(report, holes, "seed \(seed), vs \(baseline)")
+            XCTAssertEqual(report.measuredHoles, holes.count)
+        }
+    }
+
+    /// Positions that are missing, blank or don't fit the shots are ignored,
+    /// and the hole reads as it would without them.
+    func testBadPositionsFallBackToTheEstimate() {
+        let holes = SyntheticRounds.wild(holes: 180, seed: seed)
+        let estimate = StrokesGained.analyze([ReportFormat.groundDistance.scorecards(holes)])
+        XCTAssertEqual(estimate.measuredHoles, 0)
+        let zero = Scorecard.Position(x: 0, y: 0, z: 0)
+        typealias Break = (Scorecard.Position?) -> Scorecard.Position?
+        let breaks: [(String, Break)] = [
+            ("missing", { _ in nil }), ("blank", { _ in .init(x: nil, y: nil, z: nil) }), ("zeros", { _ in zero }),
+            ("in feet", { $0.map { .init(x: $0.x! * 3.28, y: $0.y! * 3.28, z: $0.z! * 3.28) } }),
+        ]
+        for (name, change) in breaks {
+            let cards = ReportFormat.positions.scorecards(holes).map { hole in
+                Scorecard.Hole(holeNumber: hole.holeNumber, par: hole.par, distance: hole.distance, grossScore: hole.grossScore, putts: hole.putts,
+                               shots: hole.shots!.map {
+                                   .init(shotNumber: $0.shotNumber, club: $0.club, launchLie: $0.launchLie, finalLie: $0.finalLie, total: $0.total,
+                                         launchPosition: change($0.launchPosition), finalPosition: change($0.finalPosition), measurement: $0.measurement)
+                               }, pinPosition: change(hole.pinPosition))
+            }
+            XCTAssertEqual(StrokesGained.analyze([cards]), estimate, name)
+        }
+    }
+
+    /// A ball that finishes in a pond is dropped somewhere else: the next shot
+    /// counts from the drop, not from the water.
+    func testDropIsMeasuredFromWhereItWasPlayed() {
+        let hole = TrueHole(par: 4, strokes: [TrueStroke(.tee, 400), TrueStroke(.fairway, 160, trouble: .water, went: 150),
+                                              TrueStroke(.rough, 60), .putt(9), .putt(2)])
+        let card = ReportFormat.positions.scorecard(hole)
+        var shots = card.shots!
+        let wet = shots[1], start = wet.launchPosition!
+        shots[1] = .init(shotNumber: 2, club: wet.club, launchLie: wet.launchLie, finalLie: "Water", total: wet.total, launchPosition: start,
+                         finalPosition: .init(x: start.x, y: start.y, z: start.z! + wet.total!), measurement: wet.measurement)
+        let report = StrokesGained.analyze([[Scorecard.Hole(holeNumber: 1, par: 4, distance: card.distance, grossScore: card.grossScore,
+                                                             putts: card.putts, shots: shots, pinPosition: card.pinPosition)]])
+        XCTAssertEqual(report.measuredHoles, 1)
+        assertMatches(report, [hole], "drop")
+    }
+
     /// Real shots miss sideways and run past, and GPS-tracked rounds only say
     /// how far each ball went, so where a shot started is an estimate that
     /// comes out a little long. Every hole must still be read, with the total
@@ -313,24 +364,32 @@ final class StrokesHarnessTests: XCTestCase {
         // The same sums on golf that misses sideways, which GPS can't see.
         let wild = SyntheticRounds.wild(holes: max(holeCount, 1800), seed: seed)
         let wildReport = StrokesGained.analyze([format.scorecards(wild)])
+        let placed = StrokesGained.analyze([ReportFormat.positions.scorecards(wild)])
         let wildAnswer = Oracle.answer(wild, handicap: wildReport.baseline.handicap)
         let scale = 18 / Double(wild.count)
         lines += [
             "", "### With shots that miss sideways", "",
-            "GPS-tracked rounds say how far each ball went, not which way, so starting distances are estimates and some shots land in a "
-                + "neighbouring bin. These rows aren't expected to match; they show how far off the card can be, per 18 holes.", "",
-            "| Part | From | Shots, true | Shots, app | Strokes, true | Strokes, app |", "| --- | --- | ---: | ---: | ---: | ---: |",
+            "Per 18 holes. With TrackMan's shot positions the app should match the truth. Without them it only knows how far each ball "
+                + "went, not which way, so starting distances are estimates and some shots land in a neighbouring bin.", "",
+            "| Part | From | Shots, true | With positions | Without | Strokes, true | With positions | Without |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
-        func row(_ part: String, _ from: String, _ truth: Oracle.Tally, _ shots: Int, _ strokes: Double) -> String {
-            let cells = [Double(truth.shots) * scale, Double(shots) * scale].map { String(format: "%.1f", $0) }
-                + [truth.strokes * scale, strokes * scale].map { String(format: "%+.2f", $0) }
+        func row(_ part: String, _ from: String, _ all: [Oracle.Tally]) -> String {
+            let cells = all.map { String(format: "%.1f", Double($0.shots) * scale) } + all.map { String(format: "%+.2f", $0.strokes * scale) }
             return "| \(part) | \(from) | " + cells.joined(separator: " | ") + " |"
         }
-        for gain in wildReport.categories {
-            lines.append(row("**\(gain.category.title)**", "all", wildAnswer.category(gain.category), gain.shots, gain.strokes))
-            for bin in Oracle.bins where bin.category == gain.category {
-                let app = find(bin, in: wildReport)
-                lines.append(row("", bin.label, wildAnswer.bins[bin] ?? .init(), app?.shots ?? 0, app?.strokes ?? 0))
+        for category in StrokeCategory.allCases {
+            let whole = [placed, wildReport].map { report -> Oracle.Tally in
+                let gain = report.categories.first { $0.category == category }
+                return .init(strokes: gain?.strokes ?? 0, shots: gain?.shots ?? 0)
+            }
+            lines.append(row("**\(category.title)**", "all", [wildAnswer.category(category)] + whole))
+            for bin in Oracle.bins where bin.category == category {
+                let apps = [placed, wildReport].map { report -> Oracle.Tally in
+                    let gain = find(bin, in: report)
+                    return .init(strokes: gain?.strokes ?? 0, shots: gain?.shots ?? 0)
+                }
+                lines.append(row("", bin.label, [wildAnswer.bins[bin] ?? .init()] + apps))
             }
         }
         try (lines.joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)

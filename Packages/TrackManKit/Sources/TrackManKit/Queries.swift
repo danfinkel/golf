@@ -2,6 +2,10 @@ import Foundation
 
 /// Queries ported from the Python POC (trackman_scraper.py, course_play.py).
 public enum Queries {
+    /// Everything `courseRoundsWithStrike` asks for, plus where each shot
+    /// started and finished and where the pin was.
+    public static let courseRoundsWithPositions = GraphQLOperation(name: "CourseRounds", query: courseRoundsQuery(measurement: shotMeasurementFields + clubDeliveryFields + strikeFields, positions: true))
+
     /// Course rounds with club delivery and where the ball met the face.
     /// If TrackMan rejects the strike fields, `TrackManAPI` falls back to
     /// `courseRounds`, then to `courseRoundsBasic`.
@@ -20,9 +24,11 @@ public enum Queries {
                                      "launchDirection", "spinAxis", "maxHeight"]
     static let strikeFields = ["impactOffset", "impactHeight"]
 
-    static func courseRoundsQuery(measurement fields: [String]) -> String {
+    static func courseRoundsQuery(measurement fields: [String], positions: Bool = false) -> String {
         // Indented to sit under `measurement {` once the literal strips its 4 spaces.
         let measurement = fields.map { "            " + $0 }.joined(separator: "\n")
+        let pin = positions ? "\n        pinPosition { x y z }" : ""
+        let ends = positions ? "\n          launchPosition { x y z }\n          finalPosition { x y z }" : ""
         return """
     query CourseRounds($skip: Int, $take: Int) {
       me {
@@ -64,14 +70,14 @@ public enum Queries {
             distance
             grossScore
             putts
-            greenInRegulation
+            greenInRegulation\(pin)
             shots {
               shotNumber
               club
               launchLie
               finalLie
               shotResult
-              total
+              total\(ends)
               measurement {
     \(measurement)
               }

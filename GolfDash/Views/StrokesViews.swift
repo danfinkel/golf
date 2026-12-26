@@ -181,6 +181,11 @@ private extension StrokesReport {
                 ? "Handicaps allow for how hard each course plays, and for a typical round running about 3 over a handicap."
                 : "Handicaps come from hole length alone, so they read high on hard courses.")
         }
+        if measuredHoles > 0 {
+            notes.append(measuredHoles == holes
+                ? "Every shot is placed from TrackMan's own positions."
+                : "Shots are placed from TrackMan's own positions on \(measuredHoles) of \(holes) holes, and estimated from how far each ball went on the rest.")
+        }
         if holesWithShots > holes, !skipSummary.isEmpty { notes.append(skipSummary) }
         return notes.joined(separator: " ")
     }

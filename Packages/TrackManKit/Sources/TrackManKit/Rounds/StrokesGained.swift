@@ -64,7 +64,11 @@ public struct SkippedHoles: Sendable, Equatable {
 enum PinDistances {
     /// Distance to the pin where each shot finished, meters; nil if unknown.
     ///
-    /// TrackMan may report the distance where a shot finished or where it
+    /// Measured from TrackMan's shot positions when it sent them. Otherwise
+    /// it comes from distanceFromPin, or is estimated from how far each ball
+    /// went (`backFromCup`).
+    ///
+    /// For distanceFromPin, TrackMan may report the distance where a shot finished or where it
     /// started. Both readings are checked against how far each ball went,
     /// and the one that agrees is used. Without travel distances, a reading
     /// that puts a ball on the green more than `maxPuttYards` out loses to
@@ -73,7 +77,9 @@ enum PinDistances {
     /// putting looks far better than a tour pro's. Failing that, a first
     /// value close to the hole length means "where it started". Gaps are
     /// filled from the start distance and how far the ball went.
-    static func finishes(_ shots: [Scorecard.HoleShot], holeMeters: Double, score: Int? = nil) -> [Double?] {
+    static func finishes(_ shots: [Scorecard.HoleShot], holeMeters: Double, score: Int? = nil,
+                         pin: Scorecard.Position? = nil) -> [Double?] {
+        if let measured = measured(shots, holeMeters: holeMeters, pin: pin) { return measured }
         let reported = shots.map { $0.measurement?.distanceFromPin }
         if reported.allSatisfy({ $0 == nil }) {
             return backFromCup(shots, score: score)
@@ -102,6 +108,39 @@ enum PinDistances {
                 result[index] = abs(start - moved)
             }
             if let end = result[index] { start = end }
+        }
+        return result
+    }
+
+    /// Distances from TrackMan's own positions, or nil when a position is
+    /// missing or they don't fit the rest of the hole. A shot "finishes" where
+    /// the next one is played from, which after a penalty is the drop.
+    static func measured(_ shots: [Scorecard.HoleShot], holeMeters: Double, pin: Scorecard.Position?) -> [Double?]? {
+        guard let first = shots.first, let last = shots.last else { return nil }
+        let holed = Lie.isHoled(last.finalLie)
+        guard let pin = pin ?? (holed ? last.finalPosition : nil) else { return nil }
+
+        // The tee must be about a hole's length from the pin. A dogleg is
+        // shorter in a straight line than on the scorecard.
+        guard let tee = first.launchPosition?.distance(to: pin), tee > holeMeters * 0.5, tee < holeMeters * 1.15 + 10 else { return nil }
+        // A holed ball must be at the pin.
+        if holed, let left = last.finalPosition?.distance(to: pin), left > 3 { return nil }
+        // Each ball must have gone about as far as TrackMan says it did.
+        for shot in shots {
+            guard let went = shot.total, let moved = shot.finalPosition.flatMap({ shot.launchPosition?.distance(to: $0) }) else { continue }
+            if abs(moved - went) > max(5, went * 0.15) { return nil }
+        }
+
+        var result: [Double?] = []
+        for (index, shot) in shots.enumerated() {
+            if index == shots.count - 1, holed {
+                result.append(0)
+                continue
+            }
+            let next = index + 1 < shots.count ? shots[index + 1].launchPosition : nil
+            guard let left = next?.distance(to: pin) ?? shot.finalPosition?.distance(to: pin) else { return nil }
+            // Not in the hole, however close it stopped.
+            result.append(max(left, 0.1))
         }
         return result
     }
@@ -512,6 +551,9 @@ public struct StrokesReport: Sendable, Equatable {
     /// length says, for the golfer; 0 without course handicaps.
     var courseStrokes = 0.0
     var courseAdjusted = false
+    /// Of `holes`, how many were measured from TrackMan's shot positions
+    /// rather than estimated from how far each ball went.
+    public internal(set) var measuredHoles = 0
     public let rounds: Int
     public let holes: Int
     /// Holes that had tracked shots, followed or not. More than `holes` when
@@ -597,7 +639,7 @@ public enum StrokesGained {
             return parsed
         }
 
-        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters, score: score)
+        let finishes = PinDistances.finishes(shots, holeMeters: lengthMeters, score: score, pin: hole.pinPosition)
         // A tracked swing. Its strokes gained waits until the next start is
         // known, so the swings of a hole add up exactly to the score: each one
         // is worth what it started from less what the next is played from.
@@ -625,6 +667,9 @@ public enum StrokesGained {
                 // stroke itself is counted once, from where the ball finished.
                 if let launch = lie(shot.launchLie) { startLie = launch == .penalty ? .rough : launch }
                 else if isPutter(shot.club) { startLie = .green }
+                // A second ball off the tee has the whole hole to play. In a
+                // straight line a dogleg would look shorter.
+                if startLie == .tee { startYards = Units.yards(fromMeters: lengthMeters) }
             }
             let isLast = index == shots.count - 1
             let next = index + 1 < shots.count ? shots[index + 1] : nil
@@ -775,6 +820,7 @@ public enum StrokesGained {
         var byCategory: [StrokeCategory: (strokes: Double, shots: Int)] = [:]
         var holesCounted = 0
         var holesWithShots = 0
+        var measuredHoles = 0
         var skipCounts: [SkipReason: Int] = [:]
         var unknownLies: [String: Int] = [:]
         var guessedLies = 0
@@ -816,6 +862,8 @@ public enum StrokesGained {
                 let result = (steps: steps, firstPuttFeet: firstPuttFeet, putts: holePutts)
                 countedHere = true
                 holesCounted += 1
+                let ordered = (hole.shots ?? []).sorted { ($0.shotNumber ?? 0) < ($1.shotNumber ?? 0) }
+                if PinDistances.measured(ordered, holeMeters: length, pin: hole.pinPosition) != nil { measuredHoles += 1 }
                 let teeYards = Units.yards(fromMeters: length)
                 let holeStart = StrokesBaseline.holeStart(par: par, yards: teeYards, handicap: handicap)
                 totalGained += holeStart - Double(score)
@@ -887,6 +935,7 @@ public enum StrokesGained {
             distances: distances
         )
         result.courseStrokes = courseStrokes
+        result.measuredHoles = measuredHoles
         result.courseAdjusted = courseAdjusted
         return result
     }

@@ -29,9 +29,12 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
         public let putts: Int?
         public let greenInRegulation: Bool?
         public let shots: [HoleShot]?
+        /// Where the pin was, when TrackMan sent it.
+        public let pinPosition: Position?
 
         public init(holeNumber: Int?, par: Int?, strokeIndex: Int? = nil, distance: Double? = nil,
-                    grossScore: Int?, putts: Int? = nil, greenInRegulation: Bool? = nil, shots: [HoleShot]? = nil) {
+                    grossScore: Int?, putts: Int? = nil, greenInRegulation: Bool? = nil, shots: [HoleShot]? = nil,
+                    pinPosition: Position? = nil) {
             self.holeNumber = holeNumber
             self.par = par
             self.strokeIndex = strokeIndex
@@ -40,6 +43,27 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
             self.putts = putts
             self.greenInRegulation = greenInRegulation
             self.shots = shots
+            self.pinPosition = pinPosition
+        }
+    }
+
+    /// A spot on a course, meters. Which axis is height isn't documented, so
+    /// use positions only for the distance between them.
+    public struct Position: Codable, Sendable, Equatable {
+        public let x: Double?
+        public let y: Double?
+        public let z: Double?
+
+        public init(x: Double?, y: Double?, z: Double?) {
+            self.x = x
+            self.y = y
+            self.z = z
+        }
+
+        /// Meters in a straight line; nil when either spot is incomplete.
+        func distance(to other: Position) -> Double? {
+            guard let x, let y, let z, let ox = other.x, let oy = other.y, let oz = other.z else { return nil }
+            return ((x - ox) * (x - ox) + (y - oy) * (y - oy) + (z - oz) * (z - oz)).squareRoot()
         }
     }
 
@@ -51,6 +75,10 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
         public let finalLie: String?
         public let shotResult: String?
         public let total: Double?
+        /// Where the ball was hit from and where it stopped, when TrackMan
+        /// sent them. After a penalty the next shot starts from the drop.
+        public let launchPosition: Position?
+        public let finalPosition: Position?
         public let measurement: Measurement?
 
         public struct Measurement: Codable, Sendable, Equatable {
@@ -114,13 +142,16 @@ public struct Scorecard: Decodable, Sendable, Identifiable, Equatable {
         }
 
         public init(shotNumber: Int?, club: String?, launchLie: String? = nil, finalLie: String? = nil,
-                    shotResult: String? = nil, total: Double? = nil, measurement: Measurement? = nil) {
+                    shotResult: String? = nil, total: Double? = nil,
+                    launchPosition: Position? = nil, finalPosition: Position? = nil, measurement: Measurement? = nil) {
             self.shotNumber = shotNumber
             self.club = club
             self.launchLie = launchLie
             self.finalLie = finalLie
             self.shotResult = shotResult
             self.total = total
+            self.launchPosition = launchPosition
+            self.finalPosition = finalPosition
             self.measurement = measurement
         }
     }
@@ -300,10 +331,10 @@ public struct TrackManAPI: Sendable {
     /// The same, also saying why TrackMan rejected the club fields, if it did.
     public func scorecardsReportingClubFields(skip: Int, take: Int) async throws -> (cards: [Scorecard], clubFieldsRejection: String?) {
         let variables: [String: any Sendable] = ["skip": skip, "take": take]
-        // Richest first: strike location and club data, then club data
-        // alone, then the plain rounds. Each drop costs one request, only
+        // Richest first: shot positions, strike location and club data, then
+        // without positions, then club data alone, then the plain rounds. Each drop costs one request, only
         // when TrackMan rejects a field.
-        let attempts = [Queries.courseRoundsWithStrike, Queries.courseRounds, Queries.courseRoundsBasic]
+        let attempts = [Queries.courseRoundsWithPositions, Queries.courseRoundsWithStrike, Queries.courseRounds, Queries.courseRoundsBasic]
         var firstError: APIError?
         var latestRejection: APIError?
         for (index, operation) in attempts.enumerated() {
