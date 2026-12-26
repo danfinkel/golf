@@ -64,15 +64,31 @@ final class APITests: XCTestCase {
         XCTAssertTrue((body["query"] as? String ?? "").contains("impactOffset"))
     }
 
+    func testScorecardsAskForShotPositions() async throws {
+        let json = #"{"data":{"me":{"scorecards":[{"id":"r1","holes":[{"holeNumber":1,"pinPosition":{"x":1,"y":2,"z":300},"shots":[{"shotNumber":1,"launchPosition":{"x":1,"y":2,"z":0},"finalPosition":null}]}]}]}}}"#
+        let (api, transport) = makeAPI([(200, json)], tokens: valid)
+        let rounds = try await api.scorecards(skip: 0, take: 50)
+        let hole = try XCTUnwrap(rounds[0].holes?[0])
+        let shot = try XCTUnwrap(hole.shots?[0])
+        XCTAssertEqual(try XCTUnwrap(shot.launchPosition).distance(to: try XCTUnwrap(hole.pinPosition)), 300)
+        XCTAssertNil(shot.finalPosition)
+        let body = try JSONSerialization.jsonObject(with: transport.recorded[0].httpBody!) as! [String: Any]
+        XCTAssertTrue((body["query"] as? String ?? "").contains("finalPosition { x y z }"))
+        // Kept when the scorecard is stored on the phone.
+        let stored = try JSONDecoder().decode(Scorecard.Hole.self, from: JSONEncoder().encode(hole))
+        XCTAssertEqual(stored, hole)
+    }
+
     func testScorecardsKeepClubFieldsWhenOnlyStrikeIsRejected() async throws {
+        let positionsRejected = #"{"errors":[{"message":"The field `pinPosition` does not exist on the type `ScorecardHole`."}]}"#
         let rejected = #"{"errors":[{"message":"The field `impactOffset` does not exist on the type `Measurement`."}]}"#
         let ok = #"{"data":{"me":{"scorecards":[{"id":"r1"}]}}}"#
-        let (api, transport) = makeAPI([(200, rejected), (200, ok)], tokens: valid)
+        let (api, transport) = makeAPI([(200, positionsRejected), (200, rejected), (200, ok)], tokens: valid)
         let page = try await api.scorecardsReportingClubFields(skip: 0, take: 50)
         XCTAssertEqual(page.cards.map(\.id), ["r1"])
         XCTAssertNil(page.clubFieldsRejection)
-        XCTAssertEqual(transport.recorded.count, 2)
-        let retry = try JSONSerialization.jsonObject(with: transport.recorded[1].httpBody!) as! [String: Any]
+        XCTAssertEqual(transport.recorded.count, 3)
+        let retry = try JSONSerialization.jsonObject(with: transport.recorded[2].httpBody!) as! [String: Any]
         let query = retry["query"] as? String ?? ""
         XCTAssertFalse(query.contains("impactOffset"))
         XCTAssertTrue(query.contains("clubPath"))
@@ -82,12 +98,12 @@ final class APITests: XCTestCase {
         let strikeRejected = #"{"errors":[{"message":"The field `impactOffset` does not exist on the type `Measurement`."}]}"#
         let rejected = #"{"errors":[{"message":"The field `clubPath` does not exist on the type `Measurement`."}]}"#
         let ok = #"{"data":{"me":{"scorecards":[{"id":"r1"}]}}}"#
-        let (api, transport) = makeAPI([(200, strikeRejected), (200, rejected), (200, ok)], tokens: valid)
+        let (api, transport) = makeAPI([(200, strikeRejected), (200, strikeRejected), (200, rejected), (200, ok)], tokens: valid)
         let page = try await api.scorecardsReportingClubFields(skip: 0, take: 50)
         XCTAssertEqual(page.cards.map(\.id), ["r1"])
         XCTAssertEqual(page.clubFieldsRejection, "The field `clubPath` does not exist on the type `Measurement`.")
-        XCTAssertEqual(transport.recorded.count, 3)
-        let retry = try JSONSerialization.jsonObject(with: transport.recorded[2].httpBody!) as! [String: Any]
+        XCTAssertEqual(transport.recorded.count, 4)
+        let retry = try JSONSerialization.jsonObject(with: transport.recorded[3].httpBody!) as! [String: Any]
         let query = retry["query"] as? String ?? ""
         XCTAssertFalse(query.contains("clubPath"))
         XCTAssertTrue(query.contains("distanceFromPin"))

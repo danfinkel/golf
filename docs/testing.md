@@ -10,6 +10,7 @@ process catches that on the pull request instead.
 | --- | --- | --- |
 | **Database migration and RLS tests** (`checks.yml`) | GitHub, Linux | Migrations apply; row-level security holds |
 | **iOS build and acceptance tests** (`mac-checks.yml`) | GitHub, macOS | TrackManKit's unit tests pass, the app compiles for iOS, data saved by an older version still opens (`GolfDashTests`), and a fresh install can be walked through on a simulator without crashing |
+| **Strokes gained harness** (`strokes-gained.yml`) | GitHub, macOS | "Where you lose strokes" gives the right answer in every distance bin. Only runs when TrackManKit changes |
 | **Post screenshots on the PR** (`mac-checks.yml`) | GitHub, Linux | Posts one comment on the PR with a screenshot of every step, updated on each push |
 
 The acceptance test (`GolfDashUITests/AcceptanceTests.swift`) does what a
@@ -61,6 +62,32 @@ simulator selected. Or from Terminal:
 xcodebuild test -project GolfDash.xcodeproj -scheme GolfDash \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 ```
+
+## Strokes gained harness
+
+`StrokesHarnessTests` checks "Where you lose strokes" on made-up rounds where
+every stroke is known. `StrokesOracle` works out the answer separately, with
+its own copy of the baseline tables and distance bins, and the two must agree
+on shots and strokes in all 17 bins of the "By distance" card:
+
+- one shot from both ends and the middle of each bin, from every lie, against
+  all 7 baselines, in each way TrackMan can report a hole;
+- a planted leak: 12 duffed shots from one bin must cost exactly 12 strokes
+  there and nothing anywhere else;
+- random rounds with duffs, chip-ins, water and unlisted drops.
+
+If you mean to change a baseline or a bin, change it in the app and in
+`StrokesOracle`.
+
+Those rounds are played straight at the pin. A second set misses sideways, like
+real golf. With TrackMan's shot positions the app must match it exactly. When a
+hole has no positions, or they don't fit the shots, the app only knows how far
+each ball went and estimates the rest; `testSidewaysMissesStayClose` limits that
+error, and the second table on the run's page shows its size.
+
+To run it by hand: Actions > **Strokes gained** > **Run workflow**, with a seed
+and a number of holes. The results table is on the run's summary page. On a
+Mac: `cd Packages/TrackManKit && swift test --filter StrokesHarness`.
 
 ## App Store screenshots
 
