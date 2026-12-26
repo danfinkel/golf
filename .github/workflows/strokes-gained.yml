@@ -1,0 +1,51 @@
+name: Strokes gained
+
+# Checks the "Where you lose strokes" numbers on made-up rounds whose answer is
+# known, down to each distance bin, and shows the results as a table on the
+# run's page. Runs on pull requests that touch TrackManKit, or by hand from the
+# Actions tab with other random rounds. See docs/testing.md.
+
+on:
+  pull_request:
+    paths:
+      - Packages/TrackManKit/**
+      - .github/workflows/strokes-gained.yml
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed for the random rounds (a failure names the seed to repeat)
+        default: "2026"
+      holes:
+        description: How many random holes
+        default: "1800"
+
+concurrency:
+  group: strokes-gained-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    name: Strokes gained harness
+    # macOS because TrackManKit needs Apple's CryptoKit and Security to build.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the harness
+        working-directory: Packages/TrackManKit
+        env:
+          STROKES_SEED: ${{ inputs.seed }}
+          STROKES_HOLES: ${{ inputs.holes }}
+          STROKES_REPORT: ${{ runner.temp }}/strokes.md
+        run: swift test --filter 'StrokesHarnessTests|StrokesGainedTests'
+
+      - name: Show the results
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/strokes.md" ]; then
+            cat "$RUNNER_TEMP/strokes.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
