@@ -174,10 +174,34 @@ enum OnDeviceAI {
     /// True when the conversation has outgrown the model's context window,
     /// so it should start a fresh session from a recap.
     static func isContextFull(_ error: Error) -> Bool {
+        #if compiler(>=6.4) && canImport(FoundationModels)
+        // Apps built with Xcode 27 get this error on iOS 27, not GenerationError.
+        if #available(iOS 27, *), let error = error as? LanguageModelError,
+           case .contextSizeExceeded = error {
+            return true
+        }
+        #endif
         #if canImport(FoundationModels)
         if #available(iOS 26, *), let error = error as? LanguageModelSession.GenerationError,
            case .exceededContextWindowSize = error {
             return true
+        }
+        #endif
+        return false
+    }
+
+    /// True when the model refused the question, or its safety filter did.
+    static func isDeclined(_ error: Error) -> Bool {
+        #if compiler(>=6.4) && canImport(FoundationModels)
+        if #available(iOS 27, *), let error = error as? LanguageModelError {
+            if case .guardrailViolation = error { return true }
+            if case .refusal = error { return true }
+        }
+        #endif
+        #if canImport(FoundationModels)
+        if #available(iOS 26, *), let error = error as? LanguageModelSession.GenerationError {
+            if case .guardrailViolation = error { return true }
+            if case .refusal = error { return true }
         }
         #endif
         return false

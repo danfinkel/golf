@@ -324,7 +324,7 @@ struct SettingsView: View {
         } footer: {
             Text(CoachProvider.offered.count > 1
                  ? "Which AI answers questions on a round's or session's page. Both are free."
-                 : "Answers questions on a round's or session's page.")
+                 : "Answers questions on a round's or session's page. The coach is an AI and can get things wrong.")
         }
     }
 

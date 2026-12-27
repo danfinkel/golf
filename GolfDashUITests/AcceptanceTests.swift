@@ -273,6 +273,12 @@ final class AcceptanceTests: XCTestCase {
         settle()
         assertRunning(after: "opening Settings")
         snapshot("Settings")
+        // People must be told that the coach is an AI.
+        let coachNote = labelled("The coach is an AI")
+        for _ in 0..<6 where !(coachNote.exists && coachNote.isHittable) { app.swipeUp() }
+        XCTAssertTrue(coachNote.waitForExistence(timeout: 5), "Settings doesn't say the coach is an AI")
+        settle()
+        snapshot("Settings, Ask the coach")
         // The App Store requires the privacy policy and a contact in the app.
         let contact = labelled("Email us")
         for _ in 0..<8 where !(contact.exists && contact.isHittable) { app.swipeUp() }

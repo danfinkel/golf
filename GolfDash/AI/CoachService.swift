@@ -88,6 +88,8 @@ struct CoachMessage: Codable, Equatable, Identifiable {
     let role: Role
     let content: String
     var id = UUID()
+    /// Shown under an answer, such as what the coach looked up for it.
+    var note: String?
 
     enum CodingKeys: String, CodingKey { case role, content }
 }
@@ -99,6 +101,7 @@ enum CoachService {
     struct Reply: Decodable {
         let answer: String
         let questionsLeftToday: Int?
+        var note: String?
     }
 
     enum Failure: LocalizedError {
@@ -130,12 +133,13 @@ enum CoachService {
     }
 
     /// Asks `provider`. `context` is the full summary; `compactContext` is
-    /// the shorter one for the on-device model.
+    /// the shorter one for the on-device model. `data` is what that model may
+    /// look up; Gemini gets the summary only.
     static func ask(provider: CoachProvider, client: SupabaseClient?, subject: String, context: String,
-                    compactContext: String, messages: [CoachMessage]) async throws -> Reply {
+                    compactContext: String, data: CoachData?, messages: [CoachMessage]) async throws -> Reply {
         if provider == .onDevice {
-            let answer = try await OnDeviceAI.askCoach(context: compactContext, messages: messages)
-            return Reply(answer: answer, questionsLeftToday: nil)
+            let answer = try await OnDeviceAI.askCoach(context: compactContext, data: data, messages: messages)
+            return Reply(answer: answer.text, questionsLeftToday: nil, note: CoachData.note(for: answer.lookedUp))
         }
         // Nothing goes to a third-party AI without the player's permission.
         if provider.needsConsent && !GeminiConsent.isGranted { throw Failure.needsConsent }
