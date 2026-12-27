@@ -7,9 +7,11 @@ One HTML file and one stylesheet, with no build step. To look at it, run
 
 `.github/workflows/site.yml` publishes this folder to GitHub Pages whenever it
 changes on `main`. Turn it on once: **Settings > Pages > Source > GitHub
-Actions**. The page is then at https://danfinkel.github.io/golf/.
+Actions**. The page is at https://d-plane.com.
 
-## Adding a domain
+## The domain
+
+d-plane.com is registered at Cloudflare. To connect it, or to move to another one:
 
 1. In **Settings > Pages > Custom domain**, enter the domain and save. Do this
    before the DNS step, so nobody else can claim it.
@@ -25,7 +27,7 @@ Actions**. The page is then at https://danfinkel.github.io/golf/.
 
    On Cloudflare, set each one to **DNS only**.
 3. When GitHub offers it (up to a day), tick **Enforce HTTPS**.
-4. Change the three full addresses at the top of `index.html`.
+4. For another domain, change the three full addresses at the top of `index.html`.
 5. In App Store Connect, set the Marketing URL to the domain.
 
 The old address redirects to the domain by itself.
