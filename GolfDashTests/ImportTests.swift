@@ -39,6 +39,14 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(try count(StoredHandicap.self), 3)
     }
 
+    func testGarminSessionIsStored() throws {
+        let result = CSVImporter.read([ImportExamples.garmin], options: ImportOptions(dayFirst: false))
+        let summary = try sync.importFiles(result, context: context)
+        XCTAssertEqual(summary, .init(sessions: 1, shots: 8, rounds: 0, handicaps: 0, alreadyHere: 0))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredActivity>()).map(\.strokeCount), [8])
+        XCTAssertEqual(try count(StoredShot.self), 8)
+    }
+
     func testHolesImportedAfterRoundsFillThemIn() throws {
         _ = try sync.importFiles(CSVImporter.read([ImportExamples.files[1]]), context: context)
         _ = try sync.importFiles(CSVImporter.read([ImportExamples.files[2]]), context: context)
