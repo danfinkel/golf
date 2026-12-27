@@ -25,7 +25,7 @@ final class MigrationTests: XCTestCase {
             try context.save()
         }
 
-        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
         let container = try ModelContainer(for: schema, migrationPlan: AppMigrationPlan.self,
                                            configurations: ModelConfiguration(schema: schema, url: url))
         let context = ModelContext(container)
@@ -40,5 +40,32 @@ final class MigrationTests: XCTestCase {
         XCTAssertNil(sessions.first?.roundID)
         XCTAssertTrue(try context.fetch(FetchDescriptor<StoredTargetPractice>()).isEmpty)
         XCTAssertEqual(try context.fetch(FetchDescriptor<StoredRoutine>()).map(\.name), ["Wedges"])
+        XCTAssertTrue(try context.fetch(FetchDescriptor<StoredStar>()).isEmpty)
+    }
+
+    /// What's on phones today, before stars.
+    func testVersion3StoreOpensAndTakesStars() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("test.store")
+
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: AppSchemaV3.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            context.insert(StoredRound(id: "r1", date: Date(timeIntervalSince1970: 1_700_000_000)))
+            context.insert(StoredRoutine(name: "Wedges", drills: []))
+            try context.save()
+        }
+
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
+        let container = try ModelContainer(for: schema, migrationPlan: AppMigrationPlan.self,
+                                           configurations: ModelConfiguration(schema: schema, url: url))
+        let context = ModelContext(container)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredRound>()).map(\.id), ["r1"])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredRoutine>()).map(\.name), ["Wedges"])
+        try StoredStar.toggle("r1", in: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredStar>()).itemIDs, ["r1"])
     }
 }

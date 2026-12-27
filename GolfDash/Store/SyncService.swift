@@ -119,6 +119,10 @@ final class SyncService: ObservableObject {
             for entered in (try? context.fetch(FetchDescriptor<StoredTargetPractice>())) ?? [] where entered.activityID.hasPrefix(prefix) {
                 context.delete(entered)
             }
+            // Its rounds are new ones too, so stars on the old ones go.
+            for star in (try? context.fetch(FetchDescriptor<StoredStar>())) ?? [] where star.itemID.hasPrefix(prefix) {
+                context.delete(star)
+            }
             let demo = DemoData()
             for card in demo.scorecards {
                 guard let date = card.date else { continue }
@@ -307,7 +311,7 @@ final class SyncService: ObservableObject {
 
     /// After switching from files to TrackMan, drops imported rounds and
     /// sessions that the sync has now downloaded too. A feed post made from
-    /// the imported copy stays with the round. A session that a routine was
+    /// the imported copy, and its star, stay with the round. A session that a routine was
     /// graded from is kept, since the grade points at its shots.
     private func removeImportedCopies(context: ModelContext) throws {
         let rounds = try context.fetch(FetchDescriptor<StoredRound>())
@@ -316,6 +320,7 @@ final class SyncService: ObservableObject {
                 !CSVImporter.isImported($0.id) && $0.isSameRound(date: copy.date, course: copy.courseName, score: copy.grossScore)
             }) else { continue }
             original.sharedPostID = original.sharedPostID ?? copy.sharedPostID
+            try StoredStar.move(from: copy.id, to: original.id, in: context)
             context.delete(copy)
         }
         let sessions = try context.fetch(FetchDescriptor<StoredActivity>())
@@ -326,6 +331,7 @@ final class SyncService: ObservableObject {
             }) else { continue }
             original.sharedPostID = original.sharedPostID ?? copy.sharedPostID
             let copyID = copy.id
+            try StoredStar.move(from: copyID, to: original.id, in: context)
             for shot in try context.fetch(FetchDescriptor<StoredShot>(predicate: #Predicate { $0.activityID == copyID })) {
                 context.delete(shot)
             }

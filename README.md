@@ -85,6 +85,10 @@ that round, the strike spread when TrackMan recorded strikes, and every
 hole. A hole shows a map of its shots, and each shot opens its ball flight
 and club delivery. Share puts a round on the feed.
 
+Star a round from its page, or swipe right on it in the list, then switch the
+list from All to **Starred**. Practice sessions work the same way. Stars are
+private, and a full resync or signing in again keeps them.
+
 ### Practice: how did my session go
 
 - **Next range session**: the routine you're working on, its drill count
@@ -392,7 +396,7 @@ excludes TrackMan token files.
 ### On-device data
 
 SwiftData's schema is versioned (`GolfDash/Store/AppSchema.swift`), frozen
-at version 1. Routines and graded runs exist only on the phone, so a model
+at version 1. Routines, graded runs and stars exist only on the phone, so a model
 change needs a new schema version and a migration stage; the file's
 comment lists the steps. `GolfDash/PrivacyInfo.xcprivacy` declares the
 data the Feed collects and the `UserDefaults` use.

@@ -22,6 +22,8 @@ struct RoundsView: View {
 struct RoundsListView: View {
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
+    @Query private var stars: [StoredStar]
+    @State private var starredOnly = false
 
     private var rounds: [StoredRound] { allRounds.filter(\.isFinished) }
 
@@ -35,7 +37,7 @@ struct RoundsListView: View {
     }
 
     /// Rounds grouped by month, newest month first.
-    private var months: [MonthGroup] {
+    private func months(of rounds: [StoredRound]) -> [MonthGroup] {
         let calendar = Calendar.current
         let grouped = Dictionary(grouping: rounds) { calendar.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
         return grouped.keys.sorted(by: >).map { MonthGroup(month: $0, rounds: grouped[$0] ?? []) }
@@ -43,6 +45,8 @@ struct RoundsListView: View {
 
     var body: some View {
             let handicapStatuses = HandicapRounds.statuses(rounds: rounds, history: history)
+            let starred = stars.itemIDs
+            let months = self.months(of: starredOnly ? rounds.filter { starred.contains($0.id) } : rounds)
             List {
                 Section {
                     TileGrid {
@@ -61,19 +65,31 @@ struct RoundsListView: View {
                 if rounds.isEmpty {
                     NoDataHint(trackMan: "No finished rounds yet. Rounds count when TrackMan marks them complete or when you play a full 9 or 18.",
                                files: "No finished rounds yet. Import a CSV of your rounds or holes. Rounds count when you play a full 9 or 18.")
+                } else {
+                    // The averages above are always every round's.
+                    Section {
+                        StarFilterPicker(starredOnly: $starredOnly)
+                    }
+                    if months.isEmpty {
+                        Text("No starred rounds yet. Swipe right on a round, or open it and tap the star.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 ForEach(months) { group in
                     Section(group.month.formatted(.dateTime.month(.wide).year())) {
                         ForEach(group.rounds) { round in
-                            NavigationLink {
-                                RoundDetailView(round: round)
-                            } label: {
-                                RoundRow(round: round, handicapStatus: handicapStatuses[round.id])
+                            // By value, so taking a star off on the round's
+                            // page doesn't close it when its row leaves the list.
+                            NavigationLink(value: round) {
+                                RoundRow(round: round, handicapStatus: handicapStatuses[round.id],
+                                         isStarred: starred.contains(round.id))
                             }
+                            .starSwipe(round.id, isStarred: starred.contains(round.id))
                         }
                     }
                 }
             }
+            .navigationDestination(for: StoredRound.self) { RoundDetailView(round: $0) }
             .scrollContentBackground(.hidden)
             .background(Theme.ground.ignoresSafeArea())
             .navigationTitle("Rounds")
@@ -89,11 +105,15 @@ struct RoundRow: View {
     let round: StoredRound
     /// Whether the round counts toward the current handicap; nil when that isn't known.
     var handicapStatus: HandicapRounds.Status? = nil
+    var isStarred = false
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(ActivityKind.round.glyph) \(round.courseName ?? "Course round")").foregroundStyle(Theme.ink)
+                HStack(spacing: 5) {
+                    Text("\(ActivityKind.round.glyph) \(round.courseName ?? "Course round")").foregroundStyle(Theme.ink)
+                    if isStarred { StarMark() }
+                }
                 Text([round.date.formatted(.dateTime.weekday().month().day()), round.holesPlayed.map { "\($0) holes" },
                       round.yardageLabel, round.teeName.map { "\($0) tees" }]
                     .compactMap { $0 }.joined(separator: " · "))
@@ -223,6 +243,9 @@ struct RoundDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if round.isFinished {
+                ToolbarItem(placement: .topBarTrailing) {
+                    StarButton(itemID: round.id)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareToFeedButton(subject: .round(round))
                 }
@@ -504,6 +527,7 @@ struct DayDetailView: View {
     /// Every round and the handicap history, to tell whether this day's rounds count.
     @Query(sort: \StoredRound.date) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
+    @Query private var stars: [StoredStar]
     @State private var showDeepDive = false
 
     init(day: Date) {
@@ -521,6 +545,7 @@ struct DayDetailView: View {
     private var clubs: [ClubLine] { ClubMetrics.lines(shots.map(\.sample)) }
 
     var body: some View {
+        let starred = stars.itemIDs
         List {
             Section {
                 TileGrid {
@@ -538,7 +563,8 @@ struct DayDetailView: View {
                         NavigationLink {
                             RoundDetailView(round: round)
                         } label: {
-                            RoundRow(round: round, handicapStatus: handicapStatuses[round.id])
+                            RoundRow(round: round, handicapStatus: handicapStatuses[round.id],
+                                     isStarred: starred.contains(round.id))
                         }
                     }
                 }
@@ -549,7 +575,7 @@ struct DayDetailView: View {
                         // Every session opens, even before its shots sync:
                         // its page says so and can refresh in place.
                         NavigationLink(value: PracticeSessionRoute(activityID: session.id)) {
-                            SessionRowLabel(session: session)
+                            SessionRowLabel(session: session, isStarred: starred.contains(session.id))
                         }
                     }
                 }
@@ -598,11 +624,15 @@ struct DayDetailView: View {
 /// A practice session's kind, time and shot count.
 struct SessionRowLabel: View {
     let session: StoredActivity
+    var isStarred = false
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(ActivityKind.practice.glyph) \(session.label)")
+                HStack(spacing: 5) {
+                    Text("\(ActivityKind.practice.glyph) \(session.label)")
+                    if isStarred { StarMark() }
+                }
                 Text(session.date, format: .dateTime.hour().minute())
                     .font(.footnote).foregroundStyle(.secondary)
             }
