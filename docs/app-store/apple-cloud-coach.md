@@ -23,6 +23,9 @@ request that has only one:
    turn it on there.
 4. Set the "Last updated" date in `docs/privacy-policy.md` to the day you merge.
 
+The promotion page (`site/index.html`) changes in the same pull request, so it
+may go live before the app update does.
+
 ## After merging
 
 1. Try the TestFlight build on an iPhone with iOS 27; it doesn't run on a
