@@ -479,13 +479,23 @@ final class AcceptanceTests: XCTestCase {
     private func answerBirthday(month: String, year: String) {
         let monthField = app.textFields["Month (1 to 12)"]
         XCTAssertTrue(monthField.waitForExistence(timeout: 10), "The Feed doesn't ask for a birthday")
-        monthField.tap()
-        monthField.typeText(month)
+        type(month, into: monthField)
         let yearField = app.textFields["Year (4 digits)"]
-        yearField.tap()
-        yearField.typeText(year)
+        type(year, into: yearField)
         app.buttons["Continue"].firstMatch.tap()
         settle()
+    }
+
+    /// Taps a field and types once it has the keyboard. On a slow runner the
+    /// first tap can land while the screen is still moving, so it taps again.
+    private func type(_ text: String, into field: XCUIElement) {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<3 {
+            field.tap()
+            let ready = XCTNSPredicateExpectation(predicate: focused, object: field)
+            if XCTWaiter().wait(for: [ready], timeout: 5) == .completed { break }
+        }
+        field.typeText(text)
     }
 
     /// Anything on screen whose label contains `text`.
