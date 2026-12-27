@@ -264,8 +264,8 @@ final class AcceptanceTests: XCTestCase {
         let pattern = app.buttons["Shot pattern"].firstMatch
         XCTAssertTrue(pattern.waitForExistence(timeout: 5), "The hole map can't switch to the shot pattern")
         pattern.tap()
-        let result = labelled("percent finish on the fairway")
-        XCTAssertTrue(result.waitForExistence(timeout: 10), "The tee shot pattern shows no fairway percentage")
+        let teePattern = labelled("percent finish on the fairway")
+        XCTAssertTrue(teePattern.waitForExistence(timeout: 10), "The tee shot pattern shows no fairway percentage")
         settle()
         assertRunning(after: "opening the shot pattern")
         snapshot("Shot pattern, tee shot")
