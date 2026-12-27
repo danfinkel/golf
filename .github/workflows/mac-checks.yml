@@ -145,9 +145,8 @@ jobs:
             build/xcodebuild.log
           if-no-files-found: ignore
 
-  # Xcode Cloud ships with the newest Xcode, and the coach on Apple's cloud
-  # model only compiles there, so build with it too. No tests: the job above
-  # runs them.
+  # Xcode Cloud ships with the newest Xcode, and code for iOS 27 only compiles
+  # there, so build with it too. No tests: the job above runs them.
   xcode27:
     name: Build with Xcode 27
     runs-on: xcode-27

@@ -56,7 +56,7 @@ enum CoachProvider: String, CaseIterable, Identifiable {
         switch self {
         case .onDevice where AppleCloudCoach.isOffered:
             return AppleCloudCoach.isSwitchedOn
-                ? "Your question and this summary go to Apple's cloud model, which Apple says it can't see or keep. This iPhone answers when you're offline or over Apple's daily limit."
+                ? "Your question, this summary and anything the coach looks up go to Apple's cloud model. Apple says it can't see them and doesn't keep them. This iPhone answers when you're offline or over Apple's daily limit."
                 : "Runs on this iPhone. Free and private: nothing leaves your phone."
         case .onDevice:
             return "Apple Intelligence. Free and private: nothing leaves your phone. Needs iOS 26."
@@ -93,7 +93,8 @@ struct CoachMessage: Codable, Equatable, Identifiable {
     let role: Role
     let content: String
     var id = UUID()
-    /// Shown under an answer, such as why the iPhone's model gave it.
+    /// Shown under an answer: why the iPhone's model gave it, or what the
+    /// coach looked up.
     var note: String?
 
     enum CodingKeys: String, CodingKey { case role, content }
@@ -138,18 +139,20 @@ enum CoachService {
     }
 
     /// Asks `provider`. `context` is the full summary; `compactContext` is
-    /// the shorter one for the model on the iPhone.
+    /// the shorter one for the model on the iPhone. `data` is what Apple's
+    /// models may look up; Gemini gets the summary only.
     static func ask(provider: CoachProvider, client: SupabaseClient?, subject: String, context: String,
-                    compactContext: String, messages: [CoachMessage]) async throws -> Reply {
+                    compactContext: String, data: CoachData?, messages: [CoachMessage]) async throws -> Reply {
         if provider == .onDevice {
-            switch try await AppleCloudCoach.ask(context: context, messages: messages) {
+            switch try await AppleCloudCoach.ask(context: context, data: data, messages: messages) {
             case .answer(let answer):
-                return Reply(answer: answer, questionsLeftToday: nil)
+                return Reply(answer: answer.text, questionsLeftToday: nil, note: CoachData.note(for: answer.lookedUp))
             case .declined:
                 throw Failure.server("The coach wouldn't answer that one. Try rephrasing.")
             case .useOnDevice(let reason):
-                let answer = try await OnDeviceAI.askCoach(context: compactContext, messages: messages)
-                return Reply(answer: answer, questionsLeftToday: nil, note: reason)
+                let answer = try await OnDeviceAI.askCoach(context: compactContext, data: data, messages: messages)
+                let notes = [reason, CoachData.note(for: answer.lookedUp)].compactMap { $0 }
+                return Reply(answer: answer.text, questionsLeftToday: nil, note: notes.isEmpty ? nil : notes.joined(separator: "\n"))
             }
         }
         // Nothing goes to a third-party AI without the player's permission.
