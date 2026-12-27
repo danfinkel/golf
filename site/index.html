@@ -1,139 +1,171 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>D-Plane</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="D-Plane turns your TrackMan sessions and rounds into simple dashboards on your iPhone.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap">
-<style>
-/* Layout: green hero band with wordmark + phone, then a two-column feature grid, then a privacy strip and footer */
-:root{
-  --ground:#eef3ee; --card:#ffffff; --ink:#13271c; --muted:#56695d; --pine:#1f5a3c; --pine-deep:#103322; --fairway:#7fb08f; --flag:#e0b23a; --line:#d4e0d7; --on-pine:#f4f8f5;
-  --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"Inter",system-ui,-apple-system,sans-serif;
-}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ground:#0f1a14;--card:#17261d;--ink:#e6efe9;--muted:#9fb3a6;--pine:#6fbf8e;--line:#25392c;--flag:#f2c94c;color-scheme:dark}}
-:root[data-theme="dark"]{--ground:#0f1a14;--card:#17261d;--ink:#e6efe9;--muted:#9fb3a6;--pine:#6fbf8e;--line:#25392c;--flag:#f2c94c;color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6}
-.in{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.hero{background:linear-gradient(180deg,#23663f,#103322);color:#f4f8f5;margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 56px);padding-bottom:0;overflow:hidden}
-.hero .in{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px;align-items:end}
-@media (max-width:800px){.hero .in{grid-template-columns:minmax(0,1fr)}}
-.brand{display:flex;align-items:center;gap:14px;margin-bottom:36px}
-.brand svg{width:52px;height:52px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-.brand span{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.04em;text-transform:uppercase}
-h1{font-family:var(--display);font-weight:800;font-size:clamp(52px,9vw,104px);line-height:.9;margin:0 0 22px;letter-spacing:-.005em;text-wrap:balance}
-h1 em{font-style:normal;color:#f2c94c}
-.lede{font-size:clamp(17px,2.2vw,20px);max-width:34ch;color:#cfe0d5;margin:0 0 28px}
-.cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding-bottom:56px}
-.btn{display:inline-flex;align-items:center;gap:8px;background:#f2c94c;color:#13271c;font-weight:600;padding:12px 20px;border-radius:999px;text-decoration:none}
-.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.note{font-size:14px;color:#a9c4b2}
-.phone{justify-self:center;width:min(300px,100%);background:#eef3ee;color:#13271c;border-radius:36px 36px 0 0;border:8px solid #0a2016;border-bottom:0;padding:22px 14px 18px;display:grid;gap:12px;box-shadow:0 -10px 40px rgba(0,0,0,.35)}
-.phone .t{font-family:var(--display);font-weight:700;font-size:30px;line-height:1;margin:0 4px}
-.phone .s{font-size:11px;color:#5c7366;margin:0 4px}
-.pc{background:#fff;border-radius:16px;padding:14px;display:grid;gap:6px;box-shadow:0 1px 0 #d6e2d9}
-.pc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.pc b{font-size:14px;font-weight:600}.pc small{display:block;font-size:11px;color:#5c7366}
-.pc .n{white-space:nowrap;font-family:var(--display);font-weight:700;font-size:28px;line-height:1;color:#1f5a3c;font-variant-numeric:tabular-nums}
-.pc svg{width:100%;height:auto;display:block}
-section{padding-block:72px}
-.eyebrow{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--pine);margin:0 0 10px}
-h2{font-family:var(--display);font-weight:700;font-size:clamp(34px,5vw,52px);line-height:1;margin:0 0 16px;text-wrap:balance}
-.intro{max-width:58ch;color:var(--muted);margin:0 0 40px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-@media (max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
-.f{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;display:grid;gap:8px;align-content:start}
-.f .k{font-family:var(--display);font-weight:700;font-size:44px;line-height:1;color:var(--pine);font-variant-numeric:tabular-nums}
-.f .k small{font-size:20px;color:var(--muted);margin-left:4px}
-.f h3{margin:4px 0 0;font-size:18px}
-.f p{margin:0;color:var(--muted)}
-.soon{opacity:.85;border-style:dashed}
-.private{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.private .in{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
-@media (max-width:760px){.private .in{grid-template-columns:minmax(0,1fr)}}
-.private h3{font-family:var(--display);font-size:26px;font-weight:700;margin:0 0 6px;display:flex;gap:10px;align-items:center}
-.private h3::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--flag);flex:none}
-.private p{margin:0;color:var(--muted)}
-.name{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
-@media (max-width:760px){.name{grid-template-columns:minmax(0,1fr)}}
-.card-row{display:grid;grid-template-columns:1.2fr repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);font-variant-numeric:tabular-nums;text-align:center}
-.card-row div{padding:8px 0;border-left:1px solid var(--line);font-size:14px}
-.card-row div:first-child{border-left:0}
-.card-row .hd{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;background:var(--ground)}
-.card-row .dot{position:relative;font-weight:600}
-.card-row .dot::after{content:"";position:absolute;top:6px;right:22%;width:6px;height:6px;border-radius:50%;background:var(--flag)}
-footer{padding-block:32px 48px;color:var(--muted);font-size:14px}
-footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
-@media (prefers-reduced-motion:no-preference){.tracer{stroke-dasharray:420;stroke-dashoffset:420;animation:fly 1.4s .3s ease-out forwards}@keyframes fly{to{stroke-dashoffset:0}}}
-</style>
-</head><body>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>D-Plane: golf dashboards for iPhone</title>
+<meta name="description" content="D-Plane turns your golf rounds and range sessions into simple dashboards on your iPhone. Free, with no ads and no tracking.">
+<meta name="apple-itunes-app" content="app-id=6848430522">
+<meta name="theme-color" content="#246640">
+<!-- Shared links need full addresses. Change these three when the domain changes. -->
+<link rel="canonical" href="https://danfinkel.github.io/golf/">
+<meta property="og:url" content="https://danfinkel.github.io/golf/">
+<meta property="og:image" content="https://danfinkel.github.io/golf/img/share.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="D-Plane: golf dashboards for iPhone">
+<meta property="og:description" content="Know where your strokes go. Free, with no ads and no tracking.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="preload" href="fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
 
 <header class="hero">
- <div class="in">
-  <div>
-   <div class="brand">
-    <svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" fill="#06171C"/><g transform="translate(512 512) scale(0.86) translate(-628 -640)"><path fill="#8FAE96" d="M190,216 C600,180 910,270 1010,450 C1095,610 1090,810 975,935 C860,1060 520,1075 140,1064 C520,1035 800,1010 900,905 C990,805 1000,620 945,480 C860,300 600,230 190,216 Z"/><line x1="770" y1="618" x2="1040" y2="398" stroke="#06171C" stroke-width="64" stroke-linecap="butt"/><ellipse cx="525" cy="700" rx="420" ry="100" transform="rotate(22.6 525 700)" fill="none" stroke="#F2F5F1" stroke-width="30"/><circle cx="640" cy="688" r="168" fill="#06171C"/><circle cx="640" cy="688" r="150" fill="#F2F5F1"/><polygon fill="#8FAE96" points="236,968 676,662 700,700"/><line x1="782" y1="610" x2="1050" y2="390" stroke="#8FAE96" stroke-width="34" stroke-linecap="butt"/><polygon fill="#8FAE96" points="1125,322 985,352 1070,456"/></g></svg>
-    <span>D-Plane</span>
-   </div>
-   <h1>Know where your <em>strokes</em> go.</h1>
-   <p class="lede">D-Plane signs in to your TrackMan account and turns every range session and simulator round into a few clear charts on your iPhone.</p>
-   <div class="cta">
-    <a class="btn" href="https://github.com/danfinkel/golf">Build it from GitHub</a>
-    <span class="note">iPhone, iOS 17 or later. Personal build, not on the App Store.</span>
-   </div>
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="#top" id="top"><img src="img/icon.svg" alt="" width="40" height="40">D-Plane</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#data">Your data</a>
+      <a href="#questions">Questions</a>
+    </div>
+  </nav>
+
+  <svg class="scene" viewBox="0 0 1440 460" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8a5b"/><stop offset="1" stop-color="#2f774b"/></linearGradient>
+      <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c7146"/><stop offset="1" stop-color="#1d5434"/></linearGradient>
+      <linearGradient id="fair" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5fa673"/><stop offset="1" stop-color="#8cc497"/></linearGradient>
+    </defs>
+    <path fill="url(#far)" d="M0 190C160 120 300 150 450 172C640 200 770 96 960 120C1130 142 1270 188 1440 128V460H0Z"/>
+    <path fill="url(#mid)" d="M0 258C180 214 360 226 560 244C800 266 1010 196 1440 236V460H0Z"/>
+    <path fill="url(#fair)" d="M0 460C70 402 230 372 390 338C520 310 570 290 640 268C700 252 800 254 826 272C850 292 770 312 690 336C560 376 470 412 430 460Z"/>
+    <path fill="#4d9563" d="M0 460C70 402 230 372 390 338C520 310 570 290 640 268C560 304 420 350 300 390C230 414 190 436 170 460Z"/>
+    <ellipse cx="742" cy="270" rx="92" ry="17" fill="#a9dbb0"/>
+    <path fill="#efdcab" d="M584 310c22-13 62-16 74-6s-16 23-42 25s-50-8-32-19Z"/>
+    <path fill="#d5bd83" d="M584 310c22-13 62-16 74-6c-24-2-52 3-74 6Z"/>
+    <path fill="#123d27" d="M900 460C960 372 1130 316 1440 308V460Z"/>
+    <ellipse cx="778" cy="273" rx="34" ry="4" fill="#5fa673"/>
+    <path stroke="#f4f8f5" stroke-width="4" stroke-linecap="round" d="M752 270V186"/>
+    <path fill="#f2c94c" d="M752 186l44 15-44 16Z"/>
+    <path class="flight" pathLength="1" fill="none" stroke="#f2c94c" stroke-width="4" stroke-linecap="round" d="M96 418C250 190 560 130 724 266"/>
+    <circle cx="724" cy="266" r="7" fill="#fff"/>
+  </svg>
+
+  <div class="wrap opening">
+    <div class="pitch">
+      <h1>Know where your strokes go</h1>
+      <p>D-Plane turns your rounds and range sessions into simple dashboards on your iPhone. See how today went, what to practice next and whether you’re improving.</p>
+      <a class="get" href="https://apps.apple.com/us/app/d-plane/id6848430522">Get it on the App Store</a>
+      <p class="small">Free. No ads, no tracking.<br>For iPhone with iOS 17 or later, in the United States.</p>
+    </div>
+    <div class="phone front"><img src="img/home.webp" width="660" height="1434" alt="The Home tab: 735 swings this month, a 9.9 handicap, a 3 day streak and a calendar of practice days and rounds" fetchpriority="high"></div>
   </div>
-  <div class="phone" aria-label="The D-Plane dashboard with example numbers">
-   <div class="s">Updated 2 min ago</div>
-   <div class="t">Hi there</div>
-   <div class="pc"><div class="h"><div><b>Average drive</b><small>Course rounds, 5-round average</small></div><div class="n">247 yd</div></div>
-    <svg viewBox="0 0 260 74"><g fill="#7fb08f" opacity=".75"><circle cx="0" cy="54" r="3"/><circle cx="30" cy="40" r="3"/><circle cx="62" cy="52" r="3"/><circle cx="92" cy="36" r="3"/><circle cx="124" cy="44" r="3"/><circle cx="156" cy="26" r="3"/><circle cx="188" cy="34" r="3"/><circle cx="220" cy="18" r="3"/><circle cx="252" cy="24" r="3"/></g><path class="tracer" d="M2 50 C60 46 90 44 124 40 S200 28 252 22" fill="none" stroke="#1f5a3c" stroke-width="3" stroke-linecap="round"/><circle cx="252" cy="22" r="5" fill="#f2c94c" stroke="#1f5a3c" stroke-width="2"/></svg></div>
-   <div class="pc"><div class="h"><div><b>Swings per day</b><small>Full swings, last 30 days</small></div><div class="n">412</div></div>
-    <svg viewBox="0 0 260 50"><g fill="#7fb08f"><rect x="0" y="30" width="14" height="20" rx="2"/><rect x="22" y="12" width="14" height="38" rx="2"/><rect x="44" y="40" width="14" height="10" rx="2"/><rect x="66" y="22" width="14" height="28" rx="2"/><rect x="88" y="34" width="14" height="16" rx="2"/><rect x="110" y="6" width="14" height="44" rx="2"/><rect x="132" y="28" width="14" height="22" rx="2"/><rect x="154" y="18" width="14" height="32" rx="2"/><rect x="176" y="38" width="14" height="12" rx="2"/><rect x="198" y="14" width="14" height="36" rx="2"/><rect x="220" y="26" width="14" height="24" rx="2"/></g><rect x="242" y="4" width="14" height="46" rx="2" fill="#1f5a3c"/></svg></div>
-  </div>
- </div>
 </header>
 
 <main>
- <section>
-  <div class="in">
-   <p class="eyebrow">What you see</p>
-   <h2>Your month on Home, your big stick on Driver</h2>
-   <p class="intro">Two tabs along the bottom, with more to come. Home shows how much you are practicing and where your game stands. Driver gathers every number about the club you hit first.</p>
-   <div class="grid">
-    <div class="f"><div class="k">412<small>swings</small></div><h3>Home: swings and streaks</h3><p>Swings this month and all time, your practice streak, and a calendar that shades each TrackMan day by how much you hit.</p></div>
-    <div class="f"><div class="k">14.2<small>hcp</small></div><h3>Home: handicap and latest round</h3><p>Your TrackMan handicap next to your last round's score, putts, fairways and greens.</p></div>
-    <div class="f"><div class="k">247<small>yd</small></div><h3>Driver: on the course</h3><p>Drive distance per round with a five-round average, your longest drive, and how often tee shots find the fairway or miss left or right.</p></div>
-    <div class="f"><div class="k">152<small>mph</small></div><h3>Driver: in practice</h3><p>Carry, ball and club speed, smash, launch and spin from every practice drive, plus a dispersion chart of where they land.</p></div>
-   </div>
-  </div>
- </section>
+  <section class="feature light" id="features">
+    <div class="wrap">
+      <div class="phone"><img src="img/progress.webp" width="660" height="1434" loading="lazy" alt="The Progress tab: a bar for each part of the game, with approach shots losing the most at 5.1 strokes per 18 holes"></div>
+      <div class="say">
+        <h2>Find the part of your game that costs the most</h2>
+        <p>Strokes gained compares every shot with what a tour pro, a scratch player or a 5 to 25 handicap would expect from the same spot. The longest bar is what to work on.</p>
+        <p>Handicap history and scoring trends show if the work is paying off.</p>
+        <p class="fine">Strokes gained needs rounds with shot tracking. The baselines are approximate.</p>
+      </div>
+    </div>
+  </section>
 
- <section class="private">
-  <div class="in">
-   <div><h3>Your login stays with TrackMan</h3><p>You sign in on TrackMan's own page. The app never sees your password, and iPhone Passwords can fill it in.</p></div>
-   <div><h3>Signed in until you sign out</h3><p>Your session is kept in the iPhone Keychain and renewed quietly, so you are not asked to log in every week.</p></div>
-   <div><h3>No server in the middle</h3><p>Data goes from TrackMan straight to your phone and stays there. Signing out deletes it.</p></div>
-  </div>
- </section>
+  <section class="feature yellow">
+    <div class="wrap">
+      <div class="say">
+        <h2>Know how far each club really goes</h2>
+        <p>Your best 7 iron isn’t your 7 iron. D-Plane shows the median carry for every club in your bag, how much it varies, and where two clubs overlap or leave a gap.</p>
+        <p>Then build a practice routine with targets to hit, and grade your next session against it.</p>
+      </div>
+      <div class="phone"><img src="img/clubs.webp" width="660" height="1434" loading="lazy" alt="The Clubs page: median carry for 11 clubs, from a 225 yard driver down through the wedges"></div>
+    </div>
+  </section>
 
- <section>
-  <div class="in name">
-   <div>
-    <p class="eyebrow">The name</p>
-    <h2>D-Plane</h2>
-    <p class="intro" style="margin:0">Named for the D-plane, the physics of how club path and face angle shape every ball flight. D-Plane counts every range ball, shows what it turns into on the course, and makes it obvious when practice is paying off.</p>
-   </div>
-   <div class="card-row" role="img" aria-label="A week of practice with swing counts, the busiest day highlighted">
-    <div class="hd">Day</div><div class="hd">Mon</div><div class="hd">Tue</div><div class="hd">Wed</div><div class="hd">Thu</div><div class="hd">Fri</div><div class="hd">Sat</div><div class="hd">Sun</div>
-    <div class="hd">Swings</div><div>64</div><div>0</div><div>88</div><div>0</div><div>41</div><div class="dot">120</div><div>0</div>
-   </div>
-  </div>
- </section>
+  <section class="feature green">
+    <div class="wrap">
+      <div class="phone"><img src="img/hole-map.webp" width="660" height="1434" loading="lazy" alt="A hole map: a 242 yard drive, a 133 yard 7 iron and a chip, drawn from tee to green"></div>
+      <div class="say">
+        <h2>Replay every hole</h2>
+        <p>Open any round for the scorecard, putts, fairways and greens. Tap a hole to see each shot from tee to green, with its club, distance and drift.</p>
+        <p class="fine">Hole maps need rounds with shot tracking.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="more light">
+    <div class="wrap">
+      <h2>More to dig into</h2>
+      <div class="trio">
+        <figure>
+          <div class="phone"><img src="img/strikes.webp" width="660" height="1434" loading="lazy" alt="Strike spread for a session: 22 percent centered, plotted on a club face and a bullseye"></div>
+          <figcaption><h3>Check your strike</h3>See where on the face you hit it, shot by shot, when your launch monitor records it.</figcaption>
+        </figure>
+        <figure>
+          <div class="phone"><img src="img/round.webp" width="660" height="1434" loading="lazy" alt="A round page: 84 strokes, 36 putts, 7 of 14 fairways and 9 of 18 greens"></div>
+          <figcaption><h3>Go over any round</h3>Then ask the coach about it. Answers are written on your iPhone, on models with Apple Intelligence and iOS 26.</figcaption>
+        </figure>
+        <figure>
+          <div class="phone"><img src="img/leaderboard.webp" width="660" height="1434" loading="lazy" alt="The weekly leaderboard: four golfers ranked by their best round of the past 7 days"></div>
+          <figcaption><h3>Play your friends</h3>The optional Feed, for ages 13 and up, has shared rounds and a weekly leaderboard. You choose who sees each post.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="data" id="data">
+    <div class="wrap">
+      <h2>Bring your data. Keep your data.</h2>
+      <div class="ways">
+        <div>
+          <h3>Import your own files</h3>
+          <p>Pick CSV files of your shots, rounds, holes or handicap. Launch monitor exports are matched by their column names. No account needed. <a href="https://github.com/danfinkel/golf/blob/main/docs/csv-import.md">What works</a></p>
+        </div>
+        <div>
+          <h3>Or sync with TrackMan</h3>
+          <p>If you have a TrackMan account, sign in on TrackMan’s own page and D-Plane brings in your rounds, sessions and handicap. It never sees your password.</p>
+        </div>
+        <div>
+          <h3>Or just look around</h3>
+          <p>Tap “Try with sample data” on the first screen to open the app on four months of made-up golf.</p>
+        </div>
+      </div>
+      <p class="promise">Your golf data stays on your phone unless you export it or share it. If you sign in to the Feed, course names and hole details are also sent to look up maps. You can export everything at any time. <a href="https://github.com/danfinkel/golf/blob/main/docs/privacy-policy.md">Read the privacy policy</a></p>
+    </div>
+  </section>
+
+  <section class="light" id="questions">
+    <div class="wrap faq">
+      <h2>Questions</h2>
+      <div>
+        <details open><summary>Do I need a TrackMan account?</summary><p>No. You can import CSV files instead. A few pages, such as strokes gained and hole maps, need rounds with shot tracking, which CSV files don’t include.</p></details>
+        <details><summary>Is it really free?</summary><p>Yes. There’s nothing to buy, no ads and no tracking. D-Plane is a personal project, and <a href="https://github.com/danfinkel/golf">the code is open source</a>.</p></details>
+        <details><summary>Is there an Android or web version?</summary><p>Not today. D-Plane is made for iPhone.</p></details>
+        <details><summary>Where is it available?</summary><p>On the App Store in the United States.</p></details>
+        <details><summary>What does the name mean?</summary><p>The D-plane describes how the club’s path and face angle shape the flight of the ball.</p></details>
+        <details><summary>Something isn’t working. Who do I ask?</summary><p>See <a href="https://github.com/danfinkel/golf/blob/main/docs/support.md">help and support</a>, or <a href="https://github.com/danfinkel/golf/issues/new/choose">report a bug</a>.</p></details>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer>
- <div class="in">
-  <span>D-Plane is a personal project and is not affiliated with TrackMan.</span>
-  <span>Example numbers shown.</span>
- </div>
+  <div class="wrap">
+    <div class="last">
+      <h2>Go find your strokes</h2>
+      <a class="get" href="https://apps.apple.com/us/app/d-plane/id6848430522">Get it on the App Store</a>
+    </div>
+    <div class="legal">
+      <p><a href="https://github.com/danfinkel/golf/blob/main/docs/support.md">Support</a> <a href="https://github.com/danfinkel/golf/blob/main/docs/privacy-policy.md">Privacy</a> <a href="https://github.com/danfinkel/golf/blob/main/docs/terms.md">Terms</a> <a href="https://github.com/danfinkel/golf">GitHub</a></p>
+      <p>D-Plane is not made by, affiliated with or endorsed by TrackMan. Screens show sample data. App Store, Apple Intelligence and iPhone are trademarks of Apple Inc.</p>
+    </div>
+  </div>
 </footer>
-</body></html>
+</body>
+</html>

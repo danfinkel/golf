@@ -1,0 +1,100 @@
+/* The app's Fairway theme: greens, flag yellow, condensed headings.
+   Fonts are served from here so visitors aren't sent to a font service. */
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-700.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-weight:100 900;font-display:swap;src:url(fonts/inter.woff2) format("woff2")}
+
+:root{
+  color-scheme:light dark;
+  --ground:light-dark(#fff,#0f1a14); --ink:light-dark(#13271c,#e6efe9); --muted:light-dark(#4b5f53,#a6baad);
+  --line:light-dark(#d4e0d7,#2a4133); --link:light-dark(#1f5a3c,#8fd3a8);
+  --top:#246640; --deep:#0f3321; --flag:#f2c94c; --on-green:#f4f8f5; --soft:#cfe3d4;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.55 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1;margin:0;text-wrap:balance}
+h1{font-size:clamp(56px,7.4vw,100px);line-height:.94}
+h2{font-size:clamp(38px,4.8vw,64px)}
+h3{font-size:20px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 16px}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--flag);outline-offset:3px;border-radius:6px}
+img{display:block;max-width:100%;height:auto}
+.wrap{max-width:1160px;margin-inline:auto;padding-left:max(20px,4vw,env(safe-area-inset-left,0px));padding-right:max(20px,4vw,env(safe-area-inset-right,0px))}
+.small,.fine{font-size:14px}
+
+/* A plain dark frame, not a drawing of an iPhone. */
+.phone{background:#0a140e;padding:7px;border-radius:44px;overflow:hidden;width:min(320px,100%)}
+.phone img{width:100%;border-radius:37px}
+
+.get{display:inline-flex;align-items:center;min-height:54px;padding:0 28px;border-radius:999px;background:var(--flag);color:#13271c;font-weight:650;font-size:18px;text-decoration:none}
+.get:hover{background:#ffdb6a}
+
+/* Opening */
+.hero{position:relative;overflow:hidden;color:var(--on-green);background:linear-gradient(#14422a,#246640 62%)}
+nav{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;padding-block:18px}
+nav a{text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.brand{gap:12px;font-weight:650;font-size:19px}
+.brand img{border-radius:10px}
+.links{display:flex;gap:28px;font-size:16px}
+.links a:hover{text-decoration:underline}
+.scene{position:absolute;left:0;bottom:0;width:100%;height:min(430px,50%)}
+.opening{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:48px;align-items:start}
+.pitch{padding-block:36px 320px}
+.pitch h1{max-width:8.5em}
+.pitch p{font-size:19px;max-width:32em;margin:22px 0 26px;color:#e3efe6}
+.pitch .small{font-size:15px;margin:16px 0 0}
+.front{width:340px;margin:12px 0 -90px;box-shadow:0 24px 60px #06171c80}
+.flight{stroke-dasharray:1}
+@media (prefers-reduced-motion:no-preference){
+  .flight{animation:fly 1.5s .3s ease-out backwards}
+  @keyframes fly{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+}
+
+/* One screen, one point */
+.feature{overflow:hidden}
+.feature .wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,7vw,110px);align-items:center}
+.feature .phone{justify-self:center;height:560px;margin-top:80px;border-radius:44px 44px 0 0;padding-bottom:0;width:min(350px,100%)}
+.feature .say{padding-block:64px;max-width:30em}
+.say h2{margin-bottom:20px}
+.say .fine{opacity:.85;margin:0}
+.yellow{background:var(--flag);color:#13271c}
+.green{background:var(--top);color:var(--on-green)}
+
+.more .wrap,.data .wrap,.faq{padding-block:clamp(64px,8vw,104px)}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,56px);margin-top:44px}
+figure{margin:0}
+.trio .phone{width:100%;border:1px solid var(--line)}
+figcaption{margin-top:22px;color:var(--muted)}
+figcaption h3{color:var(--ink)}
+
+.data{background:var(--deep);color:var(--on-green)}
+.ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,56px);margin-top:36px}
+.ways p{color:var(--soft)}
+.promise{margin:28px 0 0;padding-top:28px;border-top:1px solid #3a6650;font-size:20px;max-width:46em}
+
+.faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 56px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600;font-size:18px;padding-block:18px}
+details p{max-width:38em;color:var(--muted)}
+.faq a{color:var(--link)}
+
+footer{background:var(--top);color:var(--on-green)}
+.last{display:flex;flex-wrap:wrap;gap:24px 40px;justify-content:space-between;align-items:center;padding-block:clamp(56px,7vw,88px)}
+.legal{border-top:1px solid #5c9272;padding-block:20px 40px;font-size:14px;color:#dcebe0}
+.legal a{display:inline-flex;align-items:center;min-height:44px;margin-right:22px}
+.legal p{margin:0 0 8px;max-width:60em}
+
+@media (max-width:820px){
+  .opening{grid-template-columns:minmax(0,1fr);gap:0}
+  .pitch{padding-block:20px 36px}
+  .front{justify-self:center;width:min(300px,80%);margin:0 0 -150px}
+  .scene{height:420px}
+  .feature .wrap{grid-template-columns:minmax(0,1fr);gap:0}
+  .feature .say{order:-1;padding-block:56px 0}
+  .feature .phone{height:480px;margin-top:36px;width:min(310px,100%)}
+  .ways,.faq{grid-template-columns:minmax(0,1fr)}
+  .trio{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}
+  .trio figure{flex:0 0 min(270px,76%);scroll-snap-align:start}
+}
+@media (max-width:480px){.links a:not(:first-child){display:none}}
