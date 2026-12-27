@@ -33,5 +33,9 @@ enum SocialConfig {
     /// The Gemini coach and course overviews; off unless GEMINI_ENABLED is YES.
     static var geminiEnabled: Bool { string("GeminiEnabled")?.uppercased() == "YES" }
 
+    /// Apple's cloud model for the coach. YES only in builds signed with the
+    /// Private Cloud Compute entitlement: without it the app would crash.
+    static var appleCloudCoachEnabled: Bool { string("AppleCloudCoachEnabled")?.uppercased() == "YES" }
+
     static var isConfigured: Bool { supabaseURL != nil && supabaseKey != nil }
 }

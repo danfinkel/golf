@@ -25,7 +25,8 @@ enum CoachSubject {
 
 /// Which model answers "Ask the coach". Chosen in Settings or the chat.
 enum CoachProvider: String, CaseIterable, Identifiable {
-    /// Apple Intelligence on this iPhone (iOS 26): free, private, no sign-in.
+    /// Apple Intelligence: free, private, no sign-in. The model on this
+    /// iPhone (iOS 26), or Apple's cloud model first where that's offered.
     case onDevice
     /// Google Gemini's free tier, through the ask-coach Edge Function.
     case gemini
@@ -46,13 +47,17 @@ enum CoachProvider: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .onDevice: return "On this iPhone"
+        case .onDevice: return AppleCloudCoach.isOffered ? "Apple Intelligence" : "On this iPhone"
         case .gemini: return "Google Gemini"
         }
     }
 
     var detail: String {
         switch self {
+        case .onDevice where AppleCloudCoach.isOffered:
+            return AppleCloudCoach.isSwitchedOn
+                ? "Your question and this summary go to Apple's cloud model, which Apple says it can't see or keep. This iPhone answers when you're offline or over Apple's daily limit."
+                : "Runs on this iPhone. Free and private: nothing leaves your phone."
         case .onDevice:
             return "Apple Intelligence. Free and private: nothing leaves your phone. Needs iOS 26."
         case .gemini:
@@ -88,6 +93,8 @@ struct CoachMessage: Codable, Equatable, Identifiable {
     let role: Role
     let content: String
     var id = UUID()
+    /// Shown under an answer, such as why the iPhone's model gave it.
+    var note: String?
 
     enum CodingKeys: String, CodingKey { case role, content }
 }
@@ -99,6 +106,7 @@ enum CoachService {
     struct Reply: Decodable {
         let answer: String
         let questionsLeftToday: Int?
+        var note: String?
     }
 
     enum Failure: LocalizedError {
@@ -130,12 +138,19 @@ enum CoachService {
     }
 
     /// Asks `provider`. `context` is the full summary; `compactContext` is
-    /// the shorter one for the on-device model.
+    /// the shorter one for the model on the iPhone.
     static func ask(provider: CoachProvider, client: SupabaseClient?, subject: String, context: String,
                     compactContext: String, messages: [CoachMessage]) async throws -> Reply {
         if provider == .onDevice {
-            let answer = try await OnDeviceAI.askCoach(context: compactContext, messages: messages)
-            return Reply(answer: answer, questionsLeftToday: nil)
+            switch try await AppleCloudCoach.ask(context: context, messages: messages) {
+            case .answer(let answer):
+                return Reply(answer: answer, questionsLeftToday: nil)
+            case .declined:
+                throw Failure.server("The coach wouldn't answer that one. Try rephrasing.")
+            case .useOnDevice(let reason):
+                let answer = try await OnDeviceAI.askCoach(context: compactContext, messages: messages)
+                return Reply(answer: answer, questionsLeftToday: nil, note: reason)
+            }
         }
         // Nothing goes to a third-party AI without the player's permission.
         if provider.needsConsent && !GeminiConsent.isGranted { throw Failure.needsConsent }

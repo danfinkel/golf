@@ -41,7 +41,7 @@ struct AskCoachButton: View {
     }
 }
 
-/// A short conversation with the coach (on-device or Gemini) about one round or session.
+/// A short conversation with the coach (Apple Intelligence or Gemini) about one round or session.
 struct AskCoachSheet: View {
     @EnvironmentObject private var social: SocialSession
     @Environment(\.modelContext) private var modelContext
@@ -196,7 +196,7 @@ struct AskCoachSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
         } else if messages.isEmpty {
-            Text("Ask anything about this \(subject.noun). The coach sees its numbers next to your recent averages, and answers from those. \(provider.detail)")
+            Text("Ask anything about this \(subject.noun). The coach is an AI, not a person, and can get things wrong. It sees this \(subject.noun)'s numbers next to your recent averages, and answers from those. \(provider.detail)")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -286,7 +286,7 @@ struct AskCoachSheet: View {
                 let reply = try await CoachService.ask(provider: provider, client: social.client, subject: subject.kind,
                                                        context: context.full, compactContext: context.compact,
                                                        messages: conversation)
-                messages.append(CoachMessage(role: .assistant, content: reply.answer))
+                messages.append(CoachMessage(role: .assistant, content: reply.answer, note: reply.note))
                 if let left = reply.questionsLeftToday { questionsLeft = left }
             } catch {
                 // Take the question back so it can be asked again.
@@ -310,12 +310,17 @@ private struct CoachBubble: View {
         let isUser = message.role == .user
         HStack {
             if isUser { Spacer(minLength: 40) }
-            Text(formatted)
-                .textSelection(.enabled)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .foregroundStyle(isUser ? Color.white : Theme.ink)
-                .background(isUser ? Theme.pine : Theme.card, in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(formatted)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .foregroundStyle(isUser ? Color.white : Theme.ink)
+                    .background(isUser ? Theme.pine : Theme.card, in: RoundedRectangle(cornerRadius: 16))
+                if let note = message.note {
+                    Text(note).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 14)
+                }
+            }
             if !isUser { Spacer(minLength: 40) }
         }
     }

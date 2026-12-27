@@ -182,6 +182,7 @@ it (App Store guideline 5.1.2(i)). Settings can withdraw it.
 | Coach | Where it runs | Notes |
 | --- | --- | --- |
 | **On this iPhone** (default) | Apple Intelligence, iOS 26 | Nothing leaves the phone. A shorter summary, to fit the on-device model's context. |
+| **Apple's cloud model** (off until Apple grants access) | Private Cloud Compute, iOS 27 | Same choice as above, tried first. Gets the full summary. The iPhone's model answers when it can't. See [apple-cloud-coach.md](docs/app-store/apple-cloud-coach.md). |
 | **Google Gemini** | `ask-coach` Supabase Edge Function | Needs the Feed sign-in. The function holds the Gemini key, caps questions per person per day, and falls back across free-tier models when one is busy. Google may use free-tier prompts to improve its products. |
 
 The summaries hold golf numbers only, no names or TrackMan ids.

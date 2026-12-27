@@ -24,6 +24,12 @@ EMAIL_SIGN_IN_ENABLED = YES
 // docs/privacy-policy.md, the privacy manifest and the App Store answers.
 GEMINI_ENABLED = NO
 
+// The coach on Apple's cloud model (Private Cloud Compute, iOS 27). Off until
+// Apple grants this developer account access. Turn it on only together with
+// the entitlement in project.yml: with one and not the other, the app crashes
+// or can't be signed. Steps: docs/app-store/apple-cloud-coach.md
+APPLE_CLOUD_COACH_ENABLED = NO
+
 // Turn on after joining the Apple Developer Program and adding the
 // Sign in with Apple capability.
 SIGN_IN_WITH_APPLE_ENABLED = NO

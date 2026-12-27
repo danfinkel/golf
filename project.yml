@@ -68,6 +68,7 @@ targets:
         SignInWithAppleEnabled: $(SIGN_IN_WITH_APPLE_ENABLED)
         EmailSignInEnabled: $(EMAIL_SIGN_IN_ENABLED)
         GeminiEnabled: $(GEMINI_ENABLED)
+        AppleCloudCoachEnabled: $(APPLE_CLOUD_COACH_ENABLED)
         # HTTPS only, which is exempt: skips the export compliance question on every upload.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
@@ -80,6 +81,9 @@ targets:
       path: GolfDash/GolfDash.entitlements
       properties:
         com.apple.developer.declared-age-range: true
+        # Add once Apple grants access, with APPLE_CLOUD_COACH_ENABLED = YES
+        # (docs/app-store/apple-cloud-coach.md):
+        # com.apple.developer.private-cloud-compute: true
     dependencies:
       - package: TrackManKit
       - package: Supabase

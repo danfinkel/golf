@@ -6,6 +6,13 @@ on:
     branches: [main]
 
 jobs:
+  cloud-coach:
+    name: Cloud coach switch matches its entitlement
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ci/check_cloud_coach.sh
+
   database:
     name: Database migration and RLS tests
     runs-on: ubuntu-latest

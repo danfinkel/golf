@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(AutoShare.visibilityKey) private var autoShareVisibility = ""
     @AppStorage(CoachProvider.storageKey) private var coachProvider = CoachProvider.defaultValue.rawValue
     @AppStorage(GeminiConsent.storageKey) private var geminiConsent = 0
+    @AppStorage(AppleCloudCoach.storageKey) private var usesAppleCloud = true
     @AppStorage(StrokesBaselineLevel.storageKey) private var strokesBaseline: StrokesBaselineLevel = .tour
     @AppStorage(StrokesDisplay.storageKey) private var strokesDisplay: StrokesDisplay = .strokesGained
     @State private var askingGeminiConsent = false
@@ -313,6 +314,9 @@ struct SettingsView: View {
             if CoachProvider.chosen(coachProvider) == .onDevice, case .unavailable(let reason) = OnDeviceAI.status {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
             }
+            if AppleCloudCoach.isOffered {
+                Toggle("Use Apple's cloud model", isOn: $usesAppleCloud)
+            }
             if GeminiConsent.isGranted(geminiConsent) {
                 Button("Stop sending to Google Gemini", role: .destructive) {
                     geminiConsent = 0
@@ -324,7 +328,7 @@ struct SettingsView: View {
         } footer: {
             Text(CoachProvider.offered.count > 1
                  ? "Which AI answers questions on a round's or session's page. Both are free."
-                 : "Answers questions on a round's or session's page.")
+                 : "Answers questions on a round's or session's page. The coach is an AI and can get things wrong.")
         }
     }
 
