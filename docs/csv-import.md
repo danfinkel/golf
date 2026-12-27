@@ -30,6 +30,29 @@ and Rapsodo exports.
 - No date column: the app uses a date in the file's name (`2026-10-07`) or
   asks you for the day.
 
+### Garmin Golf (Approach R10)
+
+In the Garmin Golf app, open a practice session, tap the share icon and save
+the CSV to Files. The import screen names the file as Garmin Golf's. Units
+come from the row under the header, a session's shots stay together, and
+club names with commas (which Garmin doesn't quote) are put back together.
+
+- **English only.** Garmin Golf names its columns in the phone's language. The
+  app asks for an English export when it can't read them.
+- Dates with AM or PM are read month first, whatever the phone's region.
+- The R10 works out spin when it can't measure it (`Spin Rate Type`). Both are
+  imported the same way.
+- `Sidespin`, deviation angles, notes and weather are ignored.
+- Rounds played in Garmin Golf aren't in this file.
+
+Garmin doesn't document this format, and this hasn't been tried on a real
+export yet. Users on Garmin's forum describe the
+[date, club columns and units](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/342270/garmin-r10-csv-data-all-weird),
+the [language and `Spin Rate Type`](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/316490/r10analytics-import-from-session-downloads)
+and the [commas](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/271553/golf-sim-sessions-data-export/1537204).
+Still to check on a real file: the exact spelling of the other columns, that
+right of target is positive, and date order outside the US.
+
 ## Rounds
 
 One row per round. Needs a date and a score.

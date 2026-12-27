@@ -104,6 +104,80 @@ final class CSVImportTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(shot.measurement?.smashFactor), 1.325, accuracy: 0.001)
     }
 
+    func testGarminExportIsRecognizedAndReadInFull() throws {
+        let result = CSVImporter.read([ImportExamples.garmin], options: ImportOptions(calendar: calendar))
+        let file = try XCTUnwrap(result.files.first)
+        XCTAssertEqual(file.source, .garminGolf)
+        XCTAssertEqual(file.rows, 8)
+        XCTAssertEqual(file.skipped, 0)
+        XCTAssertNil(result.assumedUnits)
+        XCTAssertFalse(result.needsSessionDate)
+        let session = try XCTUnwrap(result.sessions.first)
+        XCTAssertEqual(result.sessions.count, 1)
+        XCTAssertEqual(session.activity.date, date("2026-10-04T20:10:00Z"))
+        XCTAssertEqual(session.strokes.map(\.club), Array(repeating: "7Iron", count: 4) + Array(repeating: "Driver", count: 4))
+        let m = try XCTUnwrap(session.strokes.first?.measurement)
+        XCTAssertEqual(try XCTUnwrap(m.clubSpeed), 80.4 * 0.44704, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(m.carry), 151.8 * 0.9144, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(m.total), 157 * 0.9144, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(m.maxHeight), 86.2 * 0.3048, accuracy: 0.001)
+        XCTAssertEqual(m.attackAngle, -3.1)
+        XCTAssertEqual(m.clubPath, 1.2)
+        XCTAssertEqual(m.faceAngle, 0.4)
+        XCTAssertEqual(m.faceToPath, -0.8)
+        XCTAssertEqual(m.launchDirection, 0.6)
+        XCTAssertEqual(m.spinRate, 6310, "Total spin, not backspin")
+        XCTAssertEqual(m.spinAxis, -2.1)
+        XCTAssertNotNil(m.carrySide)
+        XCTAssertNotNil(m.totalSide)
+        XCTAssertNil(CSVImporter.read([ImportExamples.files[0]]).files.first?.source)
+    }
+
+    /// Garmin doesn't quote a club name with a comma in it.
+    func testGarminClubNameWithAComma() throws {
+        let result = read("""
+        Date,Player,Club Name,Club Type,Club Speed,Ball Speed,Carry Distance,Carry Deviation Distance
+        ,,,,[mph],[mph],[yd],[yd]
+        08/02/26 2:54:24 PM,Pat,M2, Tour, stiff,7 Iron,80,106,150,-4
+        08/02/26 2:55:10 PM,Pat,M2,7 Iron,81,107,152,3
+        08/02/26 2:56:10 PM,Pat,M2,7 Iron,82,108,154,3,
+        """)
+        let strokes = try XCTUnwrap(result.sessions.first?.strokes)
+        XCTAssertEqual(strokes.map(\.club), ["7Iron", "7Iron", "7Iron"])
+        let speeds = strokes.compactMap { $0.measurement?.clubSpeed }.map { ($0 / 0.44704).rounded() }
+        XCTAssertEqual(speeds, [80, 81, 82])
+        XCTAssertEqual(try XCTUnwrap(strokes[0].measurement?.carrySide), -4 * 0.9144, accuracy: 0.001)
+    }
+
+    /// Metric units as a Danish phone writes them, and the month first
+    /// whatever the phone's region, including iOS's narrow space before PM.
+    func testGarminMetricUnitsAndMonthFirstDates() throws {
+        let text = """
+        Date,Player,Club Name,Club Type,Club Speed,Ball Speed,Carry Distance,Carry Deviation Distance
+        ,,,,[km/t],[km/t],[m],[m]
+        08/02/26 2:54:24\u{202f}PM,Pat,,7 Iron,133.8134490966790,170.5,141.3203125,-4
+        """
+        let result = CSVImporter.read([ImportFile(name: "g.csv", text: text)], options: ImportOptions(calendar: calendar))
+        XCTAssertNil(result.assumedUnits)
+        let session = try XCTUnwrap(result.sessions.first)
+        XCTAssertEqual(session.activity.date, date("2026-08-02T18:54:24Z"))
+        let m = try XCTUnwrap(session.strokes.first?.measurement)
+        XCTAssertEqual(try XCTUnwrap(m.clubSpeed), 133.813449 / 3.6, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(m.carry), 141.3203125, accuracy: 0.001)
+        XCTAssertTrue(GarminExport.isMonthFirst(["08/02/26 2:54 PM"]))
+        XCTAssertFalse(GarminExport.isMonthFirst(["08/02/26 14:54"]))
+    }
+
+    func testExportInAnotherLanguageSaysWhatToDo() throws {
+        let result = read("""
+        Datum,Spieler,Schlägertyp,Schlägergeschwindigkeit,Ballgeschwindigkeit,Carry-Distanz
+        ,,,[km/h],[km/h],[m]
+        02.08.26 14:54:24,Pat,Eisen 7,128,170,137
+        """)
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(result.files.first?.problem).contains("English"))
+    }
+
     /// TrackMan's PC software: "sep=" line, long names, summary rows, sides
     /// as letters, and European numbers.
     func testSemicolonsDecimalCommasAndSummaryRows() throws {

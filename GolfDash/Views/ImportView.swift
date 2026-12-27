@@ -76,6 +76,11 @@ struct ImportView: View {
         } footer: {
             Text("Pick one CSV or several at once, in any mix. The app works out which is which from the column names. Your files are read on this phone and aren't uploaded.")
         }
+        Section("From a Garmin R10") {
+            Text("In Garmin Golf, open a practice session, tap the share icon and save the file to Files. Then choose it here. Garmin Golf needs to be in English.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
         if !exampleURLs.isEmpty {
             Section {
                 ShareLink(items: exampleURLs) {
@@ -161,7 +166,8 @@ struct ImportView: View {
         case .handicap, nil: noun = file.rows == 1 ? "handicap update" : "handicap updates"
         }
         let skipped = file.skipped == 0 ? "" : ". Skipped \(file.skipped) \(file.skipped == 1 ? "row" : "rows") without usable numbers or dates"
-        return "\(file.rows) \(noun)\(skipped)"
+        let source = file.source.map { "\($0.name): " } ?? ""
+        return "\(source)\(file.rows) \(noun)\(skipped)"
     }
 
     private func dateRange(_ result: ImportResult) -> String? {
@@ -234,6 +240,11 @@ struct ImportView: View {
         #if DEBUG
         // The acceptance test can't drive the system file picker, so there
         // the button takes the example files.
+        if UserDefaults.standard.bool(forKey: "importGarminExample") {
+            files = [ImportExamples.garmin]
+            read(units: nil)
+            return
+        }
         if UserDefaults.standard.bool(forKey: "importExamples") {
             files = ImportExamples.files
             read(units: nil)

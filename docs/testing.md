@@ -17,7 +17,8 @@ The acceptance test (`GolfDashUITests/AcceptanceTests.swift`) does what a
 tester would do on a new phone: welcome screen, **Try with sample data**,
 each of the five tabs, the first round and Settings. A second one
 (`testBringYourOwnFiles`) starts with **Use my own files** and imports the
-app's example CSVs. A third checks that the Feed turns away a child, and a
+app's example CSVs, and `testGarminFile` imports a made-up Garmin Golf
+export the same way. A third checks that the Feed turns away a child, and a
 fourth (`testFeedLeaderboard`) opens the feed on made-up friends
 (`-sampleFeed YES`, debug builds only), since CI can't sign in. A fifth
 (`testFeedPasswordReset`) resets a password there, starting signed out with
