@@ -32,7 +32,7 @@ final class CoachTests: XCTestCase {
     /// rounds, and say what was looked up.
     @MainActor
     func testLookupsReadTheStore() async throws {
-        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
         let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
         let context = container.mainContext
         let date = Date(timeIntervalSince1970: 1_797_000_000)

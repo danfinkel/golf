@@ -86,6 +86,8 @@ enum SessionSorting {
             let shots = try context.fetch(FetchDescriptor<StoredShot>(predicate: #Predicate { $0.activityID == id }))
             guard let roundID = RoundCopies.match(date: activity.date, carries: shots.compactMap(\.carry), rounds: rounds) else { continue }
             activity.roundID = roundID
+            // Starred before its shots were in: the star belongs to the round.
+            try StoredStar.move(from: id, to: roundID, in: context)
             // The round keeps these shots; this copy would count them as practice.
             for shot in shots { context.delete(shot) }
         }

@@ -288,6 +288,75 @@ final class AcceptanceTests: XCTestCase {
         snapshot("Settings, About")
     }
 
+    /// Star a round and a practice session, show only those, then take a
+    /// star off.
+    func testStarredRoundsAndPractices() throws {
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        settle(3)
+
+        // A round, with the star on its page.
+        tabBar.buttons["Rounds"].tap()
+        settle()
+        let filter = app.segmentedControls.buttons["Starred"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 10), "Rounds has no Starred filter")
+        filter.tap()
+        XCTAssertTrue(labelled("No starred rounds yet").waitForExistence(timeout: 5), "Rounds were starred from the start")
+        settle()
+        snapshot("Rounds, nothing starred")
+        app.segmentedControls.buttons["All"].firstMatch.tap()
+        let rounds = app.buttons.matching(NSPredicate(format: "label CONTAINS ' holes'"))
+        XCTAssertTrue(rounds.firstMatch.waitForExistence(timeout: 10), "Rounds has no rounds on sample data")
+        rounds.firstMatch.tap()
+        let add = app.navigationBars.buttons["Add star"].firstMatch
+        let remove = app.navigationBars.buttons["Remove star"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "The round page has no star")
+        add.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "Tapping the star didn't star the round")
+        settle()
+        snapshot("Round, starred")
+        app.navigationBars.buttons["Rounds"].tap()
+        settle()
+        filter.tap()
+        settle()
+        XCTAssertEqual(rounds.count, 1, "Starred should list only the starred round")
+        snapshot("Rounds, starred")
+
+        // Taking the star off keeps the page open, though its row is gone.
+        rounds.firstMatch.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 10), "The starred round didn't open")
+        remove.tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "Taking the star off closed the round")
+        settle()
+        app.navigationBars.buttons["Rounds"].tap()
+        XCTAssertTrue(labelled("No starred rounds yet").waitForExistence(timeout: 5), "The round kept its star")
+
+        // A practice session, by swiping its row.
+        tabBar.buttons["Practice"].tap()
+        settle()
+        let sessions = app.buttons.matching(NSPredicate(format: "label MATCHES '.*[0-9]+ shots.*'"))
+        for _ in 0..<4 where !(sessions.firstMatch.exists && sessions.firstMatch.isHittable) { app.swipeUp() }
+        XCTAssertTrue(sessions.firstMatch.waitForExistence(timeout: 5), "Practice has no sessions on sample data")
+        sessions.firstMatch.swipeRight()
+        let swipe = app.buttons["Add star"].firstMatch
+        if swipe.waitForExistence(timeout: 3) { swipe.tap() } // A long swipe stars it by itself.
+        settle()
+        for _ in 0..<4 where !(filter.exists && filter.isHittable) { app.swipeDown() }
+        XCTAssertTrue(filter.waitForExistence(timeout: 5), "Practice has no Starred filter")
+        filter.tap()
+        settle()
+        XCTAssertEqual(sessions.count, 1, "Starred should list only the starred session")
+        assertRunning(after: "filtering to starred sessions")
+        snapshot("Practice, starred")
+        sessions.firstMatch.swipeRight()
+        let undo = app.buttons["Remove star"].firstMatch
+        if undo.waitForExistence(timeout: 3) { undo.tap() }
+        XCTAssertTrue(labelled("No starred sessions yet").waitForExistence(timeout: 5), "The session kept its star")
+    }
+
     /// A child is turned away from the Feed, before any sign-up form, and
     /// the answer sticks.
     func testFeedAgeCheckTurnsChildrenAway() throws {

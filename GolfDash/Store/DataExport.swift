@@ -3,8 +3,8 @@ import SwiftData
 import TrackManKit
 
 /// Writes everything golf-related on this phone to files the player keeps:
-/// CSVs with the column names the importer reads, plus the routines, grades
-/// and pin distances made in the app as JSON. Nothing is uploaded. The files
+/// CSVs with the column names the importer reads, plus the routines, grades,
+/// pin distances and stars made in the app as JSON. Nothing is uploaded. The files
 /// are described in `docs/data-export.md`.
 enum DataExport {
     struct File: Identifiable, Sendable {
@@ -236,6 +236,9 @@ enum DataExport {
         let savedDrills: [Drill]
         let results: [Result]
         let targetPractice: [TargetSession]
+        /// Ids as in rounds.csv and practice-shots.csv.
+        let starredRounds: [String]
+        let starredSessions: [String]
     }
 
     private static func practiceData(context: ModelContext) throws -> Content? {
@@ -243,7 +246,14 @@ enum DataExport {
         let drills = try context.fetch(FetchDescriptor<StoredDrill>(sortBy: [SortDescriptor(\.createdAt)]))
         let runs = try context.fetch(FetchDescriptor<StoredRoutineRun>(sortBy: [SortDescriptor(\.sessionDate)]))
         let targets = try context.fetch(FetchDescriptor<StoredTargetPractice>(sortBy: [SortDescriptor(\.activityID)]))
-        guard !(routines.isEmpty && drills.isEmpty && runs.isEmpty && targets.isEmpty) else { return nil }
+        let stars = try context.fetch(FetchDescriptor<StoredStar>(sortBy: [SortDescriptor(\.starredAt)])).map(\.itemID)
+        // Only stars on what's here: one can outlast its round, after signing out.
+        let roundIDs = Set(try context.fetch(FetchDescriptor<StoredRound>()).map(\.id))
+        let sessionIDs = Set(try context.fetch(FetchDescriptor<StoredActivity>()).map(\.id))
+        let starredRounds = stars.filter(roundIDs.contains)
+        let starredSessions = stars.filter(sessionIDs.contains)
+        guard !(routines.isEmpty && drills.isEmpty && runs.isEmpty && targets.isEmpty
+                && starredRounds.isEmpty && starredSessions.isEmpty) else { return nil }
 
         // Session ids are written as in practice-shots.csv, so they match up.
         let data = PracticeData(
@@ -256,7 +266,9 @@ enum DataExport {
             },
             targetPractice: targets.map {
                 .init(sessionID: CSVImporter.exportedSessionID($0.activityID), theme: $0.theme, targets: $0.blocks)
-            })
+            },
+            starredRounds: starredRounds,
+            starredSessions: starredSessions.map(CSVImporter.exportedSessionID))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
@@ -266,6 +278,8 @@ enum DataExport {
         if !drills.isEmpty { parts.append(count(drills.count, "saved drill")) }
         if !runs.isEmpty { parts.append(count(runs.count, "graded session")) }
         if !targets.isEmpty { parts.append(count(targets.count, "target practice session")) }
+        let starred = starredRounds.count + starredSessions.count
+        if starred > 0 { parts.append(count(starred, "star")) }
         return Content(name: "practice-routines.json", summary: parts.joined(separator: ", "), data: try encoder.encode(data))
     }
 }

@@ -10,6 +10,8 @@ struct PracticeTab: View {
     @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
+    @Query private var stars: [StoredStar]
+    @State private var starredOnly = false
     @AppStorage(NextRoutine.storageKey) private var nextRoutineID = ""
     @State private var showAnalyze = false
     @State private var choosingRoutine = false
@@ -25,7 +27,7 @@ struct PracticeTab: View {
     }
 
     /// Sessions grouped by month, newest month first.
-    private var months: [MonthGroup] {
+    private func months(of sessions: [StoredActivity]) -> [MonthGroup] {
         let calendar = Calendar.current
         let grouped = Dictionary(grouping: sessions) { calendar.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
         return grouped.keys.sorted(by: >).map { MonthGroup(month: $0, sessions: grouped[$0] ?? []) }
@@ -46,7 +48,8 @@ struct PracticeTab: View {
         NavigationStack {
             let gradedRuns = self.gradedRuns
             let nextRoutine = self.nextRoutine
-            let months = self.months
+            let starred = stars.itemIDs
+            let months = self.months(of: starredOnly ? sessions.filter { starred.contains($0.id) } : sessions)
             List {
                 Section {
                     SyncStatusView(sync: sync)
@@ -74,13 +77,23 @@ struct PracticeTab: View {
                         NoDataHint(trackMan: "No practice sessions yet. Hit some balls on TrackMan, then pull down to refresh.",
                                    files: "No practice sessions yet. Import a CSV of your shots to see them here.")
                     }
+                } else {
+                    Section {
+                        StarFilterPicker(starredOnly: $starredOnly)
+                    }
+                    if months.isEmpty {
+                        Text("No starred sessions yet. Swipe right on a session, or open it and tap the star.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 ForEach(months) { group in
                     Section {
                         ForEach(group.sessions) { session in
                             NavigationLink(value: PracticeSessionRoute(activityID: session.id)) {
-                                PracticeSessionRow(session: session, run: gradedRuns[session.id])
+                                PracticeSessionRow(session: session, run: gradedRuns[session.id],
+                                                   isStarred: starred.contains(session.id))
                             }
+                            .starSwipe(session.id, isStarred: starred.contains(session.id))
                         }
                     } header: {
                         HStack(alignment: .firstTextBaseline) {
@@ -143,12 +156,16 @@ struct PracticeTab: View {
 struct PracticeSessionRow: View {
     let session: StoredActivity
     var run: StoredRoutineRun?
+    var isStarred = false
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(ActivityKind.practice.glyph) \(session.date.formatted(.dateTime.weekday(.abbreviated).month().day()))")
-                    .foregroundStyle(Theme.ink)
+                HStack(spacing: 5) {
+                    Text("\(ActivityKind.practice.glyph) \(session.date.formatted(.dateTime.weekday(.abbreviated).month().day()))")
+                        .foregroundStyle(Theme.ink)
+                    if isStarred { StarMark() }
+                }
                 Text("\(session.label) · \(session.date.formatted(.dateTime.hour().minute()))")
                     .font(.footnote).foregroundStyle(.secondary)
             }
