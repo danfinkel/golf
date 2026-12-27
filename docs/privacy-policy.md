@@ -29,8 +29,9 @@ Settings deletes what came from them.
   data from your phone.
 
 However it got there, your golf data leaves your phone only in the ways
-described below: files you export, what you share on the Feed, and course
-lookups once you're signed in to the Feed.
+described below: files you export, what you share on the Feed, course
+lookups once you're signed in to the Feed, and questions to the coach on
+iOS 27 or later.
 
 Practice routines you build and their grades are also stored only on your
 phone.
@@ -81,9 +82,18 @@ who plays there, not against your account.
 ## Ask the coach
 
 Round and session pages have an **Ask the coach** chat on iPhones that support
-Apple Intelligence. It runs on your iPhone: your questions, your golf data and
-the answers aren't sent to us or anyone else. The app also uses Apple
-Intelligence on your iPhone to write short summaries.
+Apple Intelligence. The coach is an AI, and nothing you ask it is sent to us.
+
+- **On iOS 27 or later**, your question, the earlier messages in that chat, a
+  summary of that round or session, and any of your other rounds or practice
+  numbers the coach looks up to answer go to Apple's Private Cloud Compute. That
+  is golf numbers, course names and dates, not your name. Apple says it uses this
+  data only to answer, doesn't keep it and can't see it.
+- **To keep it on your iPhone**, turn off "Use Apple's cloud model" in Settings.
+  The coach then runs on your iPhone and sends nothing, as it does on iOS 26 and
+  when Apple's cloud model can't be reached.
+
+The app also uses Apple Intelligence on your iPhone to write short summaries.
 
 ## What we don't do
 

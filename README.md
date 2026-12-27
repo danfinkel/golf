@@ -171,7 +171,8 @@ strike and spread), next to the same numbers from your recent rounds or the
 last 90 days of practice, so answers compare with your own norm. It
 suggests a few questions to start.
 
-The coach runs on the iPhone with Apple Intelligence. Phones that can't run it
+The coach uses Apple Intelligence: Apple's cloud model on iOS 27, and the
+iPhone's own model otherwise. Phones that can't run it
 don't show the card; if Apple Intelligence is only turned off or still
 downloading, the chat says so.
 
@@ -193,6 +194,7 @@ it (App Store guideline 5.1.2(i)). Settings can withdraw it.
 | Coach | Where it runs | Notes |
 | --- | --- | --- |
 | **On this iPhone** (default) | Apple Intelligence, iOS 26 | Nothing leaves the phone. A shorter summary, to fit the on-device model's context. |
+| **Apple's cloud model** | Private Cloud Compute, iOS 27 | Same choice as above, tried first unless switched off in Settings. Gets the full summary and the same lookups. The iPhone's model answers when it can't. See [apple-cloud-coach.md](docs/app-store/apple-cloud-coach.md). |
 | **Google Gemini** | `ask-coach` Supabase Edge Function | Needs the Feed sign-in. The function holds the Gemini key, caps questions per person per day, and falls back across free-tier models when one is busy. Google may use free-tier prompts to improve its products. |
 
 The summaries hold golf numbers only, no names or TrackMan ids.

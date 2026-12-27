@@ -91,9 +91,10 @@ works without signing in.
 > - Contact, Feed rules, terms and privacy policy: person icon (top right) > About.
 > - Account deletion: person icon > Feed account > Delete feed account.
 >
-> Ask the coach runs entirely on the iPhone with Apple Intelligence and sends
-> nothing. It appears on round and session pages only on iPhones that support
-> Apple Intelligence, with iOS 26 or later.
+> Ask the coach uses Apple's Foundation Models: Private Cloud Compute on iOS 27,
+> and the on-device model otherwise. No third-party AI is used. It appears on
+> round and session pages only on iPhones that support Apple Intelligence, with
+> iOS 26 or later.
 
 ## App Store listing
 
@@ -125,8 +126,8 @@ works without signing in.
 > - Progress: handicap history, trends and where you lose strokes.
 >
 > ASK THE COACH
-> Ask about any round or session. Available on iPhones with Apple
-> Intelligence, with answers written on your phone.
+> Ask an AI coach about any round or session. Available on iPhones with Apple
+> Intelligence.
 >
 > SHARE WITH FRIENDS
 > The Feed is optional. Follow friends, post a round, trade kudos and see who

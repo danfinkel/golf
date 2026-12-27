@@ -25,7 +25,8 @@ enum CoachSubject {
 
 /// Which model answers "Ask the coach". Chosen in Settings or the chat.
 enum CoachProvider: String, CaseIterable, Identifiable {
-    /// Apple Intelligence on this iPhone (iOS 26): free, private, no sign-in.
+    /// Apple Intelligence: free, private, no sign-in. The model on this
+    /// iPhone (iOS 26), or Apple's cloud model first where that's offered.
     case onDevice
     /// Google Gemini's free tier, through the ask-coach Edge Function.
     case gemini
@@ -46,13 +47,17 @@ enum CoachProvider: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .onDevice: return "On this iPhone"
+        case .onDevice: return AppleCloudCoach.isOffered ? "Apple Intelligence" : "On this iPhone"
         case .gemini: return "Google Gemini"
         }
     }
 
     var detail: String {
         switch self {
+        case .onDevice where AppleCloudCoach.isOffered:
+            return AppleCloudCoach.isSwitchedOn
+                ? "Your question, this summary and anything the coach looks up go to Apple's cloud model. Apple says it can't see them and doesn't keep them. This iPhone answers when you're offline or over Apple's daily limit."
+                : "Runs on this iPhone. Free and private: nothing leaves your phone."
         case .onDevice:
             return "Apple Intelligence. Free and private: nothing leaves your phone. Needs iOS 26."
         case .gemini:
@@ -88,7 +93,8 @@ struct CoachMessage: Codable, Equatable, Identifiable {
     let role: Role
     let content: String
     var id = UUID()
-    /// Shown under an answer, such as what the coach looked up for it.
+    /// Shown under an answer: why the iPhone's model gave it, or what the
+    /// coach looked up.
     var note: String?
 
     enum CodingKeys: String, CodingKey { case role, content }
@@ -133,13 +139,21 @@ enum CoachService {
     }
 
     /// Asks `provider`. `context` is the full summary; `compactContext` is
-    /// the shorter one for the on-device model. `data` is what that model may
-    /// look up; Gemini gets the summary only.
+    /// the shorter one for the model on the iPhone. `data` is what Apple's
+    /// models may look up; Gemini gets the summary only.
     static func ask(provider: CoachProvider, client: SupabaseClient?, subject: String, context: String,
                     compactContext: String, data: CoachData?, messages: [CoachMessage]) async throws -> Reply {
         if provider == .onDevice {
-            let answer = try await OnDeviceAI.askCoach(context: compactContext, data: data, messages: messages)
-            return Reply(answer: answer.text, questionsLeftToday: nil, note: CoachData.note(for: answer.lookedUp))
+            switch try await AppleCloudCoach.ask(context: context, data: data, messages: messages) {
+            case .answer(let answer):
+                return Reply(answer: answer.text, questionsLeftToday: nil, note: CoachData.note(for: answer.lookedUp))
+            case .declined:
+                throw Failure.server("The coach wouldn't answer that one. Try rephrasing.")
+            case .useOnDevice(let reason):
+                let answer = try await OnDeviceAI.askCoach(context: compactContext, data: data, messages: messages)
+                let notes = [reason, CoachData.note(for: answer.lookedUp)].compactMap { $0 }
+                return Reply(answer: answer.text, questionsLeftToday: nil, note: notes.isEmpty ? nil : notes.joined(separator: "\n"))
+            }
         }
         // Nothing goes to a third-party AI without the player's permission.
         if provider.needsConsent && !GeminiConsent.isGranted { throw Failure.needsConsent }

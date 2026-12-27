@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(AutoShare.visibilityKey) private var autoShareVisibility = ""
     @AppStorage(CoachProvider.storageKey) private var coachProvider = CoachProvider.defaultValue.rawValue
     @AppStorage(GeminiConsent.storageKey) private var geminiConsent = 0
+    @AppStorage(AppleCloudCoach.storageKey) private var usesAppleCloud = true
     @AppStorage(StrokesBaselineLevel.storageKey) private var strokesBaseline: StrokesBaselineLevel = .tour
     @AppStorage(StrokesDisplay.storageKey) private var strokesDisplay: StrokesDisplay = .strokesGained
     @State private var askingGeminiConsent = false
@@ -312,6 +313,9 @@ struct SettingsView: View {
             }
             if CoachProvider.chosen(coachProvider) == .onDevice, case .unavailable(let reason) = OnDeviceAI.status {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
+            }
+            if AppleCloudCoach.isOffered {
+                Toggle("Use Apple's cloud model", isOn: $usesAppleCloud)
             }
             if GeminiConsent.isGranted(geminiConsent) {
                 Button("Stop sending to Google Gemini", role: .destructive) {

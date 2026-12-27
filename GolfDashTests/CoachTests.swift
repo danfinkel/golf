@@ -32,7 +32,7 @@ final class CoachTests: XCTestCase {
     /// rounds, and say what was looked up.
     @MainActor
     func testLookupsReadTheStore() async throws {
-        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
         let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
         let context = container.mainContext
         let date = Date(timeIntervalSince1970: 1_797_000_000)
@@ -60,5 +60,15 @@ final class CoachTests: XCTestCase {
         await data.startQuestion()
         let afterwards = await data.lookedUp
         XCTAssertNil(CoachData.note(for: afterwards))
+    }
+
+    /// With the player's switch off, or in a build without the cloud model,
+    /// nothing goes to Apple's servers.
+    func testSwitchedOffTheCloudModelIsLeftAlone() async throws {
+        let saved = UserDefaults.standard.object(forKey: AppleCloudCoach.storageKey)
+        defer { UserDefaults.standard.set(saved, forKey: AppleCloudCoach.storageKey) }
+        UserDefaults.standard.set(false, forKey: AppleCloudCoach.storageKey)
+        let outcome = try await AppleCloudCoach.ask(context: "Score 80.", data: nil, messages: [chat[0]])
+        XCTAssertEqual(outcome, .useOnDevice(nil))
     }
 }
