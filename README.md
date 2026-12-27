@@ -85,6 +85,15 @@ that round, the strike spread when TrackMan recorded strikes, and every
 hole. A hole shows a map of its shots, and each shot opens its ball flight
 and club delivery. Share puts a round on the feed.
 
+A hole's map switches between **Your shots** and **Shot pattern**, which lays
+a club's practice shots over the hole, off the tee or from where you played
+your approach. It shows how often they'd find the fairway or green, how often
+mapped water or sand, and the aim that does best, once it beats aiming
+straight by 5 percentage points. Patterns use full swings from the last 90
+days (or the latest 20 when there are fewer) and need at least 20. A hole
+whose fairway or green isn't on OpenStreetMap shows the pattern without
+percentages. The math is `ShotPattern.swift` in TrackManKit.
+
 Star a round from its page, or swipe right on it in the list, then switch the
 list from All to **Starred**. Practice sessions work the same way. Stars are
 private, and a full resync or signing in again keeps them.

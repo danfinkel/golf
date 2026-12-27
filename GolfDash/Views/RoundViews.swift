@@ -669,12 +669,12 @@ struct HoleDetailView: View {
             if let layout = HoleMap.layout(for: hole) {
                 let course = shapes.shapes(forCourse: courseName)
                 Section {
-                    HoleMapCard(layout: layout,
-                                overlay: course.flatMap {
-                                    HoleOverlayBuilder.overlay(holeNumber: hole.holeNumber, par: hole.par,
-                                                               lengthYards: layout.lengthYards, shapes: $0)
-                                },
-                                source: course?.source)
+                    HoleMapSwitcher(layout: layout,
+                                    overlay: course.flatMap {
+                                        HoleOverlayBuilder.overlay(holeNumber: hole.holeNumber, par: hole.par,
+                                                                   lengthYards: layout.lengthYards, shapes: $0)
+                                    },
+                                    source: course?.source)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }

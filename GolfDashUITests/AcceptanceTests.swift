@@ -259,6 +259,33 @@ final class AcceptanceTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'shapes are made up'")).firstMatch
                         .waitForExistence(timeout: 5), "The hole map isn't drawn over the course's shapes")
         snapshot("Hole map")
+
+        // The same hole with practice shots laid over it, first off the tee.
+        let pattern = app.buttons["Shot pattern"].firstMatch
+        XCTAssertTrue(pattern.waitForExistence(timeout: 5), "The hole map can't switch to the shot pattern")
+        pattern.tap()
+        let teePattern = labelled("percent finish on the fairway")
+        XCTAssertTrue(teePattern.waitForExistence(timeout: 10), "The tee shot pattern shows no fairway percentage")
+        settle()
+        assertRunning(after: "opening the shot pattern")
+        snapshot("Shot pattern, tee shot")
+        let aim = app.sliders["Aim"].firstMatch
+        for _ in 0..<4 where !(aim.exists && aim.isHittable) { app.swipeUp() }
+        XCTAssertTrue(aim.waitForExistence(timeout: 5), "The shot pattern has no aim")
+        XCTAssertEqual(aim.value as? String, "straight", "The aim doesn't start straight")
+        aim.adjust(toNormalizedSliderPosition: 0.25)
+        settle()
+        XCTAssertTrue((aim.value as? String)?.hasSuffix("left") == true, "Moving the aim left didn't: \(aim.value ?? "nil")")
+        XCTAssertTrue(labelled("Best aim").exists, "The shot pattern suggests no aim")
+        snapshot("Shot pattern, aim moved")
+        let approach = app.buttons["Approach"].firstMatch
+        for _ in 0..<4 where !(approach.exists && approach.isHittable) { app.swipeDown() }
+        XCTAssertTrue(approach.waitForExistence(timeout: 5), "The shot pattern has no approach")
+        approach.tap()
+        XCTAssertTrue(labelled("percent finish on the green").waitForExistence(timeout: 5), "The approach pattern shows no green percentage")
+        settle()
+        assertRunning(after: "switching to the approach")
+        snapshot("Shot pattern, approach")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         settle()
         app.navigationBars.buttons["Rounds"].tap()

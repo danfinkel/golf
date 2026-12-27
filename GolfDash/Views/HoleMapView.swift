@@ -42,32 +42,10 @@ struct HoleMapCard: View {
 }
 
 struct HoleMapCanvas: View {
+    typealias Projection = HoleMapDrawing.Projection
+
     let layout: HoleMapLayout
     var overlay: HoleOverlay?
-
-    private static let rough = Color(red: 0.33, green: 0.52, blue: 0.29)
-    private static let fairway = Color(red: 0.47, green: 0.69, blue: 0.36)
-    private static let stripe = Color(red: 0.51, green: 0.73, blue: 0.39)
-    private static let green = Color(red: 0.55, green: 0.80, blue: 0.43)
-    private static let fringe = Color(red: 0.50, green: 0.75, blue: 0.40)
-    private static let sand = Color(red: 0.93, green: 0.87, blue: 0.70)
-    private static let tee = Color(red: 0.58, green: 0.80, blue: 0.47)
-    private static let water = Color(red: 0.38, green: 0.62, blue: 0.80)
-    private static let sandEdge = Color(red: 0.80, green: 0.72, blue: 0.52)
-
-    /// Maps hole yards to points in the canvas.
-    struct Projection {
-        let scale: Double
-        let centerX: Double
-        let baseY: Double
-        let yMin: Double
-
-        func point(_ p: HolePoint) -> CGPoint {
-            CGPoint(x: centerX + p.x * scale, y: baseY - (p.y - yMin) * scale)
-        }
-
-        func point(x: Double, y: Double) -> CGPoint { point(HolePoint(x: x, y: y)) }
-    }
 
     private func projection(for size: CGSize) -> Projection {
         let yMin = -12.0
@@ -83,13 +61,14 @@ struct HoleMapCanvas: View {
         Canvas { context, size in
             let proj = projection(for: size)
             if let overlay {
-                drawShapes(overlay, &context, size: size, proj: proj)
+                HoleMapDrawing.shapes(overlay, length: layout.lengthYards, &context, size: size, proj: proj)
+                HoleMapDrawing.centerLine(length: layout.lengthYards, &context, proj: proj)
             } else {
                 drawGround(&context, size: size, proj: proj)
             }
             drawMarkers(&context, size: size, proj: proj)
             drawShots(&context, proj: proj)
-            drawFlag(&context, proj: proj)
+            HoleMapDrawing.flag(length: layout.lengthYards, &context, proj: proj)
         }
         .accessibilityElement()
         .accessibilityLabel(accessibilitySummary)
@@ -98,7 +77,7 @@ struct HoleMapCanvas: View {
     // MARK: Background
 
     private func drawGround(_ context: inout GraphicsContext, size: CGSize, proj: Projection) {
-        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Self.rough))
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(HoleMapDrawing.rough))
         let length = layout.lengthYards
         let s = proj.scale
 
@@ -107,7 +86,7 @@ struct HoleMapCanvas: View {
             let start = min(40.0, length * 0.15)
             let end = length - 22
             let path = fairwayPath(from: start, to: end, halfWidth: 18, proj: proj)
-            context.fill(path, with: .color(Self.fairway))
+            context.fill(path, with: .color(HoleMapDrawing.fairway))
             var stripes = context
             stripes.clip(to: path)
             var y = start
@@ -116,7 +95,7 @@ struct HoleMapCanvas: View {
                 if flip {
                     let top = proj.point(x: 0, y: min(y + 20, end)).y
                     let bottom = proj.point(x: 0, y: y).y
-                    stripes.fill(Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)), with: .color(Self.stripe))
+                    stripes.fill(Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)), with: .color(HoleMapDrawing.stripe))
                 }
                 flip.toggle()
                 y += 20
@@ -124,80 +103,30 @@ struct HoleMapCanvas: View {
             // One fairway bunker on longer holes, for the look.
             if length > 300 {
                 let at = proj.point(x: 22, y: length - 150)
-                context.fill(Path(ellipseIn: CGRect(x: at.x - 7 * s, y: at.y - 5 * s, width: 14 * s, height: 10 * s)), with: .color(Self.sand))
+                context.fill(Path(ellipseIn: CGRect(x: at.x - 7 * s, y: at.y - 5 * s, width: 14 * s, height: 10 * s)), with: .color(HoleMapDrawing.sand))
             }
         } else {
             // Par 3: a short apron in front of the green.
             let apron = proj.point(x: 0, y: length - 22)
-            context.fill(Path(ellipseIn: CGRect(x: apron.x - 12 * s, y: apron.y - 8 * s, width: 24 * s, height: 16 * s)), with: .color(Self.fairway))
+            context.fill(Path(ellipseIn: CGRect(x: apron.x - 12 * s, y: apron.y - 8 * s, width: 24 * s, height: 16 * s)), with: .color(HoleMapDrawing.fairway))
         }
 
         // Tee box.
         let teeCenter = proj.point(x: 0, y: 0)
         context.fill(Path(roundedRect: CGRect(x: teeCenter.x - 7 * s, y: teeCenter.y - 4 * s, width: 14 * s, height: 8 * s), cornerRadius: 2),
-                     with: .color(Self.tee))
+                     with: .color(HoleMapDrawing.tee))
 
         // Green, fringe and a greenside bunker.
         let pin = proj.point(x: 0, y: length)
-        context.fill(Path(ellipseIn: CGRect(x: pin.x - 17 * s, y: pin.y - 15 * s, width: 34 * s, height: 30 * s)), with: .color(Self.fringe))
-        context.fill(Path(ellipseIn: CGRect(x: pin.x - 15 * s, y: pin.y - 13 * s, width: 30 * s, height: 26 * s)), with: .color(Self.green))
+        context.fill(Path(ellipseIn: CGRect(x: pin.x - 17 * s, y: pin.y - 15 * s, width: 34 * s, height: 30 * s)), with: .color(HoleMapDrawing.fringe))
+        context.fill(Path(ellipseIn: CGRect(x: pin.x - 15 * s, y: pin.y - 13 * s, width: 30 * s, height: 26 * s)), with: .color(HoleMapDrawing.green))
         let trap = proj.point(x: -19, y: length - 10)
-        context.fill(Path(ellipseIn: CGRect(x: trap.x - 5 * s, y: trap.y - 8 * s, width: 10 * s, height: 16 * s)), with: .color(Self.sand))
+        context.fill(Path(ellipseIn: CGRect(x: trap.x - 5 * s, y: trap.y - 8 * s, width: 10 * s, height: 16 * s)), with: .color(HoleMapDrawing.sand))
 
         // The tee-to-pin line the shots are measured against.
         var line = Path()
         line.move(to: teeCenter)
         line.addLine(to: pin)
-        context.stroke(line, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
-    }
-
-    /// The hole's mapped shapes: water, then fairways mown in stripes, tees,
-    /// greens with a fringe, and bunkers on top.
-    private func drawShapes(_ overlay: HoleOverlay, _ context: inout GraphicsContext, size: CGSize, proj: Projection) {
-        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Self.rough))
-        func path(_ shape: HoleOverlayShape) -> Path {
-            var path = Path()
-            path.addLines(shape.points.map { proj.point($0) })
-            path.closeSubpath()
-            return path
-        }
-        for shape in overlay.shapes(of: .water) {
-            context.fill(path(shape), with: .color(Self.water))
-        }
-        var fairways = Path()
-        for shape in overlay.shapes(of: .fairway) { fairways.addPath(path(shape)) }
-        context.fill(fairways, with: .color(Self.fairway))
-        var stripes = context
-        stripes.clip(to: fairways)
-        var y = -20.0
-        var flip = false
-        while y < layout.lengthYards + 60 {
-            if flip {
-                let top = proj.point(x: 0, y: y + 20).y
-                let bottom = proj.point(x: 0, y: y).y
-                stripes.fill(Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)), with: .color(Self.stripe))
-            }
-            flip.toggle()
-            y += 20
-        }
-        for shape in overlay.shapes(of: .tee) {
-            context.fill(path(shape), with: .color(Self.tee))
-        }
-        for shape in overlay.shapes(of: .green) {
-            let outline = path(shape)
-            context.stroke(outline, with: .color(Self.fringe), lineWidth: max(2, 2 * proj.scale))
-            context.fill(outline, with: .color(Self.green))
-        }
-        for shape in overlay.shapes(of: .bunker) {
-            let outline = path(shape)
-            context.fill(outline, with: .color(Self.sand))
-            context.stroke(outline, with: .color(Self.sandEdge), lineWidth: 0.75)
-        }
-
-        // The tee-to-pin line the shots are measured against.
-        var line = Path()
-        line.move(to: proj.point(x: 0, y: 0))
-        line.addLine(to: proj.point(x: 0, y: layout.lengthYards))
         context.stroke(line, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
     }
 
@@ -233,21 +162,6 @@ struct HoleMapCanvas: View {
             context.draw(Text("\(Int(yards))").font(.caption2.weight(.semibold)).foregroundStyle(Color.white.opacity(0.75)),
                          at: CGPoint(x: b.x + 4, y: b.y), anchor: .leading)
         }
-    }
-
-    private func drawFlag(_ context: inout GraphicsContext, proj: Projection) {
-        let pin = proj.point(x: 0, y: layout.lengthYards)
-        var pole = Path()
-        pole.move(to: pin)
-        pole.addLine(to: CGPoint(x: pin.x, y: pin.y - 26))
-        context.stroke(pole, with: .color(.white), lineWidth: 1.5)
-        var flag = Path()
-        flag.move(to: CGPoint(x: pin.x, y: pin.y - 26))
-        flag.addLine(to: CGPoint(x: pin.x + 14, y: pin.y - 21))
-        flag.addLine(to: CGPoint(x: pin.x, y: pin.y - 16))
-        flag.closeSubpath()
-        context.fill(flag, with: .color(Theme.flag))
-        context.fill(Path(ellipseIn: CGRect(x: pin.x - 2.5, y: pin.y - 2.5, width: 5, height: 5)), with: .color(.black.opacity(0.6)))
     }
 
     // MARK: Shots
@@ -309,5 +223,99 @@ struct HoleMapCanvas: View {
         }
         let shapes = overlay == nil ? "" : "Drawn over the hole's mapped greens, fairways and hazards. "
         return "Hole map, \(Int(layout.lengthYards.rounded())) yards. " + shapes + shots.joined(separator: ". ")
+    }
+}
+
+/// The course itself, drawn the same way under shot traces and patterns.
+enum HoleMapDrawing {
+    static let rough = Color(red: 0.33, green: 0.52, blue: 0.29)
+    static let fairway = Color(red: 0.47, green: 0.69, blue: 0.36)
+    static let stripe = Color(red: 0.51, green: 0.73, blue: 0.39)
+    static let green = Color(red: 0.55, green: 0.80, blue: 0.43)
+    static let fringe = Color(red: 0.50, green: 0.75, blue: 0.40)
+    static let sand = Color(red: 0.93, green: 0.87, blue: 0.70)
+    static let tee = Color(red: 0.58, green: 0.80, blue: 0.47)
+    static let water = Color(red: 0.38, green: 0.62, blue: 0.80)
+    static let sandEdge = Color(red: 0.80, green: 0.72, blue: 0.52)
+
+    /// Maps hole yards to points in the canvas.
+    struct Projection {
+        let scale: Double
+        let centerX: Double
+        let baseY: Double
+        let yMin: Double
+
+        func point(_ p: HolePoint) -> CGPoint {
+            CGPoint(x: centerX + p.x * scale, y: baseY - (p.y - yMin) * scale)
+        }
+
+        func point(x: Double, y: Double) -> CGPoint { point(HolePoint(x: x, y: y)) }
+    }
+
+    /// The hole's mapped shapes: water, then fairways mown in stripes, tees,
+    /// greens with a fringe, and bunkers on top.
+    static func shapes(_ overlay: HoleOverlay, length: Double, _ context: inout GraphicsContext, size: CGSize, proj: Projection) {
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(rough))
+        func path(_ shape: HoleOverlayShape) -> Path {
+            var path = Path()
+            path.addLines(shape.points.map { proj.point($0) })
+            path.closeSubpath()
+            return path
+        }
+        for shape in overlay.shapes(of: .water) {
+            context.fill(path(shape), with: .color(water))
+        }
+        var fairways = Path()
+        for shape in overlay.shapes(of: .fairway) { fairways.addPath(path(shape)) }
+        context.fill(fairways, with: .color(fairway))
+        var stripes = context
+        stripes.clip(to: fairways)
+        var y = -20.0
+        var flip = false
+        while y < length + 60 {
+            if flip {
+                let top = proj.point(x: 0, y: y + 20).y
+                let bottom = proj.point(x: 0, y: y).y
+                stripes.fill(Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)), with: .color(stripe))
+            }
+            flip.toggle()
+            y += 20
+        }
+        for shape in overlay.shapes(of: .tee) {
+            context.fill(path(shape), with: .color(tee))
+        }
+        for shape in overlay.shapes(of: .green) {
+            let outline = path(shape)
+            context.stroke(outline, with: .color(fringe), lineWidth: max(2, 2 * proj.scale))
+            context.fill(outline, with: .color(green))
+        }
+        for shape in overlay.shapes(of: .bunker) {
+            let outline = path(shape)
+            context.fill(outline, with: .color(sand))
+            context.stroke(outline, with: .color(sandEdge), lineWidth: 0.75)
+        }
+    }
+
+    /// The tee-to-pin line the shots are measured against.
+    static func centerLine(length: Double, _ context: inout GraphicsContext, proj: Projection) {
+        var line = Path()
+        line.move(to: proj.point(x: 0, y: 0))
+        line.addLine(to: proj.point(x: 0, y: length))
+        context.stroke(line, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
+    }
+
+    static func flag(length: Double, _ context: inout GraphicsContext, proj: Projection) {
+        let pin = proj.point(x: 0, y: length)
+        var pole = Path()
+        pole.move(to: pin)
+        pole.addLine(to: CGPoint(x: pin.x, y: pin.y - 26))
+        context.stroke(pole, with: .color(.white), lineWidth: 1.5)
+        var flag = Path()
+        flag.move(to: CGPoint(x: pin.x, y: pin.y - 26))
+        flag.addLine(to: CGPoint(x: pin.x + 14, y: pin.y - 21))
+        flag.addLine(to: CGPoint(x: pin.x, y: pin.y - 16))
+        flag.closeSubpath()
+        context.fill(flag, with: .color(Theme.flag))
+        context.fill(Path(ellipseIn: CGRect(x: pin.x - 2.5, y: pin.y - 2.5, width: 5, height: 5)), with: .color(.black.opacity(0.6)))
     }
 }
