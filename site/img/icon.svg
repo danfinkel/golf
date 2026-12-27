@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#06171C"/>
+  <g transform="translate(512 512) scale(0.86) translate(-628 -640)">
+    <!-- D swing arc -->
+    <path fill="#8FAE96" d="M190,216 C600,180 910,270 1010,450 C1095,610 1090,810 975,935
+      C860,1060 520,1075 140,1064 C520,1035 800,1010 900,905
+      C990,805 1000,620 945,480 C860,300 600,230 190,216 Z"/>
+    <!-- separation gap where the launch arrow crosses the arc -->
+    <line x1="770" y1="618" x2="1040" y2="398" stroke="#06171C" stroke-width="64" stroke-linecap="butt"/>
+    <!-- swing plane ring -->
+    <ellipse cx="525" cy="700" rx="420" ry="100" transform="rotate(22.6 525 700)"
+      fill="none" stroke="#F2F5F1" stroke-width="30"/>
+    <!-- ball, with a dark halo so the ring reads as passing behind it -->
+    <circle cx="640" cy="688" r="168" fill="#06171C"/>
+    <circle cx="640" cy="688" r="150" fill="#F2F5F1"/>
+    <!-- club path spike -->
+    <polygon fill="#8FAE96" points="236,968 676,662 700,700"/>
+    <!-- launch arrow -->
+    <line x1="782" y1="610" x2="1050" y2="390" stroke="#8FAE96" stroke-width="34" stroke-linecap="butt"/>
+    <polygon fill="#8FAE96" points="1125,322 985,352 1070,456"/>
+  </g>
+</svg>
