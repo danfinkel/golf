@@ -50,6 +50,8 @@ struct AskCoachSheet: View {
 
     @AppStorage(CoachProvider.storageKey) private var providerRaw = CoachProvider.defaultValue.rawValue
     @State private var context: CoachService.Context?
+    /// What the coach may look up. Kept for the chat, so it's read once.
+    @State private var data: CoachData?
     @State private var suggestions: [String] = []
     @State private var messages: [CoachMessage] = []
     @State private var draft = ""
@@ -151,6 +153,7 @@ struct AskCoachSheet: View {
             let built = CoachService.context(for: subject, in: modelContext)
             context = built
             suggestions = built.suggestions
+            if data == nil { data = CoachData(container: modelContext.container) }
             if needsConsent { askingConsent = true }
         }
         .onChange(of: providerRaw) {
@@ -196,10 +199,14 @@ struct AskCoachSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
         } else if messages.isEmpty {
-            Text("Ask anything about this \(subject.noun). The coach sees its numbers next to your recent averages, and answers from those. \(provider.detail)")
+            Text("Ask anything about this \(subject.noun). The coach is an AI, not a person, and can get things wrong. It sees this \(subject.noun)'s numbers next to your recent averages\(canLookUp). \(provider.detail)")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private var canLookUp: String {
+        provider == .onDevice ? ", and can look up your other rounds and practice" : ", and answers from those"
     }
 
     private var providerPicker: some View {
@@ -284,9 +291,9 @@ struct AskCoachSheet: View {
             defer { asking = false }
             do {
                 let reply = try await CoachService.ask(provider: provider, client: social.client, subject: subject.kind,
-                                                       context: context.full, compactContext: context.compact,
+                                                       context: context.full, compactContext: context.compact, data: data,
                                                        messages: conversation)
-                messages.append(CoachMessage(role: .assistant, content: reply.answer))
+                messages.append(CoachMessage(role: .assistant, content: reply.answer, note: reply.note))
                 if let left = reply.questionsLeftToday { questionsLeft = left }
             } catch {
                 // Take the question back so it can be asked again.
@@ -310,12 +317,17 @@ private struct CoachBubble: View {
         let isUser = message.role == .user
         HStack {
             if isUser { Spacer(minLength: 40) }
-            Text(formatted)
-                .textSelection(.enabled)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .foregroundStyle(isUser ? Color.white : Theme.ink)
-                .background(isUser ? Theme.pine : Theme.card, in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(formatted)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .foregroundStyle(isUser ? Color.white : Theme.ink)
+                    .background(isUser ? Theme.pine : Theme.card, in: RoundedRectangle(cornerRadius: 16))
+                if let note = message.note {
+                    Text(note).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 14)
+                }
+            }
             if !isUser { Spacer(minLength: 40) }
         }
     }

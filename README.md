@@ -175,6 +175,13 @@ The coach runs on the iPhone with Apple Intelligence. Phones that can't run it
 don't show the card; if Apple Intelligence is only turned off or still
 downloading, the chat says so.
 
+A question starts from a short summary of that round or session. When it needs
+more, the model looks it up with read-only tools: rounds by course or date, a
+round's holes, strokes gained by distance, and practice numbers by club. The app
+computes every number (`CoachLookups` in TrackManKit); the model picks what to
+look up and explains it. A line under the answer says what it looked up. Gemini
+gets the summary only.
+
 Google Gemini is a second coach, **off** in the app today
 (`GEMINI_ENABLED = NO` in `Config/Social.xcconfig`) because Google's terms
 require users to be 18 or over. Course overviews from Wikipedia use Gemini, so

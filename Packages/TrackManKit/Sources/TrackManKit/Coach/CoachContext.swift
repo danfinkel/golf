@@ -17,11 +17,31 @@ public enum CoachContext {
     /// leaves out the hole-by-hole scores and the strokes-gained detail, for
     /// the on-device model's small context window.
     public static func round(_ round: RoundFacts, baseline: [RoundFacts], compact: Bool = false) -> String {
+        var lines = roundLines(round, heading: "THIS ROUND", compact: compact)
+
+        lines.append("")
+        let others = baseline.filter { $0.id != round.id }
+        if others.isEmpty {
+            lines.append("BASELINE: no other rounds yet.")
+        } else {
+            let dates = others.map(\.date)
+            lines.append("BASELINE: the player's \(others.count) other recent rounds (\(day(dates.min()!)) to \(day(dates.max()!))), averaged.")
+            let averages = RoundAverages(others)
+            if let avg18 = averages.average18 { lines.append("18-hole score average \(one(avg18)) over \(averages.count18) rounds.") }
+            if let avg9 = averages.average9 { lines.append("9-hole score average \(one(avg9)) over \(averages.count9) rounds.") }
+            lines.append(contentsOf: roundStats(averages))
+            lines.append(contentsOf: strokesLines(StrokesGained.analyze(others.map(\.holes)), detail: !compact))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// One round's own numbers.
+    static func roundLines(_ round: RoundFacts, heading: String = "ROUND", compact: Bool = false) -> [String] {
         var lines: [String] = []
         let title = [round.courseName?.trimmingCharacters(in: .whitespaces), round.teeName.map { "\($0) tees" },
                      day(round.date), round.holesPlayed.map { "\($0) holes" }]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-        lines.append("THIS ROUND: \(title)")
+        lines.append("\(heading): \(title)")
 
         var score: [String] = []
         if let gross = round.grossScore {
@@ -45,21 +65,7 @@ public enum CoachContext {
             return text
         }
         if !holes.isEmpty, !compact { lines.append("Holes: " + holes.joined(separator: "; ") + ".") }
-
-        lines.append("")
-        let others = baseline.filter { $0.id != round.id }
-        if others.isEmpty {
-            lines.append("BASELINE: no other rounds yet.")
-        } else {
-            let dates = others.map(\.date)
-            lines.append("BASELINE: the player's \(others.count) other recent rounds (\(day(dates.min()!)) to \(day(dates.max()!))), averaged.")
-            let averages = RoundAverages(others)
-            if let avg18 = averages.average18 { lines.append("18-hole score average \(one(avg18)) over \(averages.count18) rounds.") }
-            if let avg9 = averages.average9 { lines.append("9-hole score average \(one(avg9)) over \(averages.count9) rounds.") }
-            lines.append(contentsOf: roundStats(averages))
-            lines.append(contentsOf: strokesLines(StrokesGained.analyze(others.map(\.holes)), detail: !compact))
-        }
-        return lines.joined(separator: "\n")
+        return lines
     }
 
     /// Per-hole rates over a set of rounds, so 9- and 18-hole rounds mix.
