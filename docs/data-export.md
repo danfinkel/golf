@@ -12,7 +12,7 @@ file with nothing to put in it is left out.
 | `holes.csv` | hole played | Yes |
 | `round-shots.csv` | shot hit during a round, with lies and distance from the pin | No |
 | `handicap.csv` | handicap update | Yes |
-| `practice-routines.json` | (JSON) routines, saved drills, graded sessions and target practice distances | No |
+| `practice-routines.json` | (JSON) routines, saved drills, graded sessions, target practice distances and which rounds and sessions you starred | No |
 
 - Speeds are in mph, distances in yards, heights in feet and strike location
   in millimeters, as the column names say. Numbers have up to two decimals.

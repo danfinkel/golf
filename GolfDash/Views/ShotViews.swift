@@ -879,6 +879,9 @@ struct SessionShotsView: View {
         .navigationTitle(session.label)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                StarButton(itemID: session.id)
+            }
             if !shots.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareToFeedButton(subject: .session(session, shots: shots.map(\.sample)))

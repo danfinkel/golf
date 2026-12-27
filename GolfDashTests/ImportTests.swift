@@ -11,7 +11,7 @@ final class ImportTests: XCTestCase {
     private var sync: SyncService!
 
     override func setUp() async throws {
-        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
         container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
         sync = SyncService()
     }

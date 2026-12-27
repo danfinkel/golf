@@ -11,7 +11,7 @@ final class SessionSortingTests: XCTestCase {
     private let date = Date(timeIntervalSince1970: 1_797_000_000)
 
     override func setUp() async throws {
-        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
         container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
     }
 
@@ -66,6 +66,28 @@ final class SessionSortingTests: XCTestCase {
         let session = try addSession("practice", carries: [55.2])
         try SessionSorting.run(context: context)
         XCTAssertEqual(session.label, "Simulator")
+    }
+
+    func testAStarOnARoundsCopyMovesToTheRound() throws {
+        try addRound("round", carries: [126.65, 73.33])
+        try addSession("copy", carries: [73.33, 126.65])
+        try StoredStar.toggle("copy", in: context)
+        try SessionSorting.run(context: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredStar>()).itemIDs, ["round"])
+    }
+
+    func testStarsToggleAndOutliveTheSyncedData() throws {
+        try addRound("round", carries: [])
+        func stars() throws -> Set<String> { try context.fetch(FetchDescriptor<StoredStar>()).itemIDs }
+        try StoredStar.toggle("round", in: context)
+        XCTAssertEqual(try stars(), ["round"])
+        try StoredStar.toggle("round", in: context)
+        XCTAssertEqual(try stars(), [])
+        try StoredStar.toggle("round", in: context)
+        // Signing out deletes the rounds; signing back in downloads them again.
+        SyncService().clearCache(context: context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<StoredRound>()), 0)
+        XCTAssertEqual(try stars(), ["round"])
     }
 
     func testShotsAreInTheOrderHit() throws {

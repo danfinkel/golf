@@ -17,7 +17,7 @@ final class ExportTests: XCTestCase {
     }
 
     private func makeContainer() throws -> ModelContainer {
-        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
         return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
     }
 
@@ -93,6 +93,7 @@ final class ExportTests: XCTestCase {
         let plus = HandicapRecord(id: "hcp-1", createdAt: nil, hcpNew: -1.2, scoreDifferential: nil)
         context.insert(StoredHandicap(record: plus, date: day, value: -1.2))
         context.insert(StoredRoutine(name: "Wedges", drills: []))
+        for id in ["round-1", "range-1", "not-here"] { try StoredStar.toggle(id, in: context) }
 
         let files = try export(phone)
         XCTAssertEqual(files.map(\.name), ["practice-shots.csv", "rounds.csv", "holes.csv", "round-shots.csv",
@@ -105,6 +106,8 @@ final class ExportTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         let made = try decoder.decode(DataExport.PracticeData.self, from: Data(files[5].text.utf8))
         XCTAssertEqual(made.routines.map(\.name), ["Wedges"])
+        XCTAssertEqual(made.starredRounds, ["round-1"])
+        XCTAssertEqual(made.starredSessions, [CSVImporter.exportedSessionID("range-1")])
 
         let result = CSVImporter.read(csvs(files))
         XCTAssertEqual(result.rounds.first?.course?.displayName, "Pine, Old Course")

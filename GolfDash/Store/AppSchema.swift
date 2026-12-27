@@ -81,11 +81,21 @@ enum AppSchemaV3: VersionedSchema {
     }
 }
 
+/// Version 4 adds stars on rounds and practice sessions.
+enum AppSchemaV4: VersionedSchema {
+    static let versionIdentifier = Schema.Version(4, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        AppSchemaV3.models + [StoredStar.self]
+    }
+}
+
 enum AppMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self] }
+    static var schemas: [any VersionedSchema.Type] { [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self] }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: AppSchemaV1.self, toVersion: AppSchemaV2.self),
-         .lightweight(fromVersion: AppSchemaV2.self, toVersion: AppSchemaV3.self)]
+         .lightweight(fromVersion: AppSchemaV2.self, toVersion: AppSchemaV3.self),
+         .lightweight(fromVersion: AppSchemaV3.self, toVersion: AppSchemaV4.self)]
     }
 }
 
@@ -95,7 +105,7 @@ enum LocalStore {
     /// rather than crash or delete the file, so an update that fixes the
     /// migration can still read everything that was saved.
     static func makeContainer() -> ModelContainer {
-        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let schema = Schema(versionedSchema: AppSchemaV4.self)
         do {
             return try ModelContainer(for: schema, migrationPlan: AppMigrationPlan.self,
                                       configurations: ModelConfiguration(schema: schema))
