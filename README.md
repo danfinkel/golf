@@ -441,7 +441,7 @@ setup is in [docs/app-store/xcode-cloud.md](docs/app-store/xcode-cloud.md).
 | `Packages/TrackManKit` | Portal session, GraphQL, and all the golf math; unit tested |
 | `supabase/` | Database migrations, RLS tests and the `ask-coach` function |
 | `tools/` | Read-only Python scripts for exploring TrackMan's API and exporting round shots |
-| `site/` | The landing page |
+| `site/` | The promotion page, published to GitHub Pages ([how](site/README.md)) |
 | `design/AppIcon.svg` | Icon source (also the in-app mark, `BrandMark` in the asset catalog) |
 | `docs/screenshots` | The App Store screenshots shown above, made from the sample data |
 | `GolfDashUITests` | Acceptance tests run on every PR, with screenshots |
