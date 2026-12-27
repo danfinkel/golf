@@ -115,7 +115,7 @@ struct ShotPatternSection: View {
     @ViewBuilder
     private func content(_ plan: Plan, _ option: Plan.Option) -> some View {
         let outcome = PatternOutcome.of(option.pattern, from: plan.spot, aim: aim, on: ground)
-        DashboardCard(title: "Your shot pattern", subtitle: subtitle(plan.spot, option.pattern), headline: nil, showsChevron: false) {
+        DashboardCard(title: title(plan.spot, option.pattern), subtitle: subtitle(option.pattern), headline: nil, showsChevron: false) {
             ShotPatternCanvas(length: layout.lengthYards, overlay: overlay, spot: plan.spot,
                               pattern: option.pattern, outcome: outcome)
                 .frame(height: 356)
@@ -132,10 +132,13 @@ struct ShotPatternSection: View {
         if let best = option.best { bestAimCard(best, spot: plan.spot) }
     }
 
-    private func subtitle(_ spot: PatternSpot, _ pattern: ShotPattern) -> String {
-        let shots = pattern.isRecent ? "\(pattern.shots.count) practice shots, last 90 days" : "latest \(pattern.shots.count) practice shots"
-        let toPin = Format.yards(spot.toPin).map { " · \($0) to the pin" } ?? ""
-        return "\(pattern.label), \(shots)\(toPin)"
+    private func title(_ spot: PatternSpot, _ pattern: ShotPattern) -> String {
+        "\(pattern.label) from \(Format.yards(spot.toPin) ?? "here")"
+    }
+
+    /// Short enough for one line: the card cuts off a longer one.
+    private func subtitle(_ pattern: ShotPattern) -> String {
+        pattern.isRecent ? "\(pattern.shots.count) practice shots, last 90 days" : "Latest \(pattern.shots.count) practice shots"
     }
 
     private func legend(_ spot: PatternSpot) -> some View {
