@@ -87,6 +87,30 @@ final class AcceptanceTests: XCTestCase {
         snapshot("Export, share sheet")
     }
 
+    /// A practice session exported from Garmin Golf is recognized and added.
+    func testGarminFile() throws {
+        app.terminate()
+        app.launchArguments += ["-importGarminExample", "YES"]
+        app.launch()
+        let own = app.buttons["Use my own files"]
+        XCTAssertTrue(own.waitForExistence(timeout: 20), "The welcome screen doesn't offer your own files")
+        own.tap()
+        let choose = app.buttons["Choose files"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10), "The import screen never appeared")
+        choose.tap()
+        XCTAssertTrue(labelled("Garmin Golf: 8 practice shots").waitForExistence(timeout: 10), "The Garmin file wasn't recognized")
+        settle()
+        snapshot("Garmin import, file checked")
+        app.buttons["Import"].tap()
+        let open = app.buttons["Open my dashboards"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "The import didn't finish")
+        settle()
+        assertRunning(after: "importing a Garmin session")
+        // What gets stored is checked in ImportTests: the lists here can
+        // still hold sample data from other tests.
+        snapshot("Garmin import, finished")
+    }
+
     func testSampleDataTour() throws {
         // Welcome screen, after the one-second splash.
         let sample = app.buttons["Try with sample data"]

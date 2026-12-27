@@ -95,6 +95,8 @@ public struct ImportResult: Sendable, Equatable {
         public let name: String
         /// Nil when the file couldn't be used; `problem` says why.
         public let kind: Kind?
+        /// The app the file came from, when recognized.
+        public let source: ImportSource?
         public let rows: Int
         public let skipped: Int
         public let problem: String?
@@ -143,6 +145,9 @@ struct ImportReader {
             return report(file, problem: "Shots hit during rounds can't be imported yet, only practice shots.")
         }
         guard let kind = sheet.kind else {
+            if sheet.isUnreadableLaunchMonitorFile {
+                return report(file, problem: "This looks like a launch monitor export that isn't in English. Switch the app it came from (such as Garmin Golf) to English, then export it again.")
+            }
             return report(file, problem: "Its columns don't match practice shots, rounds, holes or handicap history.")
         }
         let used: Int
@@ -156,12 +161,12 @@ struct ImportReader {
             return report(file, problem: "None of its rows could be read. Check that it has dates and numbers.")
         }
         if let units = sheet.assumedUnits, assumedUnits == nil { assumedUnits = units }
-        reports.append(.init(name: file.name, kind: kind, rows: used, skipped: table.rows.count - used,
+        reports.append(.init(name: file.name, kind: kind, source: table.source, rows: used, skipped: table.rows.count - used,
                              problem: nil, id: reports.count))
     }
 
     private mutating func report(_ file: ImportFile, problem: String) {
-        reports.append(.init(name: file.name, kind: nil, rows: 0, skipped: 0, problem: problem, id: reports.count))
+        reports.append(.init(name: file.name, kind: nil, source: nil, rows: 0, skipped: 0, problem: problem, id: reports.count))
     }
 
     func finish() -> ImportResult {
@@ -569,6 +574,13 @@ struct Sheet {
             && index(["score", "gross score", "gross", "strokes"]) == nil
     }
 
+    /// Speeds and distances under names the app doesn't know: Garmin Golf
+    /// writes its columns in the phone's language.
+    var isUnreadableLaunchMonitorFile: Bool {
+        metricColumns.isEmpty && table.columns.contains { $0.unit?.isSpeed == true }
+            && table.columns.contains { $0.unit?.isLength == true }
+    }
+
     /// What the file holds, from its columns.
     var kind: ImportResult.Kind? {
         func has(_ names: [String]) -> Bool { index(names) != nil }
@@ -625,7 +637,9 @@ struct Sheet {
     func dates(_ column: Int?) -> [ImportParsing.ParsedDate?] {
         guard let column else { return table.rows.map { _ in nil } }
         let cells = table.rows.map { $0[column] }
-        let dayFirst = ImportParsing.dayFirst(cells, fallback: options.dayFirst ?? ImportParsing.regionIsDayFirst)
+        let regionIsDayFirst = table.source == .garminGolf && GarminExport.isMonthFirst(cells)
+            ? false : ImportParsing.regionIsDayFirst
+        let dayFirst = ImportParsing.dayFirst(cells, fallback: options.dayFirst ?? regionIsDayFirst)
         return cells.map { ImportParsing.date($0, dayFirst: dayFirst, calendar: options.calendar) }
     }
 

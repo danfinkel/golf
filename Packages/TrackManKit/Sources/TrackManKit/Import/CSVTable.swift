@@ -10,6 +10,8 @@ public struct CSVTable: Sendable, Equatable {
     public let rows: [[String]]
     /// Numbers use a decimal comma ("152,4"), as European exports do.
     public let decimalComma: Bool
+    /// The app that wrote the file, when its columns give it away.
+    public let source: ImportSource?
 
     public init?(_ text: String) {
         var text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
@@ -29,12 +31,15 @@ public struct CSVTable: Sendable, Equatable {
         var units: [ImportUnit?] = []
         if Self.isUnitsRow(lines[0]) { units = lines.removeFirst().map(ImportUnit.init) }
 
-        columns = headers.enumerated().map { index, header in
+        let columns = headers.enumerated().map { index, header in
             CSVColumn(header: header, unitCell: index < units.count ? units[index] : nil)
         }
+        self.columns = columns
+        source = GarminExport.matches(columns) ? .garminGolf : nil
         let width = headers.count
         let cells: [[String]] = lines.map { line in
-            Array((line + Array(repeating: "", count: max(0, width - line.count))).prefix(width))
+            let line = GarminExport.rejoinClubName(line, columns: columns)
+            return Array((line + Array(repeating: "", count: max(0, width - line.count))).prefix(width))
         }
         let hasCommaNumbers = cells.contains { row in
             row.contains { $0.range(of: #"^[-+]?\d+,\d+$"#, options: .regularExpression) != nil }
@@ -123,7 +128,7 @@ public enum ImportUnit: Sendable, Equatable {
         switch key {
         case "mph", "mi/h": self = .mph
         case "m/s", "mps", "ms": self = .metersPerSecond
-        case "km/h", "kph", "kmh", "kmph": self = .kilometersPerHour
+        case "km/h", "kph", "kmh", "kmph", "km/t": self = .kilometersPerHour
         case "yd", "yds", "yard", "yards": self = .yards
         case "m", "meter", "meters", "metre", "metres": self = .meters
         case "ft", "feet", "foot": self = .feet
