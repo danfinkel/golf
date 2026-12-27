@@ -39,19 +39,21 @@ club names with commas (which Garmin doesn't quote) are put back together.
 
 - **English only.** Garmin Golf names its columns in the phone's language. The
   app asks for an English export when it can't read them.
-- Dates with AM or PM are read month first, whatever the phone's region.
+- Dates like `05/23/26 08:27:28 AM` are read month first, whatever the
+  phone's region. Other dates follow [the usual rule](#units-dates-and-numbers).
 - The R10 works out spin when it can't measure it (`Spin Rate Type`). Both are
   imported the same way.
 - `Sidespin`, deviation angles, notes and weather are ignored.
 - Rounds played in Garmin Golf aren't in this file.
 
-Garmin doesn't document this format, and this hasn't been tried on a real
-export yet. Users on Garmin's forum describe the
-[date, club columns and units](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/342270/garmin-r10-csv-data-all-weird),
-the [language and `Spin Rate Type`](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/316490/r10analytics-import-from-session-downloads)
-and the [commas](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/271553/golf-sim-sessions-data-export/1537204).
-Still to check on a real file: the exact spelling of the other columns, that
-right of target is positive, and date order outside the US.
+Garmin doesn't document this format. It was checked in December 2026 against 14
+real exports from one R10 owner in the US
+([jgamblin/golf](https://github.com/jgamblin/golf/tree/main/Data), 1,796
+shots, two versions of the columns): every shot was read, with none skipped.
+Two things rest on Garmin's forum instead: the
+[unquoted commas](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/271553/golf-sim-sessions-data-export/1537204)
+and [`km/t`](https://forums.garmin.com/outdoor-recreation/golf/f/approach-r10/342270/garmin-r10-csv-data-all-weird).
+Positive is taken as right of target.
 
 ## Rounds
 

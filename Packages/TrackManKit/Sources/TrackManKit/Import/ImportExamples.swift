@@ -65,17 +65,18 @@ public enum ImportExamples {
     """
 
     /// A made-up Garmin Golf practice session, for the acceptance test. Not
-    /// one of the examples to copy: Garmin's app writes this file itself.
-    public static let garmin = ImportFile(name: "garmin-golf-session.csv", text: """
-    Date,Player,Club Name,Club Type,Club Speed,Attack Angle,Club Path,Club Face,Face to Path,Ball Speed,Smash Factor,Launch Angle,Launch Direction,Backspin,Sidespin,Spin Rate,Spin Rate Type,Spin Axis,Apex Height,Carry Distance,Carry Deviation Angle,Carry Deviation Distance,Total Distance,Total Deviation Angle,Total Deviation Distance
-    ,,,,[mph],[deg],[deg],[deg],[deg],[mph],,[deg],[deg],[rpm],[rpm],[rpm],,[deg],[ft],[yd],[deg],[yd],[yd],[deg],[yd]
-    10/04/26 4:10:00 PM,Player,,7 Iron,80.4,-3.1,1.2,0.4,-0.8,106.3,1.32,17.2,0.6,6306,-231,6310,Calculated,-2.1,86.2,151.8,-0.5,-1.2,157.0,-0.5,-1.2
-    10/04/26 4:12:17 PM,Player,,7 Iron,79.2,-2.6,2.4,1.9,-0.5,103.8,1.31,18.0,2.0,6479,-113,6480,Measured,-1.0,87.5,147.1,1.5,3.9,151.9,1.5,4.0
-    10/04/26 4:14:34 PM,Player,,7 Iron,81.1,-3.8,0.3,-1.1,-1.4,107.9,1.33,16.5,-0.8,6231,-327,6240,Measured,-3.0,85.1,155.3,-2.3,-6.2,160.9,-2.3,-6.5
-    10/04/26 4:16:51 PM,Player,,7 Iron,80.0,-3.3,1.7,2.6,0.9,105.2,1.31,17.6,2.4,6395,246,6400,Calculated,2.2,86.9,149.9,3.5,9.2,154.8,3.5,9.5
-    10/04/26 4:24:08 PM,Player,,Driver,99.1,1.4,-1.6,0.2,1.8,144.3,1.46,12.9,-0.1,2733,196,2740,Measured,4.1,88.4,227.6,1.9,7.7,247.5,1.9,8.4
-    10/04/26 4:26:25 PM,Player,,Driver,100.6,0.8,-2.2,-1.4,0.8,147.1,1.46,12.1,-1.5,2648,106,2650,Measured,2.3,84.9,233.0,-0.4,-1.4,254.2,-0.4,-1.6
-    10/04/26 4:28:42 PM,Player,,Driver,98.3,1.9,-3.0,1.1,4.1,141.5,1.44,13.8,0.5,2863,397,2890,Calculated,7.9,92.7,220.4,4.5,17.1,238.1,4.5,18.5
-    10/04/26 4:30:59 PM,Player,,Driver,101.0,1.1,-0.9,-0.6,0.3,148.2,1.47,11.8,-0.7,2600,36,2600,Measured,0.8,83.6,235.7,-0.3,-1.2,257.3,-0.3,-1.3
+    /// one of the examples to copy: Garmin's app writes this file itself. Its
+    /// columns and units are those of a 2026 export.
+    public static let garmin = ImportFile(name: "DrivingRange-2026-10-04 20_31_08 +0000.csv", text: """
+    Date,Player,Club Name,Brand/Model,Club Type,Club Speed,Attack Angle,Club Path,Club Face,Face to Path,Ball Speed,Smash Factor,Launch Angle,Launch Direction,Backspin,Sidespin,Spin Rate,Spin Rate Type,Spin Axis,Apex Height,Carry Distance,Carry Deviation Angle,Carry Deviation Distance,Total Distance,Total Deviation Angle,Total Deviation Distance,Target Total Distance,Target Carry Distance,Note,Tag,Air Density,Temperature,Air Pressure,Relative Humidity,Backswing Time,Downswing Time,Swing Tempo
+    ,,,,,[mph],[deg],[deg],[deg],[deg],[mph],,[deg],[deg],[rpm],[rpm],[rpm],,[deg],[yds],[Yards],[deg],[Yards],[Yards],[deg],[Yards],[Yards],[Yards],,,[g/L],[deg F],[kPa],[%],[sec],[sec],
+    10/4/26 16:10:00,Player,,,7 Iron,80.4,-3.1,1.2,0.4,-0.8,106.3,1.32,17.2,0.6,6306,-231,6310,Estimated,-2.1,28.7,151.8,-0.5,-1.2,157.0,-0.5,-1.2,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
+    10/4/26 16:12:17,Player,,,7 Iron,79.2,-2.6,2.4,1.9,-0.5,103.8,1.31,18.0,2.0,6479,-113,6480,Measured,-1.0,29.2,147.1,1.5,3.9,151.9,1.5,4.0,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
+    10/4/26 16:14:34,Player,,,7 Iron,81.1,-3.8,0.3,-1.1,-1.4,107.9,1.33,16.5,-0.8,6231,-327,6240,Measured,-3.0,28.4,155.3,-2.3,-6.2,160.9,-2.3,-6.5,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
+    10/4/26 16:16:51,Player,,,7 Iron,80.0,-3.3,1.7,2.6,0.9,105.2,1.31,17.6,2.4,6395,246,6400,Estimated,2.2,29.0,149.9,3.5,9.2,154.8,3.5,9.5,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
+    10/4/26 16:24:08,Player,,,Driver,99.1,1.4,-1.6,0.2,1.8,144.3,1.46,12.9,-0.1,2733,196,2740,Measured,4.1,29.5,227.6,1.9,7.7,247.5,1.9,8.4,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
+    10/4/26 16:26:25,Player,,,Driver,100.6,0.8,-2.2,-1.4,0.8,147.1,1.46,12.1,-1.5,2648,106,2650,Measured,2.3,28.3,233.0,-0.4,-1.4,254.2,-0.4,-1.6,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
+    10/4/26 16:28:42,Player,,,Driver,98.3,1.9,-3.0,1.1,4.1,141.5,1.44,13.8,0.5,2863,397,2890,Estimated,7.9,30.9,220.4,4.5,17.1,238.1,4.5,18.5,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
+    10/4/26 16:30:59,Player,,,Driver,101.0,1.1,-0.9,-0.6,0.3,148.2,1.47,11.8,-0.7,2600,36,2600,Measured,0.8,27.9,235.7,-0.3,-1.2,257.3,-0.3,-1.3,,,,,1.18,66.0,99.4,58,0.80,0.27,3.0
     """)
 }

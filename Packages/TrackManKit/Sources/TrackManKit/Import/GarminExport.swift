@@ -35,9 +35,13 @@ enum GarminExport {
         return joined[speed].isEmpty || Double(joined[speed]) != nil ? joined : row
     }
 
-    /// Garmin's 12-hour dates ("06/19/23 11:10:02 AM") put the month first,
-    /// even in an export from a phone in Denmark.
+    /// Some exports write "06/19/23 11:10:02 AM", month first even on a phone
+    /// in Denmark. Others follow the phone ("5/4/26 10:51:29" in the US,
+    /// "26.11.23 12:58:41" in Germany), so only the padded form counts here.
     static func isMonthFirst(_ dates: [String]) -> Bool {
-        dates.contains { $0.range(of: #"\d\s?[AP]M$"#, options: [.regularExpression, .caseInsensitive]) != nil }
+        let filled = dates.filter { !$0.isEmpty }
+        return !filled.isEmpty && filled.allSatisfy {
+            $0.range(of: #"^\d{2}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} [AP]M$"#, options: .regularExpression) != nil
+        }
     }
 }

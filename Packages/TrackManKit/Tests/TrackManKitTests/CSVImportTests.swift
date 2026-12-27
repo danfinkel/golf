@@ -105,7 +105,7 @@ final class CSVImportTests: XCTestCase {
     }
 
     func testGarminExportIsRecognizedAndReadInFull() throws {
-        let result = CSVImporter.read([ImportExamples.garmin], options: ImportOptions(calendar: calendar))
+        let result = CSVImporter.read([ImportExamples.garmin], options: ImportOptions(dayFirst: false, calendar: calendar))
         let file = try XCTUnwrap(result.files.first)
         XCTAssertEqual(file.source, .garminGolf)
         XCTAssertEqual(file.rows, 8)
@@ -120,7 +120,7 @@ final class CSVImportTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(m.clubSpeed), 80.4 * 0.44704, accuracy: 0.001)
         XCTAssertEqual(try XCTUnwrap(m.carry), 151.8 * 0.9144, accuracy: 0.001)
         XCTAssertEqual(try XCTUnwrap(m.total), 157 * 0.9144, accuracy: 0.001)
-        XCTAssertEqual(try XCTUnwrap(m.maxHeight), 86.2 * 0.3048, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(m.maxHeight), 28.7 * 0.9144, accuracy: 0.001)
         XCTAssertEqual(m.attackAngle, -3.1)
         XCTAssertEqual(m.clubPath, 1.2)
         XCTAssertEqual(m.faceAngle, 0.4)
@@ -131,6 +131,23 @@ final class CSVImportTests: XCTestCase {
         XCTAssertNotNil(m.carrySide)
         XCTAssertNotNil(m.totalSide)
         XCTAssertNil(CSVImporter.read([ImportExamples.files[0]]).files.first?.source)
+    }
+
+    /// Some exports have no club name column, and leave out what the R10
+    /// didn't catch.
+    func testGarminWithoutClubNamesAndWithGaps() throws {
+        let result = read("""
+        Date,Player,Club Type,Club Speed,Ball Speed,Smash Factor,Spin Rate Type,Carry Distance,Carry Deviation Distance
+        ,,,[mph],[mph],,,[yds],[yds]
+        05/23/26 08:27:28 AM,Pat,Pitching Wedge,,63.4,,Estimated,,
+        05/23/26 08:27:41 AM,Pat,Pitching Wedge,52.1,60.5,1.16,Measured,60.8,6.9
+        """)
+        XCTAssertEqual(result.files.first?.source, .garminGolf)
+        let strokes = try XCTUnwrap(result.sessions.first?.strokes)
+        XCTAssertEqual(strokes.map(\.club), ["PitchingWedge", "PitchingWedge"])
+        XCTAssertNil(strokes[0].measurement?.carry)
+        XCTAssertNil(strokes[0].measurement?.clubSpeed)
+        XCTAssertEqual(try XCTUnwrap(strokes[1].measurement?.carry), 60.8 * 0.9144, accuracy: 0.001)
     }
 
     /// Garmin doesn't quote a club name with a comma in it.
@@ -150,12 +167,12 @@ final class CSVImportTests: XCTestCase {
     }
 
     /// Metric units as a Danish phone writes them, and the month first
-    /// whatever the phone's region, including iOS's narrow space before PM.
+    /// whatever the phone's region.
     func testGarminMetricUnitsAndMonthFirstDates() throws {
         let text = """
         Date,Player,Club Name,Club Type,Club Speed,Ball Speed,Carry Distance,Carry Deviation Distance
         ,,,,[km/t],[km/t],[m],[m]
-        08/02/26 2:54:24\u{202f}PM,Pat,,7 Iron,133.8134490966790,170.5,141.3203125,-4
+        08/02/26 02:54:24 PM,Pat,,7 Iron,133.8134490966790,170.5,141.3203125,-4
         """
         let result = CSVImporter.read([ImportFile(name: "g.csv", text: text)], options: ImportOptions(calendar: calendar))
         XCTAssertNil(result.assumedUnits)
@@ -164,8 +181,10 @@ final class CSVImportTests: XCTestCase {
         let m = try XCTUnwrap(session.strokes.first?.measurement)
         XCTAssertEqual(try XCTUnwrap(m.clubSpeed), 133.813449 / 3.6, accuracy: 0.001)
         XCTAssertEqual(try XCTUnwrap(m.carry), 141.3203125, accuracy: 0.001)
-        XCTAssertTrue(GarminExport.isMonthFirst(["08/02/26 2:54 PM"]))
-        XCTAssertFalse(GarminExport.isMonthFirst(["08/02/26 14:54"]))
+        XCTAssertTrue(GarminExport.isMonthFirst(["08/02/26 02:54:24 PM", ""]))
+        XCTAssertFalse(GarminExport.isMonthFirst(["8/2/26 14:54:24"]))
+        XCTAssertFalse(GarminExport.isMonthFirst(["2/8/26 2:54:24 pm"]), "Australia writes the day first")
+        XCTAssertFalse(GarminExport.isMonthFirst([]))
     }
 
     func testExportInAnotherLanguageSaysWhatToDo() throws {
