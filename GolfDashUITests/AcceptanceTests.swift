@@ -233,10 +233,10 @@ final class AcceptanceTests: XCTestCase {
         settle()
 
         // Handicap badges: sample rounds in the handicap average say
-        // Counted, the others Not counted.
+        // Counted, the others Not counted, each with its differential.
         tabBar.buttons["Rounds"].tap()
         settle()
-        for label in ["Counted toward handicap", "Not counted toward handicap"] {
+        for label in ["Counted toward handicap, differential", "Not counted toward handicap, differential"] {
             let badge = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
             for _ in 0..<6 where !badge.exists { app.swipeUp() }
             XCTAssertTrue(badge.waitForExistence(timeout: 5), "No round says \(label)")

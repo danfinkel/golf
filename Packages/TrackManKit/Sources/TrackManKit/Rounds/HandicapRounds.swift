@@ -9,9 +9,11 @@ import Foundation
 /// https://support.trackmangolf.com/hc/en-us/articles/8997401142427
 ///
 /// TrackMan's handicap history doesn't say which scorecard each update came
-/// from, only when it was made. An update is written when an eligible round
-/// is finished, so each update is paired with the latest round that started
-/// before it, within `window`. A round with no update wasn't eligible.
+/// from, only when it was made. Updates come in the order the rounds were
+/// played, each after its round started, but often late enough that the next
+/// round has started too. So updates are matched to rounds in order, and
+/// where that leaves a choice, by which round's score best explains the
+/// update's differential. A round with no update wasn't eligible.
 public enum HandicapRounds {
     /// Rounds can run long and TrackMan can post the update a while after
     /// the last putt; more than this apart and they aren't the same round.
@@ -20,9 +22,26 @@ public enum HandicapRounds {
     public struct Round: Sendable, Equatable {
         public let id: String
         public let date: Date
-        public init(id: String, date: Date) {
+        /// The score to par and TrackMan's 18-hole course handicap, used to
+        /// estimate the round's differential.
+        public let toPar: Int?
+        public let holesPlayed: Int?
+        public let courseHandicap: Double?
+        public init(id: String, date: Date, toPar: Int? = nil, holesPlayed: Int? = nil, courseHandicap: Double? = nil) {
             self.id = id
             self.date = date
+            self.toPar = toPar
+            self.holesPlayed = holesPlayed
+            self.courseHandicap = courseHandicap
+        }
+
+        /// Roughly the differential this round should have for a golfer of
+        /// handicap `index`. The course handicap holds the course rating
+        /// (index x slope / 113 + rating - par), so only the slope is a guess.
+        func estimatedDifferential(index: Double) -> Double? {
+            guard let toPar, let holesPlayed, holesPlayed > 0, let courseHandicap else { return nil }
+            let toParOver18 = Double(toPar) * 18 / Double(holesPlayed)
+            return index + (toParOver18 - courseHandicap) * 113 / HandicapRounds.typicalSlope
         }
     }
 
@@ -32,18 +51,22 @@ public enum HandicapRounds {
         public let scoreDifferential: Double?
         /// Whether the handicap average uses this update now; nil when unknown.
         public let isInAverage: Bool?
-        public init(id: String, date: Date, scoreDifferential: Double? = nil, isInAverage: Bool?) {
+        /// The handicap before this update.
+        public let previousHandicap: Double?
+        public init(id: String, date: Date, scoreDifferential: Double? = nil, isInAverage: Bool?, previousHandicap: Double? = nil) {
             self.id = id
             self.date = date
             self.scoreDifferential = scoreDifferential
             self.isInAverage = isInAverage
+            self.previousHandicap = previousHandicap
         }
     }
 
-    /// Whether a round counts, and how it rated if it does.
+    /// Whether a round counts, and how it rated. A round that wasn't
+    /// eligible has no differential.
     public enum Status: Sendable, Equatable {
         case counted(scoreDifferential: Double?)
-        case notCounted
+        case notCounted(scoreDifferential: Double?)
     }
 
     /// Round id to status. Empty when there is no handicap history at all,
@@ -55,26 +78,83 @@ public enum HandicapRounds {
         guard updates.contains(where: { $0.isInAverage != nil }),
               let firstUpdate = updates.map(\.date).min() else { return [:] }
         let sortedRounds = rounds.sorted { $0.date < $1.date }
-        var matched: [String: Update] = [:]
-        // Oldest update first, each taking the latest round before it that
-        // no update has taken yet.
-        for update in updates.sorted(by: { $0.date < $1.date }) {
-            let candidate = sortedRounds.last { round in
-                round.date <= update.date
-                    && update.date.timeIntervalSince(round.date) <= window
-                    && matched[round.id] == nil
-            }
-            if let candidate { matched[candidate.id] = update }
-        }
+        let matched = match(rounds: sortedRounds, updates: updates.sorted { $0.date < $1.date }, window: window)
         var result: [String: Status] = [:]
         for round in sortedRounds {
             if let update = matched[round.id] {
                 guard let isInAverage = update.isInAverage else { continue }
-                result[round.id] = isInAverage ? .counted(scoreDifferential: update.scoreDifferential) : .notCounted
+                result[round.id] = isInAverage ? .counted(scoreDifferential: update.scoreDifferential) : .notCounted(scoreDifferential: update.scoreDifferential)
             } else if round.date >= firstUpdate.addingTimeInterval(-window) {
-                result[round.id] = .notCounted
+                result[round.id] = .notCounted(scoreDifferential: nil)
             }
         }
         return result
+    }
+
+    // MARK: Matching
+
+    static let typicalSlope = 125.0
+    /// Leaving an update without a round costs more than any match.
+    private static let unmatchedCost = 40.0
+    /// Differentials further apart than this are equally unlikely; blow-up
+    /// holes are capped in the real one, so estimates of bad rounds run high.
+    private static let maxDifferentialGap = 10.0
+    /// How many strokes of disagreement an hour between the start and the
+    /// update is worth: with no scores to go on, the latest round wins.
+    private static let costPerHour = 0.5
+
+    /// How badly an update fits a round; nil when it can't be from it.
+    private static func cost(of round: Round, _ update: Update, window: TimeInterval) -> Double? {
+        let elapsed = update.date.timeIntervalSince(round.date)
+        guard elapsed >= 0, elapsed <= window else { return nil }
+        var gap = 0.0
+        if let differential = update.scoreDifferential, let index = update.previousHandicap,
+           let estimate = round.estimatedDifferential(index: index) {
+            gap = min(abs(estimate - differential), maxDifferentialGap)
+        }
+        return gap + elapsed / 3600 * costPerHour
+    }
+
+    /// Round id to update: the cheapest way to pair the two lists, both
+    /// oldest first, without any pairs crossing.
+    private static func match(rounds: [Round], updates: [Update], window: TimeInterval) -> [String: Update] {
+        enum Step { case skipRound, skipUpdate, pair }
+        let width = rounds.count + 1
+        var steps = [Step](repeating: .skipRound, count: (updates.count + 1) * width)
+        // The cost of the best pairing of the updates so far with the first n rounds.
+        var costs = [Double](repeating: 0, count: width)
+        for (row, update) in updates.enumerated() {
+            var next = [Double](repeating: 0, count: width)
+            next[0] = costs[0] + unmatchedCost
+            steps[(row + 1) * width] = .skipUpdate
+            for (column, round) in rounds.enumerated() {
+                var best = next[column]
+                var step = Step.skipRound
+                if costs[column + 1] + unmatchedCost < best {
+                    best = costs[column + 1] + unmatchedCost
+                    step = .skipUpdate
+                }
+                if let fit = cost(of: round, update, window: window), costs[column] + fit < best {
+                    best = costs[column] + fit
+                    step = .pair
+                }
+                next[column + 1] = best
+                steps[(row + 1) * width + column + 1] = step
+            }
+            costs = next
+        }
+        var matched: [String: Update] = [:]
+        var row = updates.count, column = rounds.count
+        while row > 0 {
+            switch steps[row * width + column] {
+            case .skipRound: column -= 1
+            case .skipUpdate: row -= 1
+            case .pair:
+                matched[rounds[column - 1].id] = updates[row - 1]
+                row -= 1
+                column -= 1
+            }
+        }
+        return matched
     }
 }

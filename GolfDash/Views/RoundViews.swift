@@ -145,42 +145,45 @@ struct RoundRow: View {
     }
 }
 
-/// "Counted" with the score differential, or "Not counted", for the handicap.
+/// "Counted" or "Not counted" for the handicap, with the score differential
+/// when TrackMan rated the round.
 struct HandicapStatusBadge: View {
     let status: HandicapRounds.Status
 
     var body: some View {
         switch status {
         case .counted(let differential):
-            Label {
-                Text(differential.map { "Counted · diff \($0.formatted(.number.precision(.fractionLength(1))))" } ?? "Counted")
-            } icon: {
-                Image(systemName: "checkmark.seal.fill")
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.pine)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Theme.pine.opacity(0.12), in: Capsule())
-            .accessibilityLabel("Counted toward handicap")
-        case .notCounted:
-            Label("Not counted", systemImage: "minus.circle")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(Color.secondary.opacity(0.12), in: Capsule())
-                .accessibilityLabel("Not counted toward handicap")
+            badge("Counted", differential, icon: "checkmark.seal.fill", tint: Theme.pine)
+        case .notCounted(let differential):
+            badge("Not counted", differential, icon: "minus.circle", tint: .secondary)
         }
+    }
+
+    private func badge(_ title: String, _ differential: Double?, icon: String, tint: Color) -> some View {
+        let number = differential?.formatted(.number.precision(.fractionLength(1)))
+        return HStack(spacing: 4) {
+            Image(systemName: icon)
+            Text(number.map { "\(title) · diff \($0)" } ?? title)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(tint)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(tint.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) toward handicap" + (number.map { ", differential \($0)" } ?? ""))
     }
 }
 
 extension HandicapRounds {
     /// Counted or not in the current handicap for each finished round, from the stored handicap history.
     static func statuses(rounds: [StoredRound], history: [StoredHandicap]) -> [String: Status] {
-        statuses(rounds: rounds.filter(\.isFinished).map { Round(id: $0.id, date: $0.date) },
+        statuses(rounds: rounds.filter(\.isFinished).map { Round(id: $0.id, date: $0.date, toPar: $0.toPar,
+                                                               holesPlayed: $0.holesPlayed, courseHandicap: $0.courseHandicap) },
                  updates: history.map { Update(id: $0.id, date: $0.date, scoreDifferential: $0.scoreDifferential,
-                                       isInAverage: $0.isInAverage) })
+                                       isInAverage: $0.isInAverage, previousHandicap: $0.previous) })
     }
 }
 
