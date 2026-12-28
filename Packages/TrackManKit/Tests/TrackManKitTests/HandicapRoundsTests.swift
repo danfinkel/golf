@@ -10,7 +10,7 @@ final class HandicapRoundsTests: XCTestCase {
         let updates = [HandicapRounds.Update(id: "u1", date: date("2026-11-01T18:30:00Z"), scoreDifferential: 14.2, isInAverage: true)]
         let result = HandicapRounds.statuses(rounds: rounds, updates: updates)
         XCTAssertEqual(result["r1"], .counted(scoreDifferential: 14.2))
-        XCTAssertEqual(result["r2"], .notCounted)
+        XCTAssertEqual(result["r2"], .notCounted(scoreDifferential: nil))
     }
 
     func testUpdateOutsideTheAverageIsNotCounted() {
@@ -21,7 +21,7 @@ final class HandicapRoundsTests: XCTestCase {
                        HandicapRounds.Update(id: "u2", date: date("2026-11-08T18:00:00Z"), scoreDifferential: 24.8, isInAverage: false)]
         let result = HandicapRounds.statuses(rounds: rounds, updates: updates)
         XCTAssertEqual(result["good"], .counted(scoreDifferential: 12.1))
-        XCTAssertEqual(result["bad"], .notCounted)
+        XCTAssertEqual(result["bad"], .notCounted(scoreDifferential: 24.8))
     }
 
     func testUnknownAverageSaysNothing() {
@@ -36,7 +36,7 @@ final class HandicapRoundsTests: XCTestCase {
         let updates = [HandicapRounds.Update(id: "u1", date: date("2026-11-01T17:00:00Z"), isInAverage: true)]
         let result = HandicapRounds.statuses(rounds: rounds, updates: updates)
         XCTAssertEqual(result["eighteen"], .counted(scoreDifferential: nil))
-        XCTAssertEqual(result["nine"], .notCounted)
+        XCTAssertEqual(result["nine"], .notCounted(scoreDifferential: nil))
     }
 
     func testEachRoundTakesAtMostOneUpdate() {
@@ -49,12 +49,39 @@ final class HandicapRoundsTests: XCTestCase {
         XCTAssertEqual(result["b"], .counted(scoreDifferential: nil))
     }
 
+    func testBackToBackRoundsKeepTheirOwnUpdates() {
+        // The first round's update is posted after the second round started.
+        let rounds = [HandicapRounds.Round(id: "first", date: date("2026-12-27T14:00:00Z")),
+                      HandicapRounds.Round(id: "second", date: date("2026-12-27T14:30:00Z"))]
+        let updates = [HandicapRounds.Update(id: "u1", date: date("2026-12-27T14:33:00Z"), scoreDifferential: 21.4, isInAverage: false),
+                       HandicapRounds.Update(id: "u2", date: date("2026-12-27T15:02:00Z"), scoreDifferential: 11.8, isInAverage: true)]
+        let result = HandicapRounds.statuses(rounds: rounds, updates: updates)
+        XCTAssertEqual(result["first"], .notCounted(scoreDifferential: 21.4))
+        XCTAssertEqual(result["second"], .counted(scoreDifferential: 11.8))
+    }
+
+    func testOneUpdateForTwoRoundsGoesToTheScoreThatFits() {
+        // Only one of two nines was eligible, and its update came late.
+        // From a 14 handicap, +5 rates near 7.7 and +12 near 20.3.
+        let rounds = [HandicapRounds.Round(id: "good", date: date("2026-12-27T14:00:00Z"), toPar: 5, holesPlayed: 9, courseHandicap: 17),
+                      HandicapRounds.Round(id: "bad", date: date("2026-12-27T14:30:00Z"), toPar: 12, holesPlayed: 9, courseHandicap: 17)]
+        func result(differential: Double) -> [String: HandicapRounds.Status] {
+            HandicapRounds.statuses(rounds: rounds, updates: [
+                HandicapRounds.Update(id: "u", date: date("2026-12-27T15:05:00Z"), scoreDifferential: differential,
+                                      isInAverage: true, previousHandicap: 14)])
+        }
+        XCTAssertEqual(result(differential: 8.1)["good"], .counted(scoreDifferential: 8.1))
+        XCTAssertEqual(result(differential: 8.1)["bad"], .notCounted(scoreDifferential: nil))
+        XCTAssertEqual(result(differential: 19.6)["bad"], .counted(scoreDifferential: 19.6))
+        XCTAssertEqual(result(differential: 19.6)["good"], .notCounted(scoreDifferential: nil))
+    }
+
     func testUpdateTooLongAfterTheRoundDoesNotMatch() {
         let rounds = [HandicapRounds.Round(id: "r1", date: date("2026-11-01T14:00:00Z"))]
         // An older update so the history reaches back past this round.
         let updates = [HandicapRounds.Update(id: "u0", date: date("2026-10-01T14:00:00Z"), isInAverage: true),
                        HandicapRounds.Update(id: "u1", date: date("2026-11-05T14:00:00Z"), isInAverage: true)]
-        XCTAssertEqual(HandicapRounds.statuses(rounds: rounds, updates: updates)["r1"], .notCounted)
+        XCTAssertEqual(HandicapRounds.statuses(rounds: rounds, updates: updates)["r1"], .notCounted(scoreDifferential: nil))
     }
 
     func testNoHistoryOrRoundsBeforeHistorySayNothing() {

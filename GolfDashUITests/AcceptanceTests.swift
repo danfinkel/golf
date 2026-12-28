@@ -233,10 +233,10 @@ final class AcceptanceTests: XCTestCase {
         settle()
 
         // Handicap badges: sample rounds in the handicap average say
-        // Counted, the others Not counted.
+        // Counted, the others Not counted, each with its differential.
         tabBar.buttons["Rounds"].tap()
         settle()
-        for label in ["Counted toward handicap", "Not counted toward handicap"] {
+        for label in ["Counted toward handicap, differential", "Not counted toward handicap, differential"] {
             let badge = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
             for _ in 0..<6 where !badge.exists { app.swipeUp() }
             XCTAssertTrue(badge.waitForExistence(timeout: 5), "No round says \(label)")
@@ -297,8 +297,14 @@ final class AcceptanceTests: XCTestCase {
         for _ in 0..<4 where !(aim.exists && aim.isHittable) { app.swipeUp() }
         XCTAssertTrue(aim.waitForExistence(timeout: 5), "The shot pattern has no aim")
         XCTAssertEqual(aim.value as? String, "straight", "The aim doesn't start straight")
-        aim.adjust(toNormalizedSliderPosition: 0.25)
+        // Held before dragging: on a slow machine the page can take a quick
+        // drag as a scroll, or be still scrolling, and the thumb stays put.
         settle()
+        for _ in 0..<3 where aim.value as? String == "straight" {
+            aim.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.3, thenDragTo: aim.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)))
+            settle()
+        }
         XCTAssertTrue((aim.value as? String)?.hasSuffix("left") == true, "Moving the aim left didn't: \(aim.value ?? "nil")")
         XCTAssertTrue(labelled("Best aim").exists, "The shot pattern suggests no aim")
         snapshot("Shot pattern, aim moved")
