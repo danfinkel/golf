@@ -88,12 +88,20 @@ works without signing in.
 > - Report: press and hold a post in the Feed, swipe left on a comment, or use
 >   the menu on a golfer's page.
 > - Block: the menu on a golfer's page.
+> - Send feedback: person icon (top right) > Send feedback. No account needed.
 > - Contact, Feed rules, terms and privacy policy: person icon (top right) > About.
 > - Account deletion: person icon > Feed account > Delete feed account.
 >
 > Ask the coach runs entirely on the iPhone with Apple Intelligence and sends
 > nothing. It appears on round and session pages only on iPhones that support
 > Apple Intelligence, with iOS 26 or later.
+
+## App Privacy answers
+
+In App Store Connect, these must match `GolfDash/PrivacyInfo.xcprivacy`: Email
+Address, Name, User ID, Contacts, Other User Content, and Customer Support (the
+feedback form). Each is linked to the user, not used for tracking, and only for
+App Functionality.
 
 ## App Store listing
 
