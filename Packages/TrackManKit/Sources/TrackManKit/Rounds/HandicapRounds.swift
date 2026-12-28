@@ -9,15 +9,17 @@ import Foundation
 /// https://support.trackmangolf.com/hc/en-us/articles/8997401142427
 ///
 /// TrackMan's handicap history doesn't say which scorecard each update came
-/// from, only when it was made. Updates come in the order the rounds were
-/// played, each after its round started, but often late enough that the next
-/// round has started too. So updates are matched to rounds in order, and
-/// where that leaves a choice, by which round's score best explains the
-/// update's differential. A round with no update wasn't eligible.
+/// from, only a time. That time is near the round's start but can fall on
+/// either side of it: after the next round has started, or before its own
+/// round did. So the clock only narrows the choice. Updates are matched to
+/// rounds in order, by which round's score best explains the update's
+/// differential and then by time. A round with no update wasn't eligible.
 public enum HandicapRounds {
     /// Rounds can run long and TrackMan can post the update a while after
     /// the last putt; more than this apart and they aren't the same round.
     public static let window: TimeInterval = 36 * 60 * 60
+    /// How long before its round's start an update can be dated.
+    static let earlyWindow: TimeInterval = 12 * 60 * 60
 
     public struct Round: Sendable, Equatable {
         public let id: String
@@ -78,7 +80,9 @@ public enum HandicapRounds {
         guard updates.contains(where: { $0.isInAverage != nil }),
               let firstUpdate = updates.map(\.date).min() else { return [:] }
         let sortedRounds = rounds.sorted { $0.date < $1.date }
-        let matched = match(rounds: sortedRounds, updates: updates.sorted { $0.date < $1.date }, window: window)
+        // Every rated round has a differential, so an entry without one isn't a round's.
+        let rated = updates.filter { $0.scoreDifferential != nil }
+        let matched = match(rounds: sortedRounds, updates: (rated.isEmpty ? updates : rated).sorted { $0.date < $1.date }, window: window)
         var result: [String: Status] = [:]
         for round in sortedRounds {
             if let update = matched[round.id] {
@@ -94,25 +98,28 @@ public enum HandicapRounds {
     // MARK: Matching
 
     static let typicalSlope = 125.0
-    /// Leaving an update without a round costs more than any match.
-    private static let unmatchedCost = 40.0
+    /// Leaving an update without a round costs more than any likely match,
+    /// but less than pushing several updates onto the wrong rounds.
+    private static let unmatchedCost = 16.0
     /// Differentials further apart than this are equally unlikely; blow-up
     /// holes are capped in the real one, so estimates of bad rounds run high.
     private static let maxDifferentialGap = 10.0
     /// How many strokes of disagreement an hour between the start and the
-    /// update is worth: with no scores to go on, the latest round wins.
+    /// update is worth: with no scores to go on, the nearest round wins.
     private static let costPerHour = 0.5
+    /// The same for an update dated before the start at all.
+    private static let earlyCost = 1.0
 
     /// How badly an update fits a round; nil when it can't be from it.
     private static func cost(of round: Round, _ update: Update, window: TimeInterval) -> Double? {
         let elapsed = update.date.timeIntervalSince(round.date)
-        guard elapsed >= 0, elapsed <= window else { return nil }
+        guard elapsed >= -earlyWindow, elapsed <= window else { return nil }
         var gap = 0.0
         if let differential = update.scoreDifferential, let index = update.previousHandicap,
            let estimate = round.estimatedDifferential(index: index) {
             gap = min(abs(estimate - differential), maxDifferentialGap)
         }
-        return gap + elapsed / 3600 * costPerHour
+        return gap + abs(elapsed) / 3600 * costPerHour + (elapsed < 0 ? earlyCost : 0)
     }
 
     /// Round id to update: the cheapest way to pair the two lists, both

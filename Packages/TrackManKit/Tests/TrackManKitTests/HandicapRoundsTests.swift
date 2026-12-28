@@ -76,6 +76,30 @@ final class HandicapRoundsTests: XCTestCase {
         XCTAssertEqual(result(differential: 19.6)["good"], .notCounted(scoreDifferential: nil))
     }
 
+    func testUpdatesDatedJustBeforeTheirRoundsStart() {
+        // Scores, course handicaps and differentials from a real weekend.
+        let rounds = [HandicapRounds.Round(id: "scioto", date: date("2026-12-26T15:00:00Z"), toPar: 16, holesPlayed: 18, courseHandicap: 11),
+                      HandicapRounds.Round(id: "kettle brook", date: date("2026-12-27T15:00:00Z"), toPar: 9, holesPlayed: 9, courseHandicap: 12),
+                      HandicapRounds.Round(id: "sea island", date: date("2026-12-27T15:30:00Z"), toPar: 4, holesPlayed: 9, courseHandicap: 9)]
+        let updates = [HandicapRounds.Update(id: "u1", date: date("2026-12-26T17:00:00Z"), scoreDifferential: 16.0, isInAverage: false, previousHandicap: 11.8),
+                       HandicapRounds.Update(id: "u2", date: date("2026-12-27T14:59:00Z"), scoreDifferential: 14.7, isInAverage: false, previousHandicap: 11.8),
+                       HandicapRounds.Update(id: "u3", date: date("2026-12-27T15:29:00Z"), scoreDifferential: 10.7, isInAverage: true, previousHandicap: 11.9)]
+        let result = HandicapRounds.statuses(rounds: rounds, updates: updates)
+        XCTAssertEqual(result["scioto"], .notCounted(scoreDifferential: 16.0))
+        XCTAssertEqual(result["kettle brook"], .notCounted(scoreDifferential: 14.7))
+        XCTAssertEqual(result["sea island"], .counted(scoreDifferential: 10.7))
+    }
+
+    func testAnEntryWithoutADifferentialTakesNoRound() {
+        let rounds = [HandicapRounds.Round(id: "first", date: date("2026-12-27T14:00:00Z")),
+                      HandicapRounds.Round(id: "second", date: date("2026-12-27T14:30:00Z"))]
+        let updates = [HandicapRounds.Update(id: "u1", date: date("2026-12-27T15:00:00Z"), scoreDifferential: 10.7, isInAverage: true),
+                       HandicapRounds.Update(id: "u2", date: date("2026-12-27T15:10:00Z"), isInAverage: false)]
+        let result = HandicapRounds.statuses(rounds: rounds, updates: updates)
+        XCTAssertEqual(result["second"], .counted(scoreDifferential: 10.7))
+        XCTAssertEqual(result["first"], .notCounted(scoreDifferential: nil))
+    }
+
     func testUpdateTooLongAfterTheRoundDoesNotMatch() {
         let rounds = [HandicapRounds.Round(id: "r1", date: date("2026-11-01T14:00:00Z"))]
         // An older update so the history reaches back past this round.
