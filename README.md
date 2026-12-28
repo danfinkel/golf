@@ -206,6 +206,17 @@ it (App Store guideline 5.1.2(i)). Settings can withdraw it.
 
 The summaries hold golf numbers only, no names or TrackMan ids.
 
+### Copy a shot for another AI
+
+Every shot's page has **Copy as an AI prompt**, on any iPhone. It writes the
+shot's numbers next to your usual ones with that club (practice shots from the
+90 days before), opens with one of three questions (Explain it, What to
+practice, Your question), and lets you edit all of it before you copy or share
+it. The app sends nothing itself, and the text has no name, date or course.
+The text is `ShotPrompt` in TrackManKit. To offer prompts on another page, such
+as a round, give `PromptSubject` a case that returns a `PromptDraft` with its
+own questions and data; the button and editor are shared.
+
 ## How strokes gained works
 
 Strokes gained compares every shot with how many strokes a tour pro would

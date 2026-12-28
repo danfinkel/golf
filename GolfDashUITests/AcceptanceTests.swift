@@ -408,6 +408,103 @@ final class AcceptanceTests: XCTestCase {
         XCTAssertTrue(labelled("No starred sessions yet").waitForExistence(timeout: 5), "The session kept its star")
     }
 
+    /// Copies a practice shot and a course shot as prompts for another AI:
+    /// pick what to ask, edit it, copy it.
+    func testCopyShotPrompt() throws {
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        settle(3)
+
+        // A practice shot: the first one in the first session.
+        tabBar.buttons["Practice"].tap()
+        settle()
+        let session = app.buttons.matching(NSPredicate(format: "label MATCHES '.*[0-9]+ shots.*'")).firstMatch
+        for _ in 0..<6 where !(session.exists && session.isHittable) { app.swipeUp() }
+        XCTAssertTrue(session.waitForExistence(timeout: 5), "Practice has no sessions on sample data")
+        session.tap()
+        settle()
+        let practiceShot = app.buttons["session-shot-1"]
+        for _ in 0..<8 where !(practiceShot.exists && practiceShot.isHittable) { app.swipeUp() }
+        XCTAssertTrue(practiceShot.waitForExistence(timeout: 5), "The session lists no shots")
+        practiceShot.tap()
+        scrollToPromptButton()
+        snapshot("Shot, copy as an AI prompt")
+        app.buttons["Copy as an AI prompt"].firstMatch.tap()
+
+        let prompt = app.textViews["Prompt"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 10), "The prompt never appeared")
+        settle()
+        let explain = prompt.value as? String ?? ""
+        XCTAssertTrue(explain.contains("Explain the golf shot below"), "The prompt has no question: \(explain)")
+        XCTAssertTrue(explain.contains("- Carry: "), "The prompt has no numbers: \(explain)")
+        XCTAssertTrue(explain.contains("(usual "), "The prompt doesn't compare with other shots: \(explain)")
+        snapshot("Prompt, explain it")
+        app.buttons["Copy"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 5), "Copying didn't say it worked")
+        settle()
+        snapshot("Prompt, copied")
+
+        // Another question, then an edit that survives switching away.
+        app.segmentedControls.buttons["What to practice"].firstMatch.tap()
+        settle()
+        XCTAssertTrue((prompt.value as? String)?.contains("two drills") == true, "Switching what to ask didn't change the prompt")
+        XCTAssertTrue(app.buttons["Copy"].firstMatch.exists, "A new prompt still says it was copied")
+        snapshot("Prompt, what to practice")
+        app.segmentedControls.buttons["Your question"].firstMatch.tap()
+        settle()
+        prompt.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        prompt.typeText("EDITED")
+        settle()
+        assertRunning(after: "editing the prompt")
+        snapshot("Prompt, editing")
+        app.segmentedControls.buttons["Explain it"].firstMatch.tap()
+        app.segmentedControls.buttons["Your question"].firstMatch.tap()
+        settle()
+        XCTAssertTrue((prompt.value as? String)?.contains("EDITED") == true, "Switching what to ask lost the edit")
+        app.buttons["Reset"].firstMatch.tap()
+        settle()
+        XCTAssertTrue((prompt.value as? String)?.contains("EDITED") == false, "Reset kept the edit")
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+        settle()
+
+        // A shot on a course hole says where it was hit from.
+        tabBar.buttons["Rounds"].tap()
+        settle()
+        let round = app.buttons.matching(NSPredicate(format: "label CONTAINS ' holes'")).firstMatch
+        XCTAssertTrue(round.waitForExistence(timeout: 10), "Rounds has no rounds on sample data")
+        round.tap()
+        settle(2)
+        let hole = app.buttons["hole-4"]
+        for _ in 0..<10 where !(hole.exists && hole.isHittable) { app.swipeUp() }
+        XCTAssertTrue(hole.waitForExistence(timeout: 5), "The round page has no hole list")
+        hole.tap()
+        settle()
+        let holeShot = app.buttons["hole-shot-1"]
+        for _ in 0..<6 where !(holeShot.exists && holeShot.isHittable) { app.swipeUp() }
+        XCTAssertTrue(holeShot.waitForExistence(timeout: 5), "The hole's first shot doesn't open")
+        holeShot.tap()
+        scrollToPromptButton()
+        app.buttons["Copy as an AI prompt"].firstMatch.tap()
+        XCTAssertTrue(prompt.waitForExistence(timeout: 10), "The course shot's prompt never appeared")
+        settle()
+        let course = prompt.value as? String ?? ""
+        XCTAssertTrue(course.contains("shot 1 on a par "), "The prompt doesn't say which shot it was: \(course)")
+        XCTAssertTrue(course.contains("Hit from: tee"), "The prompt doesn't say where it was hit from: \(course)")
+        snapshot("Prompt, course shot")
+    }
+
+    /// Scrolls a shot's page to its prompt button.
+    private func scrollToPromptButton() {
+        settle(4) // The ball flight replays first.
+        let copy = app.buttons["Copy as an AI prompt"].firstMatch
+        for _ in 0..<6 where !(copy.exists && copy.isHittable) { app.swipeUp() }
+        XCTAssertTrue(copy.waitForExistence(timeout: 5), "The shot's page has no prompt button")
+        settle()
+    }
+
     /// A child is turned away from the Feed, before any sign-up form, and
     /// the answer sticks.
     func testFeedAgeCheckTurnsChildrenAway() throws {

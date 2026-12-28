@@ -116,6 +116,8 @@ struct ShotDetailView: View {
     let snapshot: ShotSnapshot
     /// Other strikes to show faintly on the face, for context (same club, same session).
     var otherStrikes: [FaceStrike] = []
+    /// What "Copy as an AI prompt" copies.
+    let prompt: PromptSubject
 
     var body: some View {
         ScrollView {
@@ -151,6 +153,7 @@ struct ShotDetailView: View {
                 if let strike = snapshot.strike {
                     ClubFaceCard(kind: snapshot.faceKind, strike: strike, others: otherStrikes)
                 }
+                CopyPromptButton(subject: prompt)
                 if !snapshot.stats.isEmpty {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         ForEach(snapshot.stats) { stat in
@@ -856,6 +859,7 @@ struct SessionShotsView: View {
                     } label: {
                         SessionShotRow(number: position + 1, shot: shot)
                     }
+                    .accessibilityIdentifier("session-shot-\(position + 1)")
                 }
             } footer: {
                 if !shots.isEmpty { Text("Carry, ball speed and side. Tap a shot to replay its flight.") }
@@ -902,7 +906,8 @@ struct SessionShotPage: View {
         let others = session.filter { $0.club == shot.club && $0.id != shot.id }.compactMap {
             FaceStrike(impactOffset: $0.impactOffset, impactHeight: $0.impactHeight)
         }
-        ShotDetailView(snapshot: ShotSnapshot(shot: shot, number: number), otherStrikes: others)
+        ShotDetailView(snapshot: ShotSnapshot(shot: shot, number: number), otherStrikes: others,
+                       prompt: .practiceShot(shot))
     }
 }
 

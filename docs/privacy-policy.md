@@ -1,6 +1,6 @@
 # D-Plane privacy policy
 
-_Last updated: December 24, 2026_
+_Last updated: December 27, 2026_
 
 D-Plane is a free, open-source iPhone app that shows your golf data,
 from TrackMan or from your own files, as dashboards. It has no ads, no analytics and no tracking. This policy
@@ -84,6 +84,13 @@ Round and session pages have an **Ask the coach** chat on iPhones that support
 Apple Intelligence. It runs on your iPhone: your questions, your golf data and
 the answers aren't sent to us or anyone else. The app also uses Apple
 Intelligence on your iPhone to write short summaries.
+
+## Copy as an AI prompt
+
+A shot's page can turn its numbers into text for an AI app of your choice. You
+see and can edit the text first, and the app sends it nowhere: it leaves your
+phone only if you paste or share it. What happens to it then is up to that
+app's own privacy policy.
 
 ## What we don't do
 
