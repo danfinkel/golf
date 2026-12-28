@@ -161,6 +161,7 @@ and course handicap to their shared rounds.
 
 ### Settings
 
+**Send feedback**, a short form for problems and ideas;
 TrackMan account and sign out; the data source (TrackMan sync or your own
 CSV files, with import and removal); the feed account (privacy, blocked golfers,
 sign out, delete); auto-share for new rounds and sessions; which coach
@@ -364,7 +365,8 @@ URLs live in `Packages/TrackManKit/Sources/TrackManKit/TrackManConfig.swift`.
 TrackMan data is cached on the phone and never goes to a server of ours,
 except the summaries you post on the feed and,
 while you're signed in to the feed, course names with their hole pars and
-lengths to look up maps. Raw shots and TrackMan credentials never leave the device. The app
+lengths to look up maps. **Send feedback** in Settings sends only the message,
+an optional email, and the app and iOS versions. Raw shots and TrackMan credentials never leave the device. The app
 never sees your TrackMan password. **Sign out** in Settings clears the token
 and cookies and deletes the cache; signing out of the feed leaves your
 dashboards alone.
@@ -426,7 +428,7 @@ SwiftData's schema is versioned (`GolfDash/Store/AppSchema.swift`), frozen
 at version 1. Routines, graded runs and stars exist only on the phone, so a model
 change needs a new schema version and a migration stage; the file's
 comment lists the steps. `GolfDash/PrivacyInfo.xcprivacy` declares the
-data the Feed collects and the `UserDefaults` use.
+data the Feed and the feedback form collect and the `UserDefaults` use.
 
 ### Tests and CI
 

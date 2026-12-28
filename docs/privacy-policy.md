@@ -1,6 +1,6 @@
 # D-Plane privacy policy
 
-_Last updated: December 27, 2026_
+_Last updated: December 28, 2026_
 
 D-Plane is a free, open-source iPhone app that shows your golf data,
 from TrackMan or from your own files, as dashboards. It has no ads, no analytics and no tracking. This policy
@@ -92,6 +92,21 @@ see and can edit the text first, and the app sends it nowhere: it leaves your
 phone only if you paste or share it. What happens to it then is up to that
 app's own privacy policy.
 
+## Sending feedback
+
+**Send feedback** in Settings and the form on [d-plane.com](https://d-plane.com)
+send us only what you type and, from the app, the app's version and your iOS
+version. Your email address is optional, and used only to reply to you. No golf data is
+sent, and the message isn't linked to your Feed account.
+
+Messages are stored on the same Supabase server as the Feed. We may copy one to
+D-Plane's public list of issues on GitHub, without your email address or
+anything personal in it.
+
+To limit spam, the server also keeps a scrambled (hashed) form of your network
+address, separate from your message. Once it's a day old, it is deleted the next
+time anyone sends feedback.
+
 ## What we don't do
 
 - No advertising, and no ad or analytics SDKs.
@@ -112,6 +127,8 @@ problems.
   Reports you filed are kept without anything linking them to you, so
   moderation decisions can stand.
 
+- **Feedback you sent:** email us and we'll delete it.
+
 ## Children
 
 The dashboards and the coach are for all ages, need no account and send us
@@ -120,7 +137,8 @@ nothing. The Feed is for people 13 and over, or older where local law says so.
 Where the law requires it, such as in Texas, the app asks the App Store for your
 age range (for example 13 to 15, or 18 and over) when it opens. That comes from
 your Apple Account and never includes your birthday. The app uses it only to
-decide whether you can use the Feed, and keeps just that yes or no on your
+decide whether you can use the Feed and whether the feedback form asks for an
+email address, and keeps just that yes or no on your
 iPhone.
 
 Otherwise, before you can sign in to the Feed, the app asks for your birth month
@@ -128,7 +146,10 @@ and year. It checks them on your iPhone and doesn't save them or send them anywh
 keeps only that you're old enough or, if you aren't yet, the date it can ask
 again.
 
-If a child under 13 has made a Feed account, email us and we'll delete it.
+Children under 13 shouldn't give an email address with feedback.
+
+If a child under 13 has made a Feed account or sent us an email address, email
+us and we'll delete it.
 
 ## Changes
 

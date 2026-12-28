@@ -36,6 +36,7 @@ The migration creates the tables, the policies, the `get_feed` and
 | `blocks` | blocker and blocked; hides everything both ways and drops follows |
 | `blocked_words` | word or phrase the Feed refuses; readable only from the dashboard |
 | `reports` | report of a post, comment or profile; readable only from the dashboard |
+| `feedback` | message from the app's or web page's feedback form; readable only from the dashboard |
 
 A post is visible to its owner, to any signed-in user when it is `everyone`,
 and to accepted followers when it is `followers`. `only_me` posts are visible
@@ -91,6 +92,33 @@ order by r.created_at desc;
 Delete a post or comment by its id in the Table Editor. To close an account,
 delete the user under Authentication > Users, which removes everything they
 posted.
+
+## Feedback
+
+**Send feedback** in the app's Settings and the form on d-plane.com save to the
+`feedback` table (`migrations/20261228000000_feedback.sql`). Nobody needs an
+account. Nothing notifies you, so check regularly:
+
+```sql
+select id, created_at, kind, message, email, source, app_version, ios_version
+from feedback where not done order by created_at desc;
+```
+
+To turn one into a GitHub issue, copy its message and versions into a
+[new issue](https://github.com/danfinkel/golf/issues/new/choose). Issues are
+public, so leave out the email and anything personal. Then record it:
+
+```sql
+update feedback set done = true, github_issue = 'https://github.com/danfinkel/golf/issues/123' where id = 1;
+```
+
+Delete a message with `delete from feedback where id = 1;`, for example when
+someone asks you to.
+
+**Limits.** One network address can send 5 messages an hour, and everyone
+together 200 a day. Change the numbers in `send_feedback`. For this the server
+keeps a salted hash of each sender's address in `feedback_senders`, apart from
+the messages, and deletes hashes over a day old whenever a new message comes in.
 
 ## Sign-in setup
 

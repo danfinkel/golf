@@ -1,6 +1,7 @@
 # The promotion page
 
-One HTML file and one stylesheet, with no build step. To look at it, run
+One HTML file, one stylesheet and a small script for the feedback form, with no
+build step. To look at it, run
 `python3 -m http.server` in this folder and open http://localhost:8000.
 
 ## Publishing
@@ -31,6 +32,13 @@ d-plane.com is registered at Cloudflare. To connect it, or to move to another on
 5. In App Store Connect, set the Marketing URL to the domain.
 
 The old address redirects to the domain by itself.
+
+## Feedback form
+
+`feedback.js` sends the form to the app's Supabase project. It needs
+`supabase/migrations/20261228000000_feedback.sql` applied first; until then the
+form asks people to email instead. To read what arrives, see "Feedback" in
+[supabase/README.md](../supabase/README.md).
 
 ## Images
 

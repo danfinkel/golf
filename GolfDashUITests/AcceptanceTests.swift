@@ -511,6 +511,45 @@ final class AcceptanceTests: XCTestCase {
         settle()
     }
 
+    /// Settings > Send feedback: write an idea and send it. The made-up
+    /// sender stands in for the server.
+    func testSendFeedback() throws {
+        app.terminate()
+        app.launchArguments += ["-sampleFeedback", "YES"]
+        app.launch()
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 20), "No Settings button on Home")
+        settle(3)
+        settings.tap()
+        let feedback = app.buttons["Send feedback"].firstMatch
+        XCTAssertTrue(feedback.waitForExistence(timeout: 10), "Settings has no Send feedback")
+        settle()
+        feedback.tap()
+
+        let message = app.descendants(matching: .any)["feedbackMessage"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10), "The feedback form never appeared")
+        settle()
+        snapshot("Feedback, empty form")
+        app.segmentedControls.buttons["Idea"].firstMatch.tap()
+        type("Show my best nine holes of the year.", into: message)
+        type("golfer@example.com", into: app.textFields["Email (optional)"])
+        let send = app.buttons["Send"].firstMatch
+        for _ in 0..<4 where !(send.exists && send.isHittable) { app.swipeUp() }
+        XCTAssertTrue(labelled("Sent with your message").exists, "The form doesn't show what else is sent")
+        settle()
+        snapshot("Feedback, ready to send")
+        send.tap()
+        XCTAssertTrue(labelled("Thanks, we got it").waitForExistence(timeout: 10), "Sending didn't say it worked")
+        settle()
+        assertRunning(after: "sending feedback")
+        snapshot("Feedback, sent")
+        app.buttons["Back to Settings"].firstMatch.tap()
+        XCTAssertTrue(feedback.waitForExistence(timeout: 5), "Back to Settings didn't go back")
+    }
+
     /// A child is turned away from the Feed, before any sign-up form, and
     /// the answer sticks.
     func testFeedAgeCheckTurnsChildrenAway() throws {

@@ -27,6 +27,7 @@ struct SettingsView: View {
             Form {
                 accountSection
                 if !session.isDemo { sourceSection }
+                FeedbackSection()
                 feedSection
                 appearanceSection
                 strokesSection

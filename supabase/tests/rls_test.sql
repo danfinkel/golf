@@ -265,6 +265,43 @@ select pg_temp.ok((select count(*) from comments where post_id = '00000000-0000-
 select pg_temp.ok(pg_temp.fails('select * from blocked_words') and pg_temp.fails($q$insert into blocked_words (word) values ('golf')$q$)
   and pg_temp.fails($q$select is_offensive('x')$q$), 'a signed-in user cannot read or change the filter');
 
+-- Feedback: anyone can send it, nobody but the dashboard can read it.
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '', true), set_config('request.headers', '{"cf-connecting-ip": "192.0.2.1", "x-forwarded-for": "198.51.100.1"}', true);
+select send_feedback('bug', E'  The chart is blank\n', 'app', ' golfer@example.com ', '1.1 (7)', '26.2');
+select send_feedback('idea', 'Dark mode for the page', 'web', '');
+select pg_temp.ok(pg_temp.fails($q$select send_feedback('idea', E' \n ', 'web')$q$), 'empty feedback is refused');
+select pg_temp.ok(pg_temp.fails($q$select send_feedback('idea', repeat('x', 4001), 'web')$q$), 'overlong feedback is refused');
+select pg_temp.ok(pg_temp.fails($q$select send_feedback('idea', 'Hi', 'web', 'not an email')$q$), 'feedback with a bad email is refused');
+select pg_temp.ok(pg_temp.fails($q$select send_feedback('spam', 'Hi', 'web')$q$), 'feedback of an unknown kind is refused');
+select pg_temp.ok(pg_temp.fails('select * from feedback') and pg_temp.fails('select * from feedback_senders')
+  and pg_temp.fails('select * from feedback_salt') and pg_temp.fails($q$insert into feedback (kind, message, source) values ('bug', 'x', 'web')$q$),
+  'someone signed out cannot read feedback or write around the limits');
+select send_feedback('idea', 'Three', 'web'), send_feedback('idea', 'Four', 'web'), send_feedback('idea', 'Five', 'web');
+select set_config('request.headers', '{"cf-connecting-ip": "192.0.2.1", "x-forwarded-for": "203.0.113.9"}', true);
+select pg_temp.ok(pg_temp.fails($q$select send_feedback('idea', 'Six', 'web')$q$), 'a sixth message in an hour is refused, whatever x-forwarded-for says');
+set local role authenticated;
+select pg_temp.as_user('bob');
+select set_config('request.headers', '{"cf-connecting-ip": "192.0.2.2"}', true);
+select send_feedback('idea', 'From a signed-in golfer', 'app');
+select pg_temp.ok(pg_temp.fails('select * from feedback'), 'a signed-in user cannot read feedback');
+reset role;
+select pg_temp.ok((select count(*) from feedback) = 6
+  and exists (select 1 from feedback where message = 'The chart is blank' and email = 'golfer@example.com')
+  and exists (select 1 from feedback where message = 'Dark mode for the page' and email is null), 'feedback is stored trimmed');
+select pg_temp.ok(not exists (select 1 from feedback_senders where sender like '%192.0.2%'), 'addresses are stored only as hashes');
+insert into feedback_senders (sender) select 'someone ' || n from generate_series(1, 194) n;
+set local role anon;
+select set_config('request.headers', '{"cf-connecting-ip": "192.0.2.3"}', true);
+select pg_temp.ok(pg_temp.fails($q$select send_feedback('idea', 'One too many', 'web')$q$), 'the daily limit covers everyone together');
+reset role;
+update feedback_senders set sent_at = now() - interval '25 hours';
+set local role anon;
+select send_feedback('idea', 'The next day', 'web');
+reset role;
+select pg_temp.ok((select count(*) from feedback_senders) = 1, 'hashes over a day old are deleted with the next message');
+
 reset role;
 do $$ begin raise notice 'ALL RLS TESTS PASSED'; end $$;
 rollback;

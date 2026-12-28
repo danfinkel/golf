@@ -29,6 +29,7 @@
       <a href="#features">Features</a>
       <a href="#data">Your data</a>
       <a href="#questions">Questions</a>
+      <a href="#feedback">Feedback</a>
     </div>
   </nav>
 
@@ -149,7 +150,30 @@
         <details><summary>Is there an Android or web version?</summary><p>Not today. D-Plane is made for iPhone.</p></details>
         <details><summary>Where is it available?</summary><p>On the App Store in the United States.</p></details>
         <details><summary>What does the name mean?</summary><p>The D-plane describes how the club’s path and face angle shape the flight of the ball.</p></details>
-        <details><summary>Something isn’t working. Who do I ask?</summary><p>See <a href="https://github.com/danfinkel/golf/blob/main/docs/support.md">help and support</a>, or <a href="https://github.com/danfinkel/golf/issues/new/choose">report a bug</a>.</p></details>
+        <details><summary>Something isn’t working. Who do I ask?</summary><p>See <a href="https://github.com/danfinkel/golf/blob/main/docs/support.md">help and support</a>, or <a href="#feedback">send us a message</a>.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="light" id="feedback">
+    <div class="wrap faq">
+      <h2>Tell us what to fix or add</h2>
+      <div>
+        <form id="feedback-form" hidden>
+          <fieldset>
+            <legend>What is it?</legend>
+            <label><input type="radio" name="kind" value="bug" checked> Something’s wrong</label>
+            <label><input type="radio" name="kind" value="idea"> An idea</label>
+          </fieldset>
+          <label for="feedback-message">Your message</label>
+          <textarea id="feedback-message" name="message" rows="6" maxlength="4000" required></textarea>
+          <label for="feedback-email">Email, only if you’d like a reply</label>
+          <input id="feedback-email" name="email" type="email" maxlength="254" autocomplete="email" aria-describedby="feedback-note">
+          <p class="fine" id="feedback-note">Leave your email out if you’re under 13. We may copy your message, never your email, to D-Plane’s public list of issues on GitHub. <a href="https://github.com/danfinkel/golf/blob/main/docs/privacy-policy.md">Privacy policy</a></p>
+          <button class="get" type="submit">Send</button>
+          <p id="feedback-status" role="status"></p>
+        </form>
+        <noscript><p>Email <a href="mailto:dan.finkel@gmail.com">dan.finkel@gmail.com</a> with problems and ideas.</p></noscript>
       </div>
     </div>
   </section>
@@ -167,5 +191,6 @@
     </div>
   </div>
 </footer>
+<script type="module" src="feedback.js"></script>
 </body>
 </html>

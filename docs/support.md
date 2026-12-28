@@ -1,6 +1,7 @@
 # D-Plane help and support
 
-Email **dan.finkel@gmail.com** with questions, problems, ideas, or anything
+Tap the person icon (top right) > **Send feedback**, use the form on
+[d-plane.com](https://d-plane.com/#feedback), or email **dan.finkel@gmail.com** with questions, problems, ideas, or anything
 on the Feed you want us to look at.
 
 **I don't have a TrackMan account.** Tap **Use my own files** on the first
