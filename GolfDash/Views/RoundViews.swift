@@ -233,7 +233,8 @@ struct RoundDetailView: View {
                     .buttonStyle(.plain)
                 }
                 roundStrikes
-                HoleListCard(holes: round.holes, courseName: round.courseName, teeName: round.teeName)
+                HoleListCard(holes: round.holes, courseName: round.courseName, teeName: round.teeName,
+                             playedOn: round.date)
             }
             .padding()
         }
@@ -312,6 +313,7 @@ struct HoleListCard: View {
     let holes: [Scorecard.Hole]
     let courseName: String?
     var teeName: String?
+    let playedOn: Date
     @EnvironmentObject private var social: SocialSession
 
     private var sorted: [Scorecard.Hole] { holes.sorted { ($0.holeNumber ?? 0) < ($1.holeNumber ?? 0) } }
@@ -333,7 +335,7 @@ struct HoleListCard: View {
             VStack(spacing: 0) {
                 ForEach(Array(sorted.enumerated()), id: \.offset) { index, hole in
                     NavigationLink {
-                        HoleDetailView(hole: hole, courseName: courseName)
+                        HoleDetailView(hole: hole, courseName: courseName, playedOn: playedOn)
                     } label: {
                         HStack(spacing: 12) {
                             Text("\(hole.holeNumber ?? index + 1)")
@@ -646,6 +648,7 @@ struct SessionRowLabel: View {
 struct HoleDetailView: View {
     let hole: Scorecard.Hole
     let courseName: String?
+    let playedOn: Date
     @ObservedObject private var shapes = CourseShapesStore.shared
 
     private var shots: [Scorecard.HoleShot] {
@@ -688,10 +691,12 @@ struct HoleDetailView: View {
                     let snapshot = ShotSnapshot(holeShot: shot, number: number, hole: hole.holeNumber)
                     if snapshot.path != nil, !BagMetrics.isPutter(shot.club ?? "") {
                         NavigationLink {
-                            ShotDetailView(snapshot: snapshot)
+                            ShotDetailView(snapshot: snapshot,
+                                           prompt: .holeShot(hole: hole, index: index, playedOn: playedOn))
                         } label: {
                             HoleShotRow(number: number, shot: shot)
                         }
+                        .accessibilityIdentifier("hole-shot-\(number)")
                     } else {
                         HoleShotRow(number: number, shot: shot)
                     }

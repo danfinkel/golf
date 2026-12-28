@@ -22,7 +22,8 @@ export the same way. A third checks that the Feed turns away a child, and a
 fourth (`testFeedLeaderboard`) opens the feed on made-up friends
 (`-sampleFeed YES`, debug builds only), since CI can't sign in. A fifth
 (`testFeedPasswordReset`) resets a password there, starting signed out with
-`-sampleFeedSignedOut YES`; it sends no email. A crash, a missing
+`-sampleFeedSignedOut YES`; it sends no email. `testCopyShotPrompt` copies a
+practice shot and a course shot as AI prompts. A crash, a missing
 tab or a screen that never appears fails the check. It uses the app's
 sample data, so it needs no TrackMan account and no secrets.
 

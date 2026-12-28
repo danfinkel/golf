@@ -61,4 +61,36 @@ final class CoachTests: XCTestCase {
         let afterwards = await data.lookedUp
         XCTAssertNil(CoachData.note(for: afterwards))
     }
+
+    /// A shot's prompt compares it with the same club's practice shots from
+    /// the 90 days before, and not with itself or later ones.
+    @MainActor
+    func testShotPromptComparesWithEarlierPractice() throws {
+        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let date = Date(timeIntervalSince1970: 1_797_000_000)
+        func add(_ id: String, _ club: String, carry: Double, daysLater: Double) throws -> StoredShot {
+            let json = #"{"club":"\#(club)","measurement":{"carry":\#(carry)}}"#
+            let stroke = try JSONDecoder().decode(Stroke.self, from: Data(json.utf8))
+            let shot = StoredShot(activityID: id, index: 0, sessionDate: date.addingTimeInterval(daysLater * 24 * 3600), stroke: stroke)
+            context.insert(shot)
+            return shot
+        }
+        let shot = try add("today", "7Iron", carry: 140, daysLater: 0)
+        _ = try add("last week", "7Iron", carry: 150, daysLater: -7)
+        _ = try add("long ago", "7Iron", carry: 50, daysLater: -200)
+        _ = try add("later", "7Iron", carry: 60, daysLater: 30)
+        _ = try add("other club", "8Iron", carry: 70, daysLater: -7)
+        try context.save()
+
+        let practice = try XCTUnwrap(PromptSubject.practiceShot(shot).draft(in: context)).data
+        XCTAssertTrue(practice.contains("- Carry: 153 yd (usual 164 yd)"), practice)
+
+        let hole = Scorecard.Hole(holeNumber: 1, par: 3, distance: 150, grossScore: 3,
+                                  shots: [.init(shotNumber: 1, club: "7Iron", launchLie: "Tee", measurement: .init(carry: 145))])
+        let course = try XCTUnwrap(PromptSubject.holeShot(hole: hole, index: 0, playedOn: date).draft(in: context)).data
+        XCTAssertTrue(course.contains("average of my 2 practice shots"), course)
+        XCTAssertNil(PromptSubject.holeShot(hole: hole, index: 1, playedOn: date).draft(in: context))
+    }
 }
