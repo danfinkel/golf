@@ -35,15 +35,25 @@ final class AppStoreScreenshots: XCTestCase {
 
     func testRound() throws {
         try openDashboards()
-        open("Rounds")
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS ' holes'")).firstMatch, "a round")
-        settle(3)
+        openRound()
         try snapshot("round")
-        let hole = app.buttons["hole-4"]
-        for _ in 0..<12 where !(hole.exists && hole.isHittable) { app.swipeUp() }
-        tap(hole, "hole 4")
+        openHole4()
         drag(from: 0.75, to: 0.40)
         try snapshot("hole-map")
+    }
+
+    /// The approach: the whole pattern fits, with the green and its bunkers.
+    func testShotPattern() throws {
+        try openDashboards()
+        openRound()
+        openHole4()
+        tap(app.buttons["Shot pattern"].firstMatch, "the shot pattern")
+        tap(app.buttons["Approach"].firstMatch, "the approach")
+        let share = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'percent finish on the green'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 20), "The approach pattern never appeared")
+        drag(from: 0.75, to: 0.40)
+        try snapshot("shot-pattern")
     }
 
     func testClubs() throws {
@@ -102,6 +112,18 @@ final class AppStoreScreenshots: XCTestCase {
     private func open(_ tab: String) {
         app.tabBars.firstMatch.buttons[tab].tap()
         settle(2.5)
+    }
+
+    private func openRound() {
+        open("Rounds")
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS ' holes'")).firstMatch, "a round")
+        settle(3)
+    }
+
+    private func openHole4() {
+        let hole = app.buttons["hole-4"]
+        for _ in 0..<12 where !(hole.exists && hole.isHittable) { app.swipeUp() }
+        tap(hole, "hole 4")
     }
 
     /// Fills the phone with sample data, then shows it the way someone who

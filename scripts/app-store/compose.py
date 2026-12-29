@@ -12,12 +12,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # In listing order. Search results show the first three. Captions promise only
-# what the screen shows; strokes gained and hole maps need rounds with
-# shot tracking, which CSV files don't have, so those two say so.
+# what the screen shows; strokes gained, shot patterns and hole maps
+# need rounds with shot tracking, which CSV files don't have, so those say so.
 SLIDES = [
     ("home", "Your golf,\nat a glance", "Practice, rounds and handicap in one place"),
     ("progress", "See where you\nlose strokes", "Strokes gained, for rounds with shot tracking"),
     ("import", "Bring your\nown data", "Import CSV files. No account needed."),
+    ("shot-pattern", "Know where\nto aim", "Your practice shots, on holes with shot tracking"),
     ("round", "Every round,\nbroken down", "Putts, fairways, greens and scoring"),
     ("clubs", "Know how far\neach club goes", "Carry distances and gaps from your practice"),
     ("strikes", "Find the center\nof the face", "Strike patterns, shot by shot"),
