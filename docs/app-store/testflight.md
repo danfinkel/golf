@@ -70,7 +70,7 @@ works without signing in.
 >    sessions, handicap). Nothing is fetched from TrackMan.
 > 3. To leave demo mode: person icon (top right) > Leave sample data.
 >
-> New in version 1.1, all visible in sample data:
+> New in version 1.1. The first three can be seen in the sample data:
 >
 > - Shot pattern: Rounds > any round > a hole > Shot pattern. It lays the
 >   golfer's practice shots over the hole. The sample course is made up.
