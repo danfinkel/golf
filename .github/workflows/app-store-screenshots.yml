@@ -32,7 +32,7 @@ jobs:
           - part: home
             tests: testHomeAndProgress testImport
           - part: round
-            tests: testRound
+            tests: testRound testShotPattern
           - part: practice
             tests: testClubs testStrikes testLeaderboard
     timeout-minutes: 75

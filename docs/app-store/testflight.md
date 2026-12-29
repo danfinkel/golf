@@ -14,7 +14,8 @@ Copy these into App Store Connect.
 > - Home: swings this month, handicap, streak, and a practice calendar.
 > - Practice: club gapping, every session with its strike spread, and
 >   practice routines with targets to hit.
-> - Rounds: every round with its scorecard, hole maps and strokes gained.
+> - Rounds: every round with its scorecard, plus hole maps, your shot pattern
+>   and strokes gained for rounds with shot tracking.
 > - Progress: handicap history, where you lose strokes, and trends.
 > - Feed: share rounds with friends (optional).
 > - Ask the coach: an AI read of any round or session, on iPhones with Apple
@@ -34,7 +35,7 @@ Copy these into App Store Connect.
 
 **Feedback Email:** dan.finkel@gmail.com
 
-**Marketing URL:** https://github.com/danfinkel/golf
+**Marketing URL:** https://d-plane.com
 
 **Privacy Policy URL:**
 https://github.com/danfinkel/golf/blob/main/docs/privacy-policy.md
@@ -57,9 +58,10 @@ works without signing in.
 >   monitor exports. To try it: tap it, tap "Save example files" and save
 >   them to Files, then tap "Choose files", select them and tap "Import".
 > - "Sync with TrackMan" reads the golfer's own data from their own TrackMan
->   (trackmangolf.com) account, after they sign in. It is optional: every
->   dashboard also works from imported files. D-Plane is not affiliated with
->   TrackMan.
+>   (trackmangolf.com) account, after they sign in. It is optional: the app
+>   also works from imported files alone. Only strokes gained, hole maps and
+>   shot patterns need rounds with shot tracking, which CSV files don't have.
+>   The sample data below shows them. D-Plane is not affiliated with TrackMan.
 >
 > To see every feature with months of data, use the demo mode:
 >
@@ -67,6 +69,19 @@ works without signing in.
 > 2. Every tab now works on generated sample data (rounds, practice
 >    sessions, handicap). Nothing is fetched from TrackMan.
 > 3. To leave demo mode: person icon (top right) > Leave sample data.
+>
+> New in version 1.1, all visible in sample data:
+>
+> - Shot pattern: Rounds > any round > a hole > Shot pattern. It lays the
+>   golfer's practice shots over the hole. The sample course is made up.
+> - Copy as an AI prompt: on any shot's page, such as Rounds > any round > a
+>   hole > a shot. It makes text the golfer can edit, then copy or share. The
+>   app itself sends it nowhere.
+> - Stars: the star at the top of a round's or session's page, and
+>   All / Starred above the lists in Rounds and Practice.
+> - Garmin Golf practice files can be imported, with "Use my own files".
+> - Send feedback: person icon (top right) > Send feedback. It sends the
+>   message, the app and iOS versions, and an email address if one is given.
 >
 > The data source can be changed later in Settings > Data source. The app is
 > open source: https://github.com/danfinkel/golf
@@ -93,7 +108,8 @@ works without signing in.
 > - Account deletion: person icon > Feed account > Delete feed account.
 >
 > Ask the coach runs entirely on the iPhone with Apple Intelligence and sends
-> nothing. It appears on round and session pages only on iPhones that support
+> nothing. New in 1.1, it can look up the golfer's other rounds, strokes gained
+> and practice saved on the phone. It appears on round and session pages only on iPhones that support
 > Apple Intelligence, with iOS 26 or later.
 
 ## App Privacy answers
@@ -111,8 +127,9 @@ App Functionality.
 
 **Promotional text** (170 characters):
 
-> Bring your own golf data and see it as clear dashboards: scoring, strokes
-> gained, club gapping, practice routines and an AI coach.
+> New: lay your practice shots over a hole and see where to aim. Plus Garmin
+> practice imports, starred rounds, and a coach that can look back at your
+> other rounds.
 
 **Description** (up to 4,000 characters)
 
@@ -122,7 +139,7 @@ App Functionality.
 >
 > BRING YOUR OWN DATA
 > Import CSV files of your shots, rounds, holes or handicap, such as launch
-> monitor exports. Files are read on your iPhone. No account needed. It's
+> monitor exports, including practice sessions from Garmin Golf. Files are read on your iPhone. No account needed. It's
 > your data, so you can export it any time.
 >
 > DASHBOARDS
@@ -131,10 +148,22 @@ App Functionality.
 > - Rounds: scorecards, round summaries, and strokes gained for rounds with
 >   shot tracking.
 > - Progress: handicap history, trends and where you lose strokes.
+> - Star the rounds and sessions you want to find again.
+>
+> KNOW WHERE TO AIM
+> Lay a club's practice shots over a hole you've played and move your aim. On
+> mapped holes, see how often you'd find the fairway or green, how often water
+> or sand, and which aim does best. Needs a round with shot tracking and 20
+> practice shots with the club. Course maps come from OpenStreetMap when
+> you're signed in to the Feed.
 >
 > ASK THE COACH
-> Ask about any round or session. Available on iPhones with Apple
-> Intelligence, with answers written on your phone.
+> Ask about any round or session. The coach can look up your other rounds,
+> strokes gained and practice to answer. It needs iOS 26 and an iPhone with
+> Apple Intelligence, and answers are written on your phone. It's AI, so it can
+> get things wrong.
+>
+> Prefer another AI app? Copy any shot as a ready-made prompt.
 >
 > SHARE WITH FRIENDS
 > The Feed is optional. Follow friends, post a round, trade kudos and see who
@@ -143,9 +172,34 @@ App Functionality.
 > Just looking? Try it with sample data first.
 >
 > Optional: if you have a TrackMan account, you can sync your own data from
-> it. D-Plane is not made by, affiliated with or endorsed by TrackMan.
+> it. D-Plane is not made by, affiliated with or endorsed by TrackMan or
+> Garmin.
 >
 > Free, open source, no ads and no tracking.
+
+**What's New in This Version** (1.1, up to 4,000 characters)
+
+> SHOT PATTERNS
+> Open a hole from a round with shot tracking and tap Shot pattern. It lays
+> your practice shots over the hole, so you can see where they'd finish and
+> where to aim.
+>
+> ALSO NEW
+> - Import practice sessions from Garmin Golf.
+> - Star rounds and practice sessions, and filter the lists to them.
+> - Copy any shot as a prompt for the AI app of your choice.
+> - Ask the coach can look up your other rounds, strokes gained and practice.
+>   It needs iOS 26 and Apple Intelligence.
+> - Send feedback from Settings. No account needed.
+>
+> BETTER NUMBERS
+> - Strokes gained uses TrackMan's shot positions when a round has them. Your
+>   first sync after updating takes longer, because it downloads your rounds
+>   again.
+> - Handicap badges are better at finding the right round when you play more
+>   than one in a day.
+
+**Marketing URL:** https://d-plane.com
 
 **Keywords** (100 characters):
 golf,stats,strokes gained,launch monitor,handicap,practice,driving range,club gapping,scorecard

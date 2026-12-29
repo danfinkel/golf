@@ -105,7 +105,7 @@ To redo them after the app changes, run the workflow from the Actions tab. The
 screens are picked in `GolfDashUITests/AppStoreScreenshots.swift`; the captions
 and order are in `scripts/app-store/compose.py`.
 
-Strokes gained and hole maps need shot tracking, which imported CSVs don't
+Strokes gained, shot patterns and hole maps need shot tracking, which imported CSVs don't
 have, so their captions say so. Ask the coach is left out because it doesn't
 run on a simulator.
 
