@@ -31,8 +31,8 @@ public struct PersonalRecord: Sendable, Equatable, Identifiable {
             case .mostGreens18: return "Most greens hit, 18 holes"
             case .mostGreens9: return "Most greens hit, 9 holes"
             case .lowestHandicap: return "Lowest handicap"
-            case .longestDrive: return "Longest drive on the course"
-            case .longestPracticeDrive: return "Longest drive in practice"
+            case .longestDrive: return "Longest course drive"
+            case .longestPracticeDrive: return "Longest practice drive"
             case .clubSpeed: return "Highest club speed"
             case .ballSpeed: return "Highest ball speed"
             }

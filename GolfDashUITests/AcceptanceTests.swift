@@ -237,6 +237,7 @@ final class AcceptanceTests: XCTestCase {
         let recordsCard = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Personal records'")).firstMatch
         for _ in 0..<6 where !(recordsCard.exists && recordsCard.isHittable) { app.swipeUp() }
         XCTAssertTrue(recordsCard.waitForExistence(timeout: 5), "Progress has no personal records")
+        app.swipeUp() // Clear of the tab bar.
         settle()
         snapshot("Progress, personal records")
         recordsCard.tap()
@@ -248,9 +249,10 @@ final class AcceptanceTests: XCTestCase {
         let speed = labelled("Highest club speed")
         for _ in 0..<4 where !(speed.exists && speed.isHittable) { app.swipeUp() }
         XCTAssertTrue(speed.waitForExistence(timeout: 5), "There's no club speed record")
+        app.swipeUp()
         settle()
         snapshot("Personal records, speed and distance")
-        labelled("Longest drive in practice").tap()
+        labelled("Longest practice drive").tap()
         XCTAssertTrue(app.navigationBars["Driver"].waitForExistence(timeout: 10), "The longest practice drive didn't open its shot")
         settle()
         assertRunning(after: "opening a record's shot")
