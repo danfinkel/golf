@@ -5,6 +5,7 @@ import SwiftUI
 struct GolfDashApp: App {
     @StateObject private var session = AppSession()
     @StateObject private var social = SocialSession()
+    @StateObject private var challenges = ChallengeStore()
     private let container = LocalStore.makeContainer()
 
     init() {
@@ -18,6 +19,7 @@ struct GolfDashApp: App {
             RootView()
                 .environmentObject(session)
                 .environmentObject(social)
+                .environmentObject(challenges)
                 .themed()
                 .onOpenURL { social.handle(url: $0) }
                 .task { social.start() }

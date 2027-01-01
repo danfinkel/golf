@@ -1,11 +1,14 @@
 import SwiftUI
 import TrackManKit
 
-/// Posts from people you follow, newest round first, and a leaderboard of
-/// the week's best rounds. Your own posts aren't in the list: you share or
+/// Posts from people you follow, newest round first, a leaderboard of the
+/// week's best rounds, and your challenges. Your own posts aren't in the list: you share or
 /// unshare a round or session from its own page.
 struct FeedView: View {
     @EnvironmentObject private var social: SocialSession
+    @EnvironmentObject private var session: AppSession
+    @EnvironmentObject private var challenges: ChallengeStore
+    @Environment(\.modelContext) private var context
     let profile: SocialProfile
     @State private var items: [FeedItem] = []
     @State private var loading = false
@@ -21,9 +24,13 @@ struct FeedView: View {
     /// What friends posted in the past week; nil until loaded.
     @State private var week: [FeedItem]?
     @State private var weekError: String?
+    /// A challenge just accepted or taken on, to open.
+    @State private var opened: ChallengeRoute?
+    @State private var takingOn: UUID?
+    @State private var takeOnError: String?
 
     private enum FeedSection: String, CaseIterable, Identifiable {
-        case posts = "Posts", leaderboard = "Leaderboard"
+        case posts = "Posts", leaderboard = "Leaderboard", compete = "Compete"
         var id: Self { self }
     }
 
@@ -38,13 +45,17 @@ struct FeedView: View {
             switch section {
             case .posts: posts
             case .leaderboard: LeaderboardRows(profile: profile, week: week, loadError: weekError)
+            case .compete: ChallengeRows(me: profile.id) { opened = ChallengeRoute(id: $0) }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .refreshable { await refresh() }
         .task { if items.isEmpty { await reload() } }
-        .task(id: section) { if section == .leaderboard { await loadWeek() } }
+        .task(id: section) {
+            if section == .leaderboard { await loadWeek() }
+            if section == .compete { await refreshChallenges() }
+        }
         // Following or approving someone changes what the feed holds.
         .onChange(of: social.followsVersion) {
             week = nil
@@ -61,6 +72,13 @@ struct FeedView: View {
                 // On the leaderboard, but further down the feed than it has loaded.
                 LeaderboardPostView(item: post, myID: profile.id)
             }
+        }
+        .navigationDestination(for: ChallengeRoute.self) { ChallengeDetailView(id: $0.id) }
+        .navigationDestination(item: $opened) { ChallengeDetailView(id: $0.id) }
+        .alert("Couldn't take it on", isPresented: Binding(get: { takeOnError != nil }, set: { if !$0 { takeOnError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(takeOnError ?? "")
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -102,6 +120,12 @@ struct FeedView: View {
     }
 
     @ViewBuilder private var posts: some View {
+        ForEach(challenges.invitations(for: profile.id)) { challenge in
+            ChallengeInviteCard(challenge: challenge) { opened = ChallengeRoute(id: $0) }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+        }
         if items.isEmpty && !loading {
             ContentUnavailableView {
                 Label("No posts yet", systemImage: "flag.checkered")
@@ -134,7 +158,7 @@ struct FeedView: View {
         let post = item.wrappedValue
         return ZStack {
             NavigationLink(value: post.id) { EmptyView() }.opacity(0)
-            PostCard(item: item, isMine: false)
+            PostCard(item: item, isMine: false, takeOn: takeOnAction(post))
         }
         .onAppear {
             if post.id == items.last?.id { Task { await loadMore() } }
@@ -150,8 +174,36 @@ struct FeedView: View {
         page.filter { $0.ownerID != profile.id }
     }
 
+    /// "Take it on" for a whole nine or eighteen at a named course, or the
+    /// way back to the challenge it already started.
+    private func takeOnAction(_ post: FeedItem) -> TakeOnAction? {
+        guard let round = post.roundSummary, round.holesPlayed == 9 || round.holesPlayed == 18,
+              round.gross != nil, round.course?.isEmpty == false else { return nil }
+        if let open = challenges.open(for: post, me: profile.id) {
+            return TakeOnAction(title: "You've taken this on", isBusy: false) { opened = ChallengeRoute(id: open.id) }
+        }
+        return TakeOnAction(title: "Take it on", isBusy: takingOn != nil) { Task { await takeOn(post) } }
+    }
+
+    private func takeOn(_ post: FeedItem) async {
+        takingOn = post.id
+        defer { takingOn = nil }
+        do {
+            let id = try await social.takeOn(post)
+            await refreshChallenges()
+            opened = ChallengeRoute(id: id)
+        } catch {
+            takeOnError = error.localizedDescription
+        }
+    }
+
+    private func refreshChallenges() async {
+        await challenges.refresh(social: social, context: context, isDemo: session.isDemo)
+    }
+
     private func refresh() async {
         await reload()
+        await refreshChallenges()
         if section == .leaderboard { await loadWeek() }
     }
 
@@ -198,6 +250,13 @@ struct FeedView: View {
     }
 }
 
+/// The button under a friend's round that starts a challenge over it.
+struct TakeOnAction {
+    let title: String
+    let isBusy: Bool
+    let run: () -> Void
+}
+
 /// One post in the feed: who, what, the headline numbers, kudos and comments.
 /// Rounds get a dark green header with the score; practice sessions get a
 /// blue range panel with carry bars, so the two read differently at a glance.
@@ -207,6 +266,7 @@ struct PostCard: View {
     /// The feed shows a hole strip and the top clubs; a post's own page
     /// shows the full scorecard and every club below the card instead.
     var compact = true
+    var takeOn: TakeOnAction?
 
     private let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
@@ -225,6 +285,19 @@ struct PostCard: View {
                     .padding(.bottom, 12)
             }
             PostSummaryView(body: item.body, compact: compact)
+            if let takeOn {
+                Button(action: takeOn.run) {
+                    Label(takeOn.title, systemImage: "flag.2.crossed")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.pine)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(Theme.pine.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.borderless)
+                .disabled(takeOn.isBusy)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
+            }
             Divider().padding(.horizontal, 14)
             footer
                 .padding(.horizontal, 14)

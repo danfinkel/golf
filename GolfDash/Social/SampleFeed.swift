@@ -53,3 +53,113 @@ enum SampleFeed {
     }
 }
 #endif
+
+#if DEBUG
+/// Made-up challenges, changed in place by the same taps that would call the
+/// server.
+@MainActor
+extension SampleFeed {
+    static let friends: [GolferSummary] = [lee, maya, sam].map { GolferSummary(id: $0.id, username: $0.username, displayName: $0.name) }
+    private static let maya = golfer(2, "maya_test", "Maya Test")
+    private static let sam = golfer(3, "sam_test", "Sam Test")
+    private static let lee = golfer(4, "lee_test", "Lee Test")
+    private static let pars = [4, 4, 3, 5, 4, 4, 5, 3, 4]
+
+    static var challenges: [Challenge] = isListing ? [] : [
+        // A dare to answer.
+        made(1, by: maya, course: "Pine Hollow GC", .front, message: "Loser buys breakfast", daysAgo: 0, entry: front([5, 5, 4, 6, 4, 5, 6, 3, 5], net: 37),
+             chasing: [player(me, .invited)]),
+        // Accepted an hour ago and still to play.
+        made(2, by: sam, course: "Cedar Ridge", .front, daysAgo: 0.04, entry: front([5, 4, 4, 6, 4, 5, 7, 3, 5], net: 34),
+             chasing: [player(me, .accepted), player(lee, .invited)]),
+        // Both played, and the result not watched yet.
+        made(3, by: maya, course: "Cedar Ridge", .front, daysAgo: 6, entry: front([5, 4, 4, 6, 4, 5, 7, 3, 5], net: 34),
+             chasing: [player(me, .accepted, front([5, 5, 3, 5, 4, 4, 5, 4, 4], net: 33, indexes: [1, 3, 17, 5, 7, 13, 9, 15, 11]))]),
+        // The sample rounds are at "Sample Pines Golf Club", so this one asks.
+        made(4, by: lee, course: "Sample Pines", .eighteen, daysAgo: 20, lasting: 30,
+             entry: ChallengeEntry(playedAt: .now.addingTimeInterval(-21 * 86_400), course: "Sample Pines", tee: "White", gross: 84, toPar: 12),
+             metric: .gross, chasing: [player(me, .accepted)]),
+    ]
+
+    static func send(_ new: SocialSession.NewChallenge) {
+        let players = friends.filter { new.players.contains($0.id) }.map {
+            ChallengePlayer(id: $0.id, username: $0.username, displayName: $0.displayName, status: .invited)
+        }
+        add(Challenge(id: UUID(), creatorID: profile.id, targetID: profile.id, course: new.course, holes: new.holes, metric: new.metric,
+                      message: new.message, createdAt: .now, endsAt: .now.addingTimeInterval(Double(new.days) * 86_400),
+                      players: [ChallengePlayer(id: profile.id, username: profile.username, displayName: profile.displayName,
+                                                status: .accepted, acceptedAt: .now, entry: new.entry)] + players))
+    }
+
+    static func takeOn(_ post: FeedItem) -> UUID {
+        let round = post.roundSummary
+        return start(against: ChallengePlayer(id: post.ownerID, username: post.username, displayName: post.displayName, status: .accepted,
+                                              acceptedAt: .now, entry: ChallengeEntry(playedAt: post.playedAt, course: round?.course, tee: round?.tee,
+                                                                                     gross: round?.gross ?? 0, net: round?.net, toPar: round?.toPar)),
+                     course: round?.course, holes: round?.holesPlayed == 18 ? .eighteen : .nine, metric: round?.net == nil ? .gross : .net)
+    }
+
+    static func chase(_ player: UUID, in id: UUID) -> UUID {
+        guard let old = challenges.first(where: { $0.id == id }), let target = old.player(player) else { return id }
+        return start(against: target, course: old.course, holes: old.holes, metric: old.metric)
+    }
+
+    static func answer(_ id: UUID, accept: Bool) {
+        change(id) { player in
+            player.status = accept ? .accepted : .declined
+            player.acceptedAt = accept ? .now : nil
+        }
+        if !accept { leave(id) }
+    }
+
+    static func enter(_ entry: ChallengeEntry?, in id: UUID) { change(id) { $0.entry = entry } }
+    static func leave(_ id: UUID) { challenges.removeAll { $0.id == id } }
+
+    private static func add(_ challenge: Challenge) { challenges.insert(challenge, at: 0) }
+
+    private static func change(_ id: UUID, _ edit: (inout ChallengePlayer) -> Void) {
+        guard let index = challenges.firstIndex(where: { $0.id == id }),
+              let mine = challenges[index].players.firstIndex(where: { $0.id == profile.id }) else { return }
+        edit(&challenges[index].players[mine])
+    }
+
+    private static func start(against target: ChallengePlayer, course: String?, holes: ChallengeHoles, metric: ChallengeMetric) -> UUID {
+        let id = UUID()
+        add(Challenge(id: id, creatorID: profile.id, targetID: target.id, course: course, holes: holes, metric: metric, createdAt: .now,
+                      endsAt: .now.addingTimeInterval(14 * 86_400),
+                      players: [target, ChallengePlayer(id: profile.id, username: profile.username, displayName: profile.displayName,
+                                                        status: .accepted, acceptedAt: .now)]))
+        return id
+    }
+
+    private typealias Golfer = (id: UUID, username: String, name: String)
+    private static var me: Golfer { (profile.id, profile.username, profile.displayName) }
+    private static func golfer(_ number: Int, _ username: String, _ name: String) -> Golfer {
+        (UUID(uuidString: "00000000-0000-4000-8000-00000000000\(number)")!, username, name)
+    }
+
+    private static func player(_ golfer: Golfer, _ status: ChallengePlayer.Status, _ entry: ChallengeEntry? = nil) -> ChallengePlayer {
+        ChallengePlayer(id: golfer.id, username: golfer.username, displayName: golfer.name, status: status, entry: entry)
+    }
+
+    private static func front(_ scores: [Int], net: Int, indexes: [Int]? = nil) -> ChallengeEntry {
+        let gross = scores.reduce(0, +)
+        return ChallengeEntry(playedAt: .now.addingTimeInterval(-3 * 86_400), course: "Cedar Ridge", tee: "Blue", gross: gross, net: net, toPar: gross - 36,
+                              holes: scores.enumerated().map { .init(number: $0.offset + 1, par: pars[$0.offset], score: $0.element, index: indexes?[$0.offset]) })
+    }
+
+    private static func made(_ number: Int, by target: Golfer, course: String, _ holes: ChallengeHoles, message: String? = nil, daysAgo: Double,
+                             lasting days: Double = 14, entry: ChallengeEntry, metric: ChallengeMetric = .net, chasing: [ChallengePlayer]) -> Challenge {
+        let start = Date.now.addingTimeInterval(-daysAgo * 86_400)
+        let chasers = chasing.map { player in
+            var player = player
+            player.acceptedAt = player.status == .accepted ? start : nil
+            return player
+        }
+        return Challenge(id: UUID(uuidString: "00000000-0000-4000-a000-00000000000\(number)")!, creatorID: target.id, targetID: target.id,
+                         course: course, holes: holes, metric: metric, message: message, createdAt: start,
+                         endsAt: start.addingTimeInterval(days * 86_400),
+                         players: [player(target, .accepted, entry)] + chasers)
+    }
+}
+#endif

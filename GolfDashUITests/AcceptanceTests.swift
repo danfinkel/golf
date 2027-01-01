@@ -753,6 +753,120 @@ final class AcceptanceTests: XCTestCase {
         snapshot("Leaderboard, a friend's round")
     }
 
+    /// Compete, on the made-up feed: answer a dare, watch a result, settle a
+    /// doubtful round, and dare friends to beat one of your own.
+    func testCompete() throws {
+        app.terminate()
+        app.launchArguments += ["-sampleFeed", "YES", "-challengesWatched", "()", "-challengesNotThese", "()"]
+        app.launch()
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        settle(3)
+        XCTAssertTrue(labelled("see how it went").waitForExistence(timeout: 10), "Home doesn't say a challenge result is in")
+        snapshot("Home, challenge result waiting")
+
+        // A dare at the top of the feed. Accepting opens the number to beat.
+        tabBar.buttons["Feed"].tap()
+        answerBirthday(month: "6", year: "1985")
+        XCTAssertTrue(labelled("Maya Test dares you to beat 43").waitForExistence(timeout: 10), "The feed doesn't show the dare")
+        settle()
+        snapshot("Feed, a dare")
+        app.buttons["Accept"].firstMatch.tap()
+        XCTAssertTrue(labelled("Shoot this or better to win").waitForExistence(timeout: 10), "Accepting didn't show the number to beat")
+        settle()
+        assertRunning(after: "accepting a challenge")
+        snapshot("Challenge, number to beat")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
+        let takeOn = app.buttons["Take it on"].firstMatch
+        for _ in 0..<4 where !(takeOn.exists && takeOn.isHittable) { app.swipeUp() }
+        XCTAssertTrue(takeOn.waitForExistence(timeout: 5), "A friend's round can't be taken on")
+        snapshot("Feed, take it on")
+        for _ in 0..<4 { app.swipeDown() }
+        settle()
+
+        // The list, then a result played back hole by hole.
+        app.buttons["Compete"].firstMatch.tap()
+        let waiting = labelled("Maya against you: see how it went")
+        XCTAssertTrue(waiting.waitForExistence(timeout: 10), "Compete doesn't list the finished challenge")
+        settle()
+        snapshot("Compete")
+        for _ in 0..<6 where !waiting.isHittable { app.swipeUp() }
+        waiting.tap()
+        let watch = app.buttons["See how it went"].firstMatch
+        XCTAssertTrue(watch.waitForExistence(timeout: 10), "The challenge doesn't offer the replay")
+        watch.tap()
+        let play = app.buttons["Play the match"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "The replay never appeared")
+        settle()
+        snapshot("Replay, before")
+        play.tap()
+        settle(3)
+        snapshot("Replay, under way")
+        let skip = app.buttons["Skip to the end"].firstMatch
+        if skip.exists { skip.tap() }
+        XCTAssertTrue(labelled("You beat Maya by 1 on the last hole").waitForExistence(timeout: 20), "The replay didn't finish on the result")
+        settle()
+        snapshot("Replay, result")
+        app.buttons["Done"].firstMatch.tap()
+        settle()
+        snapshot("Challenge, finished")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
+
+        // A round whose course name is close, but not the same.
+        let asking = labelled("Is this the round?")
+        for _ in 0..<6 where !(asking.exists && asking.isHittable) { app.swipeUp() }
+        XCTAssertTrue(asking.waitForExistence(timeout: 5), "No challenge asks about a close match")
+        asking.tap()
+        let yes = app.buttons["Yes, count it"].firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "The challenge doesn't ask about the round")
+        settle()
+        snapshot("Challenge, is this the one")
+        yes.tap()
+        XCTAssertTrue(watch.waitForExistence(timeout: 10), "Counting the round didn't finish the challenge")
+        watch.tap()
+        XCTAssertTrue(labelled("There's no replay").waitForExistence(timeout: 10), "A result without hole scores doesn't say why there's no replay")
+        settle()
+        snapshot("Result without a replay")
+        app.buttons["Done"].firstMatch.tap()
+        settle()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
+
+        // Dare friends from a round's page.
+        tabBar.buttons["Rounds"].tap()
+        settle()
+        let round = app.buttons.matching(NSPredicate(format: "label CONTAINS ' holes'")).firstMatch
+        XCTAssertTrue(round.waitForExistence(timeout: 10), "Rounds has no rounds on sample data")
+        round.tap()
+        let challenge = app.buttons["Challenge friends to beat it"].firstMatch
+        XCTAssertTrue(challenge.waitForExistence(timeout: 10), "The round page can't challenge friends")
+        settle()
+        snapshot("Round, challenge friends")
+        challenge.tap()
+        let friend = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sam Test'")).firstMatch
+        XCTAssertTrue(friend.waitForExistence(timeout: 10), "There's nobody to challenge")
+        friend.tap()
+        settle()
+        snapshot("Challenge friends")
+        app.navigationBars.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(challenge.waitForExistence(timeout: 10), "Sending didn't go back to the round")
+        settle()
+        tabBar.buttons["Feed"].tap()
+        settle()
+        for _ in 0..<4 { app.swipeDown() }
+        let sent = labelled("Beat your ")
+        for _ in 0..<6 where !(sent.exists && sent.isHittable) { app.swipeUp() }
+        XCTAssertTrue(sent.waitForExistence(timeout: 5), "The new challenge isn't in Compete")
+        settle()
+        assertRunning(after: "challenging a friend")
+        snapshot("Compete, challenge sent")
+    }
+
     /// Forgot password, on the made-up feed: ask for a code, get it wrong,
     /// then choose a new password and land in the feed.
     func testFeedPasswordReset() throws {
