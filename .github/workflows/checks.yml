@@ -32,3 +32,5 @@ jobs:
           done
       - name: Row-level security tests
         run: psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
+      - name: Challenge tests
+        run: psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/challenges_test.sql

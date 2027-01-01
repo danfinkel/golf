@@ -22,7 +22,9 @@ export the same way. A third checks that the Feed turns away a child, and a
 fourth (`testFeedLeaderboard`) opens the feed on made-up friends
 (`-sampleFeed YES`, debug builds only), since CI can't sign in. A fifth
 (`testFeedPasswordReset`) resets a password there, starting signed out with
-`-sampleFeedSignedOut YES`; it sends no email. `testCopyShotPrompt` copies a
+`-sampleFeedSignedOut YES`; it sends no email. `testCompete` answers a
+challenge, watches a result, settles a doubtful round and challenges a friend
+on the same made-up feed. `testCopyShotPrompt` copies a
 practice shot and a course shot as AI prompts. `testSendFeedback` fills in the
 feedback form with `-sampleFeedback YES` (debug builds only), which sends nothing. A crash, a missing
 tab or a screen that never appears fails the check. It uses the app's

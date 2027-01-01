@@ -101,6 +101,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     SyncStatusView(sync: sync)
+                    HomeChallengeCard()
                     let practiceSwings = practiceSwingsInMonth
                     let roundSwings = roundSwingsInMonth
                     // Tiles with a chevron open a page; the others are just numbers.
@@ -156,6 +157,7 @@ struct HomeView: View {
             .navigationDestination(for: PracticeSessionRoute.self) { route in
                 PracticeSessionPage(activityID: route.activityID)
             }
+            .navigationDestination(for: ChallengeRoute.self) { ChallengeDetailView(id: $0.id) }
             .navigationTitle(session.displayName.map { "Hi, \($0)" } ?? "Home")
             .modifier(HomeMasthead())
             .refreshable { await sync.sync(session: session, context: context) }

@@ -1,6 +1,6 @@
 # D-Plane privacy policy
 
-_Last updated: December 28, 2026_
+_Last updated: January 1, 2027_
 
 D-Plane is a free, open-source iPhone app that shows your golf data,
 from TrackMan or from your own files, as dashboards. It has no ads, no analytics and no tracking. This policy
@@ -57,12 +57,18 @@ app stores the following on its server, which runs on
   each time.
 - Your net score and course handicap on rounds you share, only if you turn on
   **Share your net score**. Turning it off removes them from your posts.
+- Challenges: the round you dare friends to beat, any line you add, and the
+  round you play when you accept a challenge or take one on. Accepting means
+  the first round that fits is sent without asking again. Only the players in
+  that challenge see it: course, tees and scores, and, when it's scored net,
+  your net score and course handicap, even if **Share your net score** is off.
+  The challenge keeps its own copy, so removing a post doesn't remove it.
 - Who you follow, who follows you, who you block, and any reports you file.
 
 Your posts are visible to the people you choose when you post. Everyone
 signed in can see your username and display name, except people you block.
 
-The server checks names, posts and comments against a list of offensive words
+The server checks names, posts, comments and challenges against a list of offensive words
 and refuses those that match. We may read reported content, and remove posts
 or accounts that break the [Feed rules](community-rules.md).
 

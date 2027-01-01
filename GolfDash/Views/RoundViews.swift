@@ -208,6 +208,7 @@ struct RoundDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 header
+                ChallengeFriendsButton(round: round)
                 if round.isFinished {
                     CourseSummaryCard(round: round)
                     RoundSummaryCard(round: round)

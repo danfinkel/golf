@@ -159,6 +159,12 @@ shared; yours come from your phone, shared or not. Net needs each golfer to
 turn on **Share your net score** (off by default), which adds the net score
 and course handicap to their shared rounds.
 
+**Compete** turns a finished round into a target. Tap **Challenge friends to
+beat it** on a round, or **Take it on** under a friend's. Friends get a number
+to shoot and a deadline, and their first round over the same holes counts: the
+phone finds it after a sync (`ChallengeMatcher`) and asks only when the course
+name, the nine or the day is in doubt. The result plays back hole by hole.
+
 ### Settings
 
 **Send feedback**, a short form for problems and ideas;
