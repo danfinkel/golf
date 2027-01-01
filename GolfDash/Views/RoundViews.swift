@@ -20,6 +20,7 @@ struct RoundsView: View {
 
 /// Every finished round, newest first, with scoring averages on top.
 struct RoundsListView: View {
+    @EnvironmentObject private var session: AppSession
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @Query private var stars: [StoredStar]
