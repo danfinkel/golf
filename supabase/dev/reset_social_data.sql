@@ -6,6 +6,7 @@
 
 truncate public.reports, public.comments, public.kudos, public.posts,
          public.follows, public.blocks, public.challenge_players, public.challenges,
+         public.challenge_pushes, public.push_tokens,
          public.profiles;
 
 -- To also delete every sign-in account, uncomment the next line. You'll

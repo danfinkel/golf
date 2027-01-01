@@ -64,7 +64,8 @@ extension SocialSession {
         #if DEBUG
         if SampleFeed.isOn { return SampleFeed.send(challenge) }
         #endif
-        _ = try await call("send_challenge", challenge)
+        let id = try JSONDecoder().decode(UUID.self, from: try await call("send_challenge", challenge))
+        notifyPlayers(of: id)
     }
 
     /// Takes on a round a friend shared. Returns the challenge's id.
@@ -107,6 +108,7 @@ extension SocialSession {
         #endif
         struct Params: Encodable, Sendable { let challenge: UUID; let entry: WireEntry }
         _ = try await call("enter_challenge_round", Params(challenge: challenge, entry: WireEntry(entry)))
+        notifyPlayers(of: challenge)
     }
 
     /// "Wrong round": takes yours out, so another can count.
@@ -122,6 +124,28 @@ extension SocialSession {
         if SampleFeed.isOn { return SampleFeed.leave(challenge) }
         #endif
         _ = try await call("leave_challenge", ChallengeID(challenge: challenge))
+    }
+
+    // MARK: Notifications
+
+    /// Has the server tell whoever should hear about what just happened. It
+    /// decides who that is. Nothing waits for it, and a missed notification
+    /// costs nothing: the challenge is in the app either way.
+    private func notifyPlayers(of challenge: UUID) {
+        guard let client else { return }
+        Task {
+            try? await client.functions.invoke("challenge-push", options: FunctionInvokeOptions(body: ["challenge": challenge.uuidString.lowercased()]))
+        }
+    }
+
+    func savePushToken(_ token: String, sandbox: Bool) async throws {
+        struct Params: Encodable, Sendable { let token: String; let sandbox: Bool }
+        _ = try await call("save_push_token", Params(token: token, sandbox: sandbox))
+    }
+
+    func removePushToken(_ token: String) async throws {
+        struct Params: Encodable, Sendable { let token: String }
+        _ = try await call("remove_push_token", Params(token: token))
     }
 
     /// People who follow you, by name: the ones you can challenge.

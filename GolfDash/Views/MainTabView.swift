@@ -14,6 +14,7 @@ struct MainTabView: View {
     @EnvironmentObject private var challenges: ChallengeStore
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var notifier = ChallengeNotifier.shared
     @StateObject private var sync = SyncService()
     @StateObject private var router = TabRouter()
     @Query private var rounds: [StoredRound]
@@ -64,6 +65,17 @@ struct MainTabView: View {
         // Friends play while the app is away.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshChallenges() }
+        }
+        // A tapped notification opens its challenge, wherever you were.
+        .sheet(item: $notifier.opened) { route in
+            NavigationStack {
+                ChallengeDetailView(id: route.id)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { notifier.opened = nil } }
+                    }
+            }
+            .themed()
+            .task { await challenges.refresh(social: social, context: context, isDemo: session.isDemo) }
         }
         .task {
             refreshChallenges()

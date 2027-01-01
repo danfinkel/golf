@@ -174,6 +174,8 @@ beat it** on a round, or **Take it on** under a friend's. Friends get a number
 to shoot and a deadline, and their first round over the same holes counts: the
 phone finds it after a sync (`ChallengeMatcher`) and asks only when the course
 name, the nine or the day is in doubt. The result plays back hole by hole.
+Three notifications, asked for after your first challenge: a friend dares you,
+a friend has played against your round, and two days left to play yours.
 
 ### Settings
 

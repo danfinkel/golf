@@ -115,8 +115,8 @@ works without signing in.
 ## App Privacy answers
 
 In App Store Connect, these must match `GolfDash/PrivacyInfo.xcprivacy`: Email
-Address, Name, User ID, Contacts, Other User Content, and Customer Support (the
-feedback form). Each is linked to the user, not used for tracking, and only for
+Address, Name, User ID, Device ID (the address notifications go to), Contacts,
+Other User Content, and Customer Support (the feedback form). Each is linked to the user, not used for tracking, and only for
 App Functionality.
 
 ## App Store listing

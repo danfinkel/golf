@@ -63,6 +63,9 @@ app stores the following on its server, which runs on
   that challenge see it: course, tees and scores, and, when it's scored net,
   your net score and course handicap, even if **Share your net score** is off.
   The challenge keeps its own copy, so removing a post doesn't remove it.
+- If you allow notifications, an address Apple gives the app for your phone,
+  so the server can tell you about challenges. It's removed when you sign out
+  of the Feed. What a notification says goes through Apple.
 - Who you follow, who follows you, who you block, and any reports you file.
 
 Your posts are visible to the people you choose when you post. Everyone

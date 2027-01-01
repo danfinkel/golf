@@ -35,6 +35,8 @@ The migration creates the tables, the policies, the `get_feed` and
 | `comments` | comment on a post |
 | `challenges` | round that friends try to beat, with its rules and deadline; reached only through functions |
 | `challenge_players` | golfer in a challenge, with a copy of the round they played |
+| `push_tokens` | phone that Compete's notifications go to; closed to the app |
+| `challenge_pushes` | notification already sent, so none goes out twice; closed to the app |
 | `blocks` | blocker and blocked; hides everything both ways and drops follows |
 | `blocked_words` | word or phrase the Feed refuses; readable only from the dashboard |
 | `reports` | report of a post, comment or profile; readable only from the dashboard |
@@ -325,3 +327,33 @@ Set up:
 2. Deploy: `supabase functions deploy course-shapes --no-verify-jwt`.
 
 Tests for the parsing and matching: `deno test supabase/functions/course-shapes/shapes_test.ts`.
+
+## Compete notifications
+
+After someone dares friends, or puts in a round against a friend's, the app
+calls the `challenge-push` Edge Function (`functions/challenge-push/`) with
+the challenge's id. `claim_challenge_pushes` in the database decides who hears
+and what it says, once each, and the function sends it through Apple. The
+"2 days left" reminder is set by the phone itself.
+
+To set it up:
+
+1. In [Identifiers](https://developer.apple.com/account/resources/identifiers/list),
+   open `com.danfinkel.golfdash`, turn on **Push Notifications** and save. Do
+   this before building: signing fails without it.
+2. In [Keys](https://developer.apple.com/account/resources/authkeys/list), add
+   a key with **Apple Push Notifications service (APNs)** turned on, for both
+   sandbox and production. Download its `.p8` file (Apple lets you only once)
+   and note the Key ID. Your Team ID is under
+   [Membership](https://developer.apple.com/account#MembershipDetailsCard).
+3. Run `migrations/20270102000000_challenge_push.sql`.
+4. In Supabase, under Edge Functions > Secrets, add `APNS_KEY_ID`,
+   `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` (the whole text of the `.p8` file).
+   The key belongs only there, never in this repository.
+5. Deploy: `supabase functions deploy challenge-push --no-verify-jwt`. The
+   function checks the user's session token itself.
+
+Until then everything else in Compete works, without notifications. The
+function's log says how many were sent, and why Apple refused any.
+
+Tests for signing and sending: `deno test supabase/functions/challenge-push/`.
