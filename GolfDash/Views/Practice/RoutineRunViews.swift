@@ -36,7 +36,7 @@ struct RoutineDetailView: View {
                             .foregroundStyle(Theme.flag)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Grade a session").font(.headline).foregroundStyle(.white)
-                            Text("Attach a synced practice session").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                            Text("Attach a practice session").font(.subheadline).foregroundStyle(.white.opacity(0.8))
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.7))
@@ -234,7 +234,7 @@ struct AttachSessionView: View {
         NavigationStack {
             List {
                 if sessions.isEmpty {
-                    Text("No practice sessions with shots yet. Pull down to refresh after your session syncs.")
+                    Text("No practice sessions with shots yet. Sync or import one first.")
                         .foregroundStyle(.secondary)
                 }
                 Section {

@@ -48,6 +48,13 @@ struct RoundsListView: View {
             let starred = stars.itemIDs
             let months = self.months(of: starredOnly ? rounds.filter { starred.contains($0.id) } : rounds)
             List {
+                if session.isDemo {
+                    Section {
+                        SampleDataBanner()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
                 Section {
                     TileGrid {
                         StatTile(label: "Rounds", value: "\(rounds.count)",

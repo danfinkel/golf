@@ -17,6 +17,11 @@ final class TabRouter: ObservableObject {
     @Published private(set) var selected: AppTab = .home
     /// Bumped to send a tab back to its root; used as the tab's view identity.
     @Published private(set) var resets: [AppTab: Int] = [:]
+    /// The "Add your golf" and "Import files" sheets. `MainTabView` shows
+    /// them, so they outlive the card that asked: importing makes that card
+    /// go away.
+    @Published var addingGolf = false
+    @Published var importingFiles = false
     /// Tabs whose root page is on screen. Plain storage: changes here
     /// shouldn't redraw anything.
     private var atRoot: Set<AppTab> = []
@@ -38,6 +43,13 @@ final class TabRouter: ObservableObject {
     func popToRoot(_ tab: AppTab) {
         guard !atRoot.contains(tab) else { return }
         resets[tab, default: 0] += 1
+    }
+
+    /// Opens "Add your golf" from sample data. Every tab goes back to its
+    /// first page, because the samples on the deeper ones are about to go.
+    func addGolf() {
+        AppTab.allCases.forEach(popToRoot)
+        addingGolf = true
     }
 
     func identity(of tab: AppTab) -> Int { resets[tab, default: 0] }

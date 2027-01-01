@@ -106,7 +106,7 @@ struct HandicapDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    StatTile(label: session.usesFiles ? "Handicap" : "TrackMan handicap", value: (sync.handicap ?? history.last?.value).map(Format.handicap) ?? "–",
+                    StatTile(label: session.usesFiles || session.isDemo ? "Handicap" : "TrackMan handicap", value: (sync.handicap ?? history.last?.value).map(Format.handicap) ?? "–",
                              detail: "Current")
                     StatTile(label: "Change", value: change ?? "–", detail: changeDetail)
                     StatTile(label: "Lowest", value: shown.map(\.value).min().map(Format.handicap) ?? "–", detail: "In this time frame")

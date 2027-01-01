@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// Brings in the player's own CSV files: pick them, check what was found,
 /// then add it. Everything is read on the phone and nothing is uploaded.
 struct ImportView: View {
+    @EnvironmentObject private var session: AppSession
     @ObservedObject var sync: SyncService
     var doneTitle = "Done"
     /// Runs after a finished import is closed.
@@ -23,6 +24,7 @@ struct ImportView: View {
     @State private var errorMessage: String?
     @State private var summary: SyncService.ImportSummary?
     @State private var exampleURLs: [URL] = []
+    @State private var showGarmin = true
 
     var body: some View {
         NavigationStack {
@@ -67,6 +69,27 @@ struct ImportView: View {
 
     @ViewBuilder private var introSections: some View {
         Section {
+            DisclosureGroup("Garmin R10", isExpanded: $showGarmin) {
+                steps("In Garmin Golf, open a practice session.",
+                      "Tap the share icon and save the file to Files.",
+                      "Come back and choose it here. Garmin Golf needs to be in English.")
+            }
+            DisclosureGroup("Another launch monitor app") {
+                steps("Look for Export or Share on a practice session, and pick CSV.",
+                      "Save the file to Files.",
+                      "Come back and choose it here. Clubs, distances and speeds are found by their column names.")
+            }
+            DisclosureGroup("My own spreadsheet") {
+                steps("Use one of the kinds below, with a name at the top of each column.",
+                      "Save or export it as a CSV, not as an Excel or Numbers file.",
+                      "Save it to Files, then choose it here.")
+            }
+        } header: {
+            Text("Where are your files from?")
+        } footer: {
+            Text("Your files are read on this phone and aren't uploaded.")
+        }
+        Section {
             fileKind("Practice shots", "target", "One row per shot: club, carry, ball speed and anything else measured. Exports from launch monitor apps are matched by their column names.")
             fileKind("Rounds", "flag.fill", "One row per round: date, course, score, and stats like putts and greens.")
             fileKind("Holes", "list.number", "One row per hole: date, course, hole, par, score, putts.")
@@ -74,20 +97,33 @@ struct ImportView: View {
         } header: {
             Text("What you can import")
         } footer: {
-            Text("Pick one CSV or several at once, in any mix. The app works out which is which from the column names. Your files are read on this phone and aren't uploaded.")
+            Text("Pick one CSV or several at once, in any mix. The app works out which is which from the column names.")
         }
-        Section("From a Garmin R10") {
-            Text("In Garmin Golf, open a practice session, tap the share icon and save the file to Files. Then choose it here. Garmin Golf needs to be in English.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        examplesSection("One small CSV of each kind, to copy the columns from.")
+    }
+
+    private func steps(_ texts: String...) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(texts.enumerated()), id: \.offset) { index, text in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(index + 1).").monospacedDigit()
+                    Text(text)
+                }
+            }
         }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func examplesSection(_ note: String) -> some View {
         if !exampleURLs.isEmpty {
             Section {
                 ShareLink(items: exampleURLs) {
                     Label("Save example files", systemImage: "square.and.arrow.up")
                 }
             } footer: {
-                Text("One small CSV of each kind, to copy the columns from.")
+                Text(note)
             }
         }
     }
@@ -114,6 +150,9 @@ struct ImportView: View {
                     Text(describe(file)).font(.footnote).foregroundStyle(.secondary)
                 }
             }
+        }
+        if result.files.contains(where: { $0.problem != nil }) {
+            examplesSection("To fix a file, compare its column names with an example, save it as a CSV and choose it again.")
         }
         if !result.isEmpty {
             Section("Found") {
@@ -293,10 +332,17 @@ struct ImportView: View {
         Task {
             // Lets the button show progress before the work starts.
             await Task.yield()
+            // The samples go first, so they can't mix with the player's golf.
+            let replacesSamples = session.isDemo
+            if replacesSamples { sync.clearSamples(context: context) }
             do {
                 summary = try sync.importFiles(result, context: context)
+                // Right away, not on Done: closing the app on the summary
+                // would reopen sample data over what was just added.
+                if replacesSamples { session.useFiles() }
             } catch {
                 errorMessage = "Couldn't save the import: \(error.localizedDescription)"
+                if replacesSamples { await sync.sync(session: session, context: context) }
             }
             saving = false
         }

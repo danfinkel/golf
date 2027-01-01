@@ -1,8 +1,8 @@
 import SwiftUI
 import TrackManKit
 
-/// The first screen: where should your golf data come from? Bring your own
-/// CSV files, sync with TrackMan, or look around on sample data.
+/// The first screen: what the app shows you, a look around on sample data,
+/// and the ways to add your own golf.
 struct WelcomeView: View {
     @EnvironmentObject private var session: AppSession
     /// Only stores what's imported here; the tabs make their own when they open.
@@ -13,53 +13,31 @@ struct WelcomeView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            AppMark()
-                .frame(width: 120, height: 120)
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
-            Text("D-Plane")
-                .font(Theme.display())
-                .foregroundStyle(Theme.ink)
-            Text(session.sessionEnded
-                 ? "Your TrackMan session ended. Sign in again to pick up where you left off."
-                 : "Your rounds, practice sessions and progress, as simple dashboards. Where should your golf data come from?")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-            Spacer()
-            if let errorMessage {
-                Text(errorMessage)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    AppMark().frame(width: 44, height: 44)
+                    Text("D-Plane").font(Theme.display(.title2)).foregroundStyle(Theme.ink)
+                }
+                .accessibilityElement(children: .combine)
+                if session.sessionEnded { signInAgain } else { firstVisit }
+                if let errorMessage {
+                    Text(errorMessage).font(.footnote).foregroundStyle(.red)
+                }
+                Text("TrackMan is optional. You sign in on its own page, and this app never sees your password.")
                     .font(.footnote)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-            }
-            // Your own files lead, and syncing is an extra, except when you
-            // were syncing and only need to sign in again.
-            if session.sessionEnded {
-                syncButton.buttonStyle(.borderedProminent)
-                filesButton.buttonStyle(.bordered)
-            } else {
-                filesButton.buttonStyle(.borderedProminent)
-                syncButton.buttonStyle(.bordered)
-            }
-            // Not after a session ended: sample data would replace the
-            // rounds and sessions still on the phone.
-            if !session.sessionEnded {
-                Button("Try with sample data") { session.startDemo() }
-                    .controlSize(.large)
-                    .disabled(isSaving)
-            }
-            Text("Your own files are CSVs, and need no account. If you use TrackMan, you can sync instead: you sign in on its own page, and this app never sees your password. Switch any time in Settings.")
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 20) {
+                    Link("Privacy policy", destination: AppLinks.privacyPolicy)
+                    Link("Terms", destination: AppLinks.terms)
+                }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            HStack(spacing: 20) {
-                Link("Privacy policy", destination: AppLinks.privacyPolicy)
-                Link("Terms", destination: AppLinks.terms)
             }
-            .font(.footnote)
+            .frame(maxWidth: 520)
+            .padding(20)
+            .frame(maxWidth: .infinity)
         }
-        .padding(24)
+        .scrollBounceBehavior(.basedOnSize)
         .background(Theme.ground.ignoresSafeArea())
         .task {
             // TrackMan ended the session: reopen the login sheet right away.
@@ -81,29 +59,54 @@ struct WelcomeView: View {
         }
     }
 
-    private var filesButton: some View {
+    /// What the app does, a way to look around, then ways to add your golf.
+    @ViewBuilder private var firstVisit: some View {
+        Text("Know where your strokes go.")
+            .font(Theme.display())
+            .foregroundStyle(Theme.ink)
+        StrokesPreview()
+        Button {
+            session.startDemo()
+        } label: {
+            Text("Try with sample data").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(isSaving)
+        Text("Or add your own golf")
+            .font(.headline)
+            .foregroundStyle(Theme.ink)
+            .padding(.top, 4)
+        AddGolfOptions(isSaving: isSaving, onFiles: { showImport = true }, onTrackMan: openLogin)
+    }
+
+    /// TrackMan ended the session. No sample data here: it would replace the
+    /// rounds and sessions still on the phone.
+    @ViewBuilder private var signInAgain: some View {
+        Text("Your TrackMan session ended. Sign in again to pick up where you left off.")
+            .foregroundStyle(.secondary)
+        Button(action: openLogin) {
+            Group {
+                if isSaving { ProgressView() } else { Label("Sync with TrackMan", systemImage: "arrow.triangle.2.circlepath") }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(isSaving)
         Button {
             showImport = true
         } label: {
             Label("Use my own files", systemImage: "doc.badge.plus").frame(maxWidth: .infinity)
         }
+        .buttonStyle(.bordered)
         .controlSize(.large)
         .disabled(isSaving)
     }
 
-    private var syncButton: some View {
-        Button {
-            errorMessage = nil
-            showLogin = true
-        } label: {
-            if isSaving {
-                ProgressView().frame(maxWidth: .infinity)
-            } else {
-                Label("Sync with TrackMan", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
-            }
-        }
-        .controlSize(.large)
-        .disabled(isSaving)
+    private func openLogin() {
+        errorMessage = nil
+        showLogin = true
     }
 
     @MainActor
@@ -118,6 +121,38 @@ struct WelcomeView: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+}
+
+/// A made-up "Where you lose strokes", so the first screen shows what the app
+/// is for before asking for anything.
+private struct StrokesPreview: View {
+    private static let parts: [(name: String, strokes: Double)] = [
+        ("Driving", 1.7), ("Approach", 5.1), ("Short game", 3.8), ("Putting", 3.1),
+    ]
+
+    var body: some View {
+        DashboardCard(title: "Where you lose strokes", subtitle: "Example, per 18 holes",
+                      headline: "Approach", showsChevron: false) {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                ForEach(Self.parts, id: \.name) { part in
+                    GridRow {
+                        Text(part.name)
+                        GeometryReader { space in
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(part.name == "Approach" ? Theme.flag : Theme.fairway)
+                                .frame(width: space.size.width * part.strokes / 5.1)
+                        }
+                        .frame(height: 12)
+                        Text("−\(part.strokes.formatted(.number.precision(.fractionLength(1))))").monospacedDigit()
+                    }
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Theme.ink)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Example: where you lose strokes. Approach shots cost this golfer the most.")
     }
 }
 

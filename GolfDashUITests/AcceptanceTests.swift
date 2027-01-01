@@ -27,7 +27,7 @@ final class AcceptanceTests: XCTestCase {
     /// First launch without TrackMan: import CSV files and use the app on
     /// them. Runs before the sample data tour, which replaces the data.
     func testBringYourOwnFiles() throws {
-        let own = app.buttons["Use my own files"]
+        let own = app.buttons["I have files"]
         XCTAssertTrue(own.waitForExistence(timeout: 20), "The welcome screen doesn't offer your own files")
         own.tap()
         let choose = app.buttons["Choose files"]
@@ -49,6 +49,8 @@ final class AcceptanceTests: XCTestCase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after importing")
         settle(2)
+        // The example files end in October 2026, so Home opens there.
+        XCTAssertTrue(labelled("October 2026").waitForExistence(timeout: 5), "Home didn't open on the latest month with golf")
         snapshot("Own files, Home")
         tabBar.buttons["Rounds"].tap()
         settle()
@@ -92,7 +94,7 @@ final class AcceptanceTests: XCTestCase {
         app.terminate()
         app.launchArguments += ["-importGarminExample", "YES"]
         app.launch()
-        let own = app.buttons["Use my own files"]
+        let own = app.buttons["I have files"]
         XCTAssertTrue(own.waitForExistence(timeout: 20), "The welcome screen doesn't offer your own files")
         own.tap()
         let choose = app.buttons["Choose files"]
@@ -109,6 +111,68 @@ final class AcceptanceTests: XCTestCase {
         // What gets stored is checked in ImportTests: the lists here can
         // still hold sample data from other tests.
         snapshot("Garmin import, finished")
+    }
+
+    /// From sample data to your own: the banner, then an import that takes
+    /// the samples' place.
+    func testAddMineFromSampleData() throws {
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        settle(3)
+        // Leave a sample round open: adding your own has to close it.
+        tabBar.buttons["Rounds"].tap()
+        let round = app.buttons.matching(NSPredicate(format: "label CONTAINS ' holes'")).firstMatch
+        XCTAssertTrue(round.waitForExistence(timeout: 10), "Rounds has no rounds on sample data")
+        XCTAssertTrue(app.buttons["Add mine"].firstMatch.exists, "Rounds doesn't say it's sample golf")
+        round.tap()
+        settle(2)
+        tabBar.buttons["Home"].tap()
+        settle()
+        XCTAssertTrue(labelled("This is sample golf").waitForExistence(timeout: 5), "Home doesn't say it's sample golf")
+        XCTAssertTrue(labelled("Three things to try").exists, "Home suggests nothing to try")
+        app.buttons["Add mine"].firstMatch.tap()
+        let files = app.buttons["I have files"]
+        XCTAssertTrue(files.waitForExistence(timeout: 10), "Add mine opened nothing")
+        settle()
+        snapshot("Add your golf")
+        files.tap()
+        let choose = app.buttons["Choose files"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10), "The import screen never appeared")
+        choose.tap()
+        let add = app.buttons["Import"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "The example files weren't read")
+        add.tap()
+        let open = app.buttons["Open my dashboards"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "The import didn't finish")
+        open.tap()
+        settle(3)
+        assertRunning(after: "replacing sample data")
+        XCTAssertFalse(labelled("This is sample golf").exists, "The sample banner stayed after importing")
+        XCTAssertTrue(labelled("3 all time").waitForExistence(timeout: 5), "Sample rounds are mixed in with the imported ones")
+        XCTAssertTrue(labelled("October 2026").exists, "Home didn't open on the latest month with golf")
+        snapshot("Sample data replaced by own files")
+        tabBar.buttons["Rounds"].tap()
+        XCTAssertTrue(labelled("Example Links").waitForExistence(timeout: 10), "The imported rounds aren't listed")
+        assertRunning(after: "opening Rounds once its sample round was gone")
+    }
+
+    /// Home during a first TrackMan sync, when it fails and when the account
+    /// is empty. CI can't sign in, so `-sampleFirstSync` stands in.
+    func testFirstTrackManSync() throws {
+        let plain = app.launchArguments
+        for (stage, title) in [("loading", "Getting your golf from TrackMan"),
+                               ("error", "Couldn't load your golf"),
+                               ("empty", "No golf in your TrackMan account yet")] {
+            app.terminate()
+            app.launchArguments = plain + ["-sampleFirstSync", stage]
+            app.launch()
+            XCTAssertTrue(labelled(title).waitForExistence(timeout: 20), "Home doesn't show the \(stage) first sync")
+            settle()
+            snapshot("First sync, \(stage)")
+        }
     }
 
     func testSampleDataTour() throws {

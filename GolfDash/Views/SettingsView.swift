@@ -71,9 +71,9 @@ struct SettingsView: View {
             Section {
                 Text("Sample data")
             } header: {
-                Text("TrackMan account")
+                Text("Your golf")
             } footer: {
-                Text("You're looking at made-up rounds and sessions. Sign out below, then sync with TrackMan or import your own files.")
+                Text("You're looking at made-up rounds and sessions. Tap Add mine at the top of Home to bring in your own, or Leave sample data below to start over.")
             }
         } else if !session.usesFiles {
             Section("TrackMan account") {
@@ -232,7 +232,7 @@ struct SettingsView: View {
     }
 
     private func signOut() {
-        sync.clearCache(context: context)
+        if session.isDemo { sync.clearSamples(context: context) } else { sync.clearCache(context: context) }
         Task {
             await session.signOut()
             dismiss()

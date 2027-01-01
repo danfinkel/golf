@@ -50,6 +50,9 @@ final class AppSession: ObservableObject {
     /// Showing the player's own files, not TrackMan or sample data.
     var usesFiles: Bool { !isDemo && dataSource == .files }
 
+    /// What to print under a handicap: where it came from.
+    var handicapSource: String { isDemo ? "Sample handicap" : usesFiles ? "From your files" : "TrackMan handicap" }
+
     static let demoKey = "demoMode"
     static let demoName = "Sample golfer"
 
@@ -106,6 +109,14 @@ final class AppSession: ObservableObject {
             state = .signedIn
             return
         }
+        #if DEBUG
+        // CI can't sign in to TrackMan, so the acceptance test opens the
+        // first sync without an account (see `SyncService.sync`).
+        if UserDefaults.standard.string(forKey: SyncService.sampleFirstSyncKey) != nil {
+            state = .signedIn
+            return
+        }
+        #endif
         await restoreSavedCookies()
         let current = await tokens.current
         apply(current)
@@ -142,9 +153,10 @@ final class AppSession: ObservableObject {
 
     /// Called by the login sheet once the portal has handed over a token.
     func completeSignIn(with newTokens: TokenSet) async throws {
-        endDemo()
         try await tokens.signIn(with: newTokens)
         await saveWebCookies()
+        // Only now: a failed sign-in stays on the sample data.
+        endDemo()
         setSource(.trackMan)
         sessionEnded = false
         apply(newTokens)

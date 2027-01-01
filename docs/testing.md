@@ -16,13 +16,15 @@ process catches that on the pull request instead.
 The acceptance test (`GolfDashUITests/AcceptanceTests.swift`) does what a
 tester would do on a new phone: welcome screen, **Try with sample data**,
 each of the five tabs, the first round and Settings. A second one
-(`testBringYourOwnFiles`) starts with **Use my own files** and imports the
+(`testBringYourOwnFiles`) starts with **I have files** and imports the
 app's example CSVs, and `testGarminFile` imports a made-up Garmin Golf
 export the same way. A third checks that the Feed turns away a child, and a
 fourth (`testFeedLeaderboard`) opens the feed on made-up friends
 (`-sampleFeed YES`, debug builds only), since CI can't sign in. A fifth
 (`testFeedPasswordReset`) resets a password there, starting signed out with
-`-sampleFeedSignedOut YES`; it sends no email. `testCopyShotPrompt` copies a
+`-sampleFeedSignedOut YES`; it sends no email. `testAddMineFromSampleData`
+replaces sample data with imported files, and `testFirstTrackManSync` shows a
+first sync with `-sampleFirstSync` (debug builds only). `testCopyShotPrompt` copies a
 practice shot and a course shot as AI prompts. `testSendFeedback` fills in the
 feedback form with `-sampleFeedback YES` (debug builds only), which sends nothing. A crash, a missing
 tab or a screen that never appears fails the check. It uses the app's
