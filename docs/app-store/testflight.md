@@ -28,7 +28,7 @@ Copy these into App Store Connect.
 
 **What to Test** (shown to testers with each build)
 
-> Tap "Use my own files", "Sync with TrackMan" or "Try with sample data". Look through each
+> Tap "I have files", "I use TrackMan" or "Try with sample data". Look through each
 > tab and tap into a round, a session and a club. Tell me anything that
 > looks wrong, confusing or slow, especially the first sync after signing
 > in. Shake your phone or take a screenshot to send feedback from TestFlight.
@@ -54,10 +54,10 @@ works without signing in.
 > account is needed. On the first screen the golfer picks where their data
 > comes from:
 >
-> - "Use my own files" imports CSV files the golfer has, such as launch
+> - "I have files" imports CSV files the golfer has, such as launch
 >   monitor exports. To try it: tap it, tap "Save example files" and save
 >   them to Files, then tap "Choose files", select them and tap "Import".
-> - "Sync with TrackMan" reads the golfer's own data from their own TrackMan
+> - "I use TrackMan" reads the golfer's own data from their own TrackMan
 >   (trackmangolf.com) account, after they sign in. It is optional: the app
 >   also works from imported files alone. Only strokes gained, hole maps and
 >   shot patterns need rounds with shot tracking, which CSV files don't have.
@@ -68,7 +68,7 @@ works without signing in.
 > 1. On the first screen, tap "Try with sample data".
 > 2. Every tab now works on generated sample data (rounds, practice
 >    sessions, handicap). Nothing is fetched from TrackMan.
-> 3. To leave demo mode: person icon (top right) > Leave sample data.
+> 3. To leave demo mode: "Add mine" on the banner, or person icon (top right) > Leave sample data.
 >
 > New in version 1.1. The first three can be seen in the sample data:
 >
@@ -79,7 +79,7 @@ works without signing in.
 >   app itself sends it nowhere.
 > - Stars: the star at the top of a round's or session's page, and
 >   All / Starred above the lists in Rounds and Practice.
-> - Garmin Golf practice files can be imported, with "Use my own files".
+> - Garmin Golf practice files can be imported, with "I have files".
 > - Send feedback: person icon (top right) > Send feedback. It sends the
 >   message, the app and iOS versions, and an email address if one is given.
 >

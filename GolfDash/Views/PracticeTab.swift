@@ -6,6 +6,7 @@ import TrackManKit
 /// the routine for your next range session, your yardages by club, then
 /// every practice session, newest first, with Compare to study several.
 struct PracticeTab: View {
+    @EnvironmentObject private var session: AppSession
     @EnvironmentObject private var sync: SyncService
     @Query(filter: #Predicate<StoredActivity> { $0.roundID == nil }, sort: \StoredActivity.date, order: .reverse) private var activities: [StoredActivity]
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
@@ -53,6 +54,8 @@ struct PracticeTab: View {
             List {
                 Section {
                     SyncStatusView(sync: sync)
+                        // The sample data banner is as wide as the cards.
+                        .listRowInsets(session.isDemo ? EdgeInsets() : nil)
                         .listRowBackground(Color.clear)
                 }
                 Section {

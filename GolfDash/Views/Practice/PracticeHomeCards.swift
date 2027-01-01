@@ -82,7 +82,7 @@ struct NextSessionCard: View {
     }
 
     private var detail: String {
-        let howTo = "Hit it on TrackMan, then grade the session here."
+        let howTo = "Hit it on the range, then grade the session here."
         guard let lastRun, let score = Format.percent(lastRun.score) else {
             return "Not graded yet. \(howTo)"
         }
@@ -125,7 +125,7 @@ struct YardagesCard: View {
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
             }
             if clubs.isEmpty {
-                Text("Hit at least \(BagMetrics.minimumShots) shots with a club on TrackMan and its carry shows up here.")
+                Text("Hit at least \(BagMetrics.minimumShots) practice shots with a club and its carry shows up here.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {

@@ -37,6 +37,12 @@ struct MainTabView: View {
                 .tabItem { Label("Feed", systemImage: "person.2.fill") }
         }
         .tint(Theme.pine)
+        .sheet(isPresented: $router.addingGolf) {
+            AddGolfSheet(sync: sync) { router.select(.home) }.themed()
+        }
+        .sheet(isPresented: $router.importingFiles) {
+            ImportView(sync: sync).themed()
+        }
         .environmentObject(router)
         // Every page can pull to refresh and open Settings with the one sync.
         .environmentObject(sync)

@@ -7,6 +7,14 @@ struct SyncStatusView: View {
     @ObservedObject var sync: SyncService
 
     var body: some View {
+        if session.isDemo {
+            SampleDataBanner()
+        } else {
+            status
+        }
+    }
+
+    private var status: some View {
         HStack(spacing: 6) {
             if session.usesFiles {
                 Image(systemName: "doc")
@@ -56,12 +64,11 @@ extension View {
 /// where it comes from.
 struct NoDataHint: View {
     @EnvironmentObject private var session: AppSession
-    @EnvironmentObject private var sync: SyncService
+    @EnvironmentObject private var router: TabRouter
     /// What to say when syncing with TrackMan.
     let trackMan: String
     /// What to say when the player brings their own files.
     let files: String
-    @State private var showImport = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -69,15 +76,12 @@ struct NoDataHint: View {
                 .foregroundStyle(.secondary)
             if session.usesFiles {
                 Button {
-                    showImport = true
+                    router.importingFiles = true
                 } label: {
                     Label("Import files", systemImage: "doc.badge.plus")
                 }
                 .buttonStyle(.bordered)
             }
-        }
-        .sheet(isPresented: $showImport) {
-            ImportView(sync: sync).themed()
         }
     }
 }

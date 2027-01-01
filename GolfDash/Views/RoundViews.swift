@@ -20,6 +20,7 @@ struct RoundsView: View {
 
 /// Every finished round, newest first, with scoring averages on top.
 struct RoundsListView: View {
+    @EnvironmentObject private var session: AppSession
     @Query(sort: \StoredRound.date, order: .reverse) private var allRounds: [StoredRound]
     @Query(sort: \StoredHandicap.date) private var history: [StoredHandicap]
     @Query private var stars: [StoredStar]
@@ -48,6 +49,13 @@ struct RoundsListView: View {
             let starred = stars.itemIDs
             let months = self.months(of: starredOnly ? rounds.filter { starred.contains($0.id) } : rounds)
             List {
+                if session.isDemo {
+                    Section {
+                        SampleDataBanner()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
                 Section {
                     TileGrid {
                         StatTile(label: "Rounds", value: "\(rounds.count)",

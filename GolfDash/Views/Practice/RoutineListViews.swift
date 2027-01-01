@@ -23,7 +23,7 @@ struct RoutinesView: View {
                     DashboardCard(title: "Grade your practice", subtitle: "How it works", headline: nil, showsChevron: false) {
                         VStack(alignment: .leading, spacing: 8) {
                             step(1, "Build a routine: drills with a club, a number of balls and a target, like carry 150 ±5 yd.")
-                            step(2, "Hit the routine on TrackMan, then sync.")
+                            step(2, "Hit the routine, then sync with TrackMan or import your shots.")
                             step(3, "Attach the session. Shots are matched to drills in order by club, and you can fix any the app gets wrong.")
                             step(4, "See each drill's hit rate, an overall score and how it moves over time.")
                         }

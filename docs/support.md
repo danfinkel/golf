@@ -4,8 +4,8 @@ Tap the person icon (top right) > **Send feedback**, use the form on
 [d-plane.com](https://d-plane.com/#feedback), or email **dan.finkel@gmail.com** with questions, problems, ideas, or anything
 on the Feed you want us to look at.
 
-**I don't have a TrackMan account.** Tap **Use my own files** on the first
-screen to import CSV files ([what works](csv-import.md)), or **Try with sample
+**I don't have a TrackMan account.** Tap **I have files** on the first
+screen (**Use my own files** before version 1.2) to import CSV files ([what works](csv-import.md)), or **Try with sample
 data** to look around.
 
 **TrackMan sync stopped.** Tap the person icon (top right) > **Data source**

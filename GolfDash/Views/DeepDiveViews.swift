@@ -54,7 +54,7 @@ struct SessionPickerView: View {
             }
             Section("Practice sessions") {
                 if sessions.isEmpty {
-                    Text("No practice sessions with shots yet. Pull down to refresh.")
+                    Text("No practice sessions with shots yet. Sync or import one first.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(sessions) { session in

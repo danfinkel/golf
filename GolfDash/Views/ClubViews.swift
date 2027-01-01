@@ -23,7 +23,7 @@ struct ClubsView: View {
                 let report = report
                 if report.clubs.isEmpty {
                     DashboardCard(title: "No clubs yet",
-                                  subtitle: "Hit at least \(BagMetrics.minimumShots) shots with a club in a TrackMan session and it shows up here.",
+                                  subtitle: "Hit at least \(BagMetrics.minimumShots) practice shots with a club and it shows up here.",
                                   headline: nil, showsChevron: false) { EmptyView() }
                 } else {
                     BagTiles(report: report)

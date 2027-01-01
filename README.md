@@ -38,12 +38,13 @@ It is a personal project and is not affiliated with TrackMan.
 The welcome screen's **Try with sample data** opens the app on about four
 months of made-up rounds, practice sessions and handicap updates for a
 mid-handicap golfer (`Packages/TrackManKit/Sources/TrackManKit/Demo`). Every
-page works as it does with real data. **Leave sample data** in Settings goes
-back to the first screen. App Review uses this too.
+page works as it does with real data. A banner says the golf is made
+up, and its **Add mine** replaces it with your own. **Leave sample data** in
+Settings goes back to the first screen. App Review uses this too.
 
 ## Bring your own data
 
-TrackMan is optional. On the first screen, **Use my own files** imports CSV
+TrackMan is optional. On the first screen, **I have files** imports CSV
 files instead: practice shots (launch monitor exports are matched by their
 column names), rounds, holes and handicap history. Settings > **Data source** switches
 between syncing and your own files at any time and keeps what's already on
@@ -136,6 +137,11 @@ All under the one time frame:
   by par.
 - **Trends**: score, fairways, greens and putts round by round, early
   rounds against recent ones, and what's moving your handicap.
+- **Personal records**: all time, whatever the time frame. Best 18 and 9
+  hole rounds, most birdies, fewest putts, most greens, lowest handicap,
+  longest drives on the course and in practice, and highest club and ball
+  speed, each with when it was set and what it beat. Tap one for the round or
+  shot that set it.
 - **Driving**: average drive per round with a 5-round rolling average,
   longest drive, fairways hit and where tee shots finish (left, fairway,
   right).

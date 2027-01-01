@@ -1,6 +1,6 @@
 # Importing your own CSV files
 
-**Use my own files** on the first screen, or Settings > **Data source** >
+**I have files** on the first screen (**Use my own files** before version 1.2), or Settings > **Data source** >
 **My own files** > **Import files**. Pick one CSV or several at once. The app
 works out what each file holds from its column names, shows what it found, and
 adds it when you tap **Import**. **Save example files** on the same screen
