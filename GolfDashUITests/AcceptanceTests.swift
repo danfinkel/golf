@@ -717,6 +717,7 @@ final class AcceptanceTests: XCTestCase {
         settle()
         tabBar.buttons["Feed"].tap()
         settle()
+        for _ in 0..<4 { app.swipeDown() }
         let sent = labelled("Beat your ")
         for _ in 0..<6 where !(sent.exists && sent.isHittable) { app.swipeUp() }
         XCTAssertTrue(sent.waitForExistence(timeout: 5), "The new challenge isn't in Compete")

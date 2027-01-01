@@ -226,8 +226,10 @@ struct ChallengeRows: View {
 
     var body: some View {
         let invitations = store.invitations(for: me)
-        let active = store.active(for: me)
-        let finished = store.finished(for: me)
+        // A result to watch comes first, wherever its challenge stands.
+        let results = (store.active(for: me) + store.finished(for: me)).filter { !store.unwatched($0, me: me).isEmpty }
+        let active = store.active(for: me).filter { store.unwatched($0, me: me).isEmpty }
+        let finished = store.finished(for: me).filter { store.unwatched($0, me: me).isEmpty }
         // Results you haven't watched stay out of the count.
         let rivalries = Rivalry.all(for: me, in: store.challenges.filter { store.unwatched($0, me: me).isEmpty })
         Group {
@@ -236,13 +238,14 @@ struct ChallengeRows: View {
             }
             if !store.isLoaded && store.loadError == nil {
                 ProgressView().frame(maxWidth: .infinity)
-            } else if invitations.isEmpty && active.isEmpty && finished.isEmpty && store.loadError == nil {
+            } else if results.isEmpty && invitations.isEmpty && active.isEmpty && finished.isEmpty && store.loadError == nil {
                 ContentUnavailableView {
                     Label("No challenges yet", systemImage: "flag.2.crossed")
                 } description: {
                     Text("Open one of your rounds and tap Challenge friends, or tap Take it on under a friend's round.")
                 }
             }
+            ForEach(results) { row($0) }
             ForEach(invitations) { ChallengeInviteCard(challenge: $0, onAccept: open) }
             ForEach(active) { row($0) }
             if !rivalries.isEmpty {
