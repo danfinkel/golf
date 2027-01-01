@@ -174,7 +174,7 @@ struct HomeView: View {
         if session.usesFiles && rounds.isEmpty && activities.isEmpty {
             DashboardCard(title: "Add your data", subtitle: "Practice shots, rounds or handicaps",
                           headline: nil, showsChevron: false) {
-                NoDataHint(trackMan: "", files: "Import CSV files to fill your dashboards.")
+                NoDataHint(trackMan: "", files: "Import CSV files or type in a round to fill your dashboards.", offersRound: true)
             }
         }
         MonthCalendarCard(month: $month, activities: samples, roundDates: rounds.map(\.date))

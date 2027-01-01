@@ -47,6 +47,25 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(try count(StoredShot.self), 8)
     }
 
+    /// Typed rounds can't be imported again, so removing files leaves them.
+    func testTypedRoundIsKeptWhenFilesAreRemoved() throws {
+        _ = try sync.importFiles(CSVImporter.read(ImportExamples.files), context: context)
+        let typed = TypedRound(date: Date(), course: "Typed Links", score: 88, putts: 34)
+        XCTAssertEqual(try sync.importFiles(typed.result(), context: context).rounds, 1)
+        try sync.removeImported(context: context)
+        let round = try XCTUnwrap(try context.fetch(FetchDescriptor<StoredRound>()).first)
+        XCTAssertEqual(try count(StoredRound.self), 1)
+        XCTAssertEqual(round.courseName, "Typed Links")
+        XCTAssertTrue(round.isFinished)
+
+        // Editing clears what's left blank.
+        try sync.update(round, to: TypedRound(date: round.date, course: "Typed Links", score: 87), context: context)
+        XCTAssertEqual(round.grossScore, 87)
+        XCTAssertNil(round.putts)
+        try sync.deleteTyped(round.id, context: context)
+        XCTAssertEqual(try count(StoredRound.self), 0)
+    }
+
     func testHolesImportedAfterRoundsFillThemIn() throws {
         _ = try sync.importFiles(CSVImporter.read([ImportExamples.files[1]]), context: context)
         _ = try sync.importFiles(CSVImporter.read([ImportExamples.files[2]]), context: context)

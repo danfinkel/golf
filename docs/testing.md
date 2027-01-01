@@ -22,7 +22,8 @@ export the same way. A third checks that the Feed turns away a child, and a
 fourth (`testFeedLeaderboard`) opens the feed on made-up friends
 (`-sampleFeed YES`, debug builds only), since CI can't sign in. A fifth
 (`testFeedPasswordReset`) resets a password there, starting signed out with
-`-sampleFeedSignedOut YES`; it sends no email. `testAddMineFromSampleData`
+`-sampleFeedSignedOut YES`; it sends no email. `testStartFreshWithATypedRound` types
+in a round. `testAddMineFromSampleData`
 replaces sample data with imported files, and `testFirstTrackManSync` shows a
 first sync with `-sampleFirstSync` (debug builds only). `testCopyShotPrompt` copies a
 practice shot and a course shot as AI prompts. `testSendFeedback` fills in the

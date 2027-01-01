@@ -51,7 +51,7 @@ struct ProgressTab: View {
                         DashboardCard(title: "No rounds yet", subtitle: "Rounds show how you're improving",
                                       headline: nil, showsChevron: false) {
                             NoDataHint(trackMan: "Play a round with TrackMan and pull down to refresh.",
-                                       files: "Import a CSV of your rounds to see your trends.")
+                                       files: "Import a CSV of your rounds to see your trends.", offersRound: true)
                         }
                     } else {
                         NavigationLink {

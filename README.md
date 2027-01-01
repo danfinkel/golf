@@ -52,6 +52,10 @@ the phone. The columns, units and rules are in
 [docs/csv-import.md](docs/csv-import.md). Files are read on the phone and
 never uploaded.
 
+No files either? **I'm starting fresh** on the first screen, or **+** on the
+Rounds tab, types in a round: a date and a score are enough. Typed rounds can
+be edited and deleted, and syncing or removing imported files keeps them.
+
 ## The app, tab by tab
 
 Five tabs, one per question. The person icon at the top right of every tab

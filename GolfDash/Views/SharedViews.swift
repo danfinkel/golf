@@ -69,6 +69,8 @@ struct NoDataHint: View {
     let trackMan: String
     /// What to say when the player brings their own files.
     let files: String
+    /// Also offers to type a round in, whichever way data comes.
+    var offersRound = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -79,6 +81,14 @@ struct NoDataHint: View {
                     router.importingFiles = true
                 } label: {
                     Label("Import files", systemImage: "doc.badge.plus")
+                }
+                .buttonStyle(.bordered)
+            }
+            if offersRound {
+                Button {
+                    router.addingRound = true
+                } label: {
+                    Label("Add a round by hand", systemImage: "square.and.pencil")
                 }
                 .buttonStyle(.bordered)
             }
