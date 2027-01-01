@@ -8,12 +8,15 @@ struct AddGolfOptions: View {
     var isSaving = false
     let onFiles: () -> Void
     let onTrackMan: () -> Void
+    let onTyped: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             row("I have files", "Garmin R10, other apps, spreadsheets", "doc.badge.plus", action: onFiles)
             Divider().padding(.leading, 62)
             row("I use TrackMan", "Sign in and sync your history", "arrow.triangle.2.circlepath", busy: isSaving, action: onTrackMan)
+            Divider().padding(.leading, 62)
+            row("I'm starting fresh", "Type in your last round", "square.and.pencil", action: onTyped)
         }
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
         .disabled(isSaving)
@@ -59,6 +62,7 @@ struct AddGolfSheet: View {
     let onAdded: () -> Void
     @State private var showImport = false
     @State private var showLogin = false
+    @State private var typingRound = false
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -69,7 +73,7 @@ struct AddGolfSheet: View {
                     AddGolfOptions(isSaving: isSaving, onFiles: { showImport = true }, onTrackMan: {
                         errorMessage = nil
                         showLogin = true
-                    })
+                    }, onTyped: { typingRound = true })
                     if let errorMessage {
                         Text(errorMessage).font(.footnote).foregroundStyle(.red)
                     }
@@ -91,6 +95,13 @@ struct AddGolfSheet: View {
         .interactiveDismissDisabled(isSaving)
         .sheet(isPresented: $showImport) {
             ImportView(sync: sync, doneTitle: "Open my dashboards") {
+                dismiss()
+                onAdded()
+            }
+            .themed()
+        }
+        .sheet(isPresented: $typingRound) {
+            AddRoundView(sync: sync) {
                 dismiss()
                 onAdded()
             }
@@ -152,9 +163,10 @@ struct SampleDataBanner: View {
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
             }
-            .padding(12)
-            .background(Theme.flag.opacity(0.18), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.flag.opacity(0.7)))
+            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .background(Theme.flag.opacity(0.18), in: RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Theme.flag.opacity(0.7)))
         }
     }
 }
@@ -221,9 +233,15 @@ struct FirstSyncCard: View {
             DashboardCard(title: "No golf in your TrackMan account yet", subtitle: "Play or practice signed in to TrackMan, then pull down here.",
                           headline: nil, showsChevron: false) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("You can also add rounds and practice from files. Syncing stays on.")
+                    Text("You can also add your own rounds and practice. Syncing stays on.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    Button {
+                        router.addingRound = true
+                    } label: {
+                        Label("Add a round by hand", systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(.bordered)
                     Button {
                         router.importingFiles = true
                     } label: {

@@ -9,6 +9,7 @@ struct WelcomeView: View {
     @StateObject private var importer = SyncService()
     @State private var showLogin = false
     @State private var showImport = false
+    @State private var typingRound = false
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -53,6 +54,10 @@ struct WelcomeView: View {
                 }
             )
         }
+        .sheet(isPresented: $typingRound) {
+            AddRoundView(sync: importer) { session.useFiles() }
+                .themed()
+        }
         .sheet(isPresented: $showImport) {
             ImportView(sync: importer, doneTitle: "Open my dashboards") { session.useFiles() }
                 .themed()
@@ -77,7 +82,8 @@ struct WelcomeView: View {
             .font(.headline)
             .foregroundStyle(Theme.ink)
             .padding(.top, 4)
-        AddGolfOptions(isSaving: isSaving, onFiles: { showImport = true }, onTrackMan: openLogin)
+        AddGolfOptions(isSaving: isSaving, onFiles: { showImport = true }, onTrackMan: openLogin,
+                       onTyped: { typingRound = true })
     }
 
     /// TrackMan ended the session. No sample data here: it would replace the

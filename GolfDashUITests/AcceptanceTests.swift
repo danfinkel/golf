@@ -159,6 +159,50 @@ final class AcceptanceTests: XCTestCase {
         assertRunning(after: "opening Rounds once its sample round was gone")
     }
 
+    /// No TrackMan and no files: type in a round, fix it, then delete it.
+    func testStartFreshWithATypedRound() throws {
+        let fresh = app.buttons["I'm starting fresh"]
+        XCTAssertTrue(fresh.waitForExistence(timeout: 20), "The welcome screen has no way to start fresh")
+        for _ in 0..<3 where !fresh.isHittable { app.swipeUp() }
+        fresh.tap()
+        let score = app.textFields["Score"]
+        XCTAssertTrue(score.waitForExistence(timeout: 10), "The round form never appeared")
+        XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled, "A round can be saved without a score")
+        type("Typed Links", into: app.textFields["Course"])
+        type("88", into: score)
+        settle()
+        snapshot("Add a round")
+        app.buttons["Save"].firstMatch.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "Saving a round didn't open the dashboards")
+        settle(2)
+        snapshot("Typed round, Home")
+        tabBar.buttons["Rounds"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Typed Links'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "The typed round isn't listed")
+        XCTAssertTrue(app.buttons["Add a round"].firstMatch.exists, "Rounds has no way to add another")
+        row.tap()
+        let edit = app.buttons["Edit or delete"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), "A typed round can't be changed")
+        settle()
+        snapshot("Typed round")
+        edit.tap()
+        app.buttons["Edit round"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["Putts"].waitForExistence(timeout: 10), "The edit form never appeared")
+        type("34", into: app.textFields["Putts"])
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(labelled("1.9 per hole").waitForExistence(timeout: 10), "The change wasn't saved")
+        settle()
+        edit.tap()
+        app.buttons["Delete round"].firstMatch.tap()
+        let confirm = app.alerts.buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Deleting doesn't ask first")
+        confirm.tap()
+        settle(3)
+        assertRunning(after: "deleting a typed round")
+        XCTAssertFalse(row.exists, "The deleted round is still listed")
+    }
+
     /// Home during a first TrackMan sync, when it fails and when the account
     /// is empty. CI can't sign in, so `-sampleFirstSync` stands in.
     func testFirstTrackManSync() throws {

@@ -40,6 +40,9 @@ struct MainTabView: View {
         .sheet(isPresented: $router.addingGolf) {
             AddGolfSheet(sync: sync) { router.select(.home) }.themed()
         }
+        .sheet(isPresented: $router.addingRound) {
+            AddRoundView(sync: sync).themed()
+        }
         .sheet(isPresented: $router.importingFiles) {
             ImportView(sync: sync).themed()
         }

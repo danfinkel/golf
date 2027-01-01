@@ -25,6 +25,7 @@ struct ImportView: View {
     @State private var summary: SyncService.ImportSummary?
     @State private var exampleURLs: [URL] = []
     @State private var showGarmin = true
+    @State private var typingRound = false
 
     var body: some View {
         NavigationStack {
@@ -62,6 +63,13 @@ struct ImportView: View {
             }
         }
         .interactiveDismissDisabled(result != nil)
+        .sheet(isPresented: $typingRound) {
+            AddRoundView(sync: sync) {
+                dismiss()
+                onImported()
+            }
+            .themed()
+        }
         .task { exampleURLs = (try? ImportExamples.write()) ?? [] }
     }
 
@@ -88,6 +96,17 @@ struct ImportView: View {
             Text("Where are your files from?")
         } footer: {
             Text("Your files are read on this phone and aren't uploaded.")
+        }
+        Section {
+            Button {
+                typingRound = true
+            } label: {
+                Label("Add a round by hand", systemImage: "square.and.pencil")
+            }
+        } header: {
+            Text("No files?")
+        } footer: {
+            Text("All you need is the date and your score.")
         }
         Section {
             fileKind("Practice shots", "target", "One row per shot: club, carry, ball speed and anything else measured. Exports from launch monitor apps are matched by their column names.")
@@ -332,17 +351,10 @@ struct ImportView: View {
         Task {
             // Lets the button show progress before the work starts.
             await Task.yield()
-            // The samples go first, so they can't mix with the player's golf.
-            let replacesSamples = session.isDemo
-            if replacesSamples { sync.clearSamples(context: context) }
             do {
-                summary = try sync.importFiles(result, context: context)
-                // Right away, not on Done: closing the app on the summary
-                // would reopen sample data over what was just added.
-                if replacesSamples { session.useFiles() }
+                summary = try await sync.addOwn(result, session: session, context: context)
             } catch {
                 errorMessage = "Couldn't save the import: \(error.localizedDescription)"
-                if replacesSamples { await sync.sync(session: session, context: context) }
             }
             saving = false
         }

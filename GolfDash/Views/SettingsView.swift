@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(StrokesDisplay.storageKey) private var strokesDisplay: StrokesDisplay = .strokesGained
     @State private var askingGeminiConsent = false
     @State private var showImport = false
+    @State private var typingRound = false
     @State private var showLogin = false
     @State private var switchError: String?
     @State private var confirmingRemoval = false
@@ -48,6 +49,9 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showImport) {
                 ImportView(sync: sync).themed()
+            }
+            .sheet(isPresented: $typingRound) {
+                AddRoundView(sync: sync).themed()
             }
             .sheet(isPresented: $showLogin) {
                 loginSheet
@@ -123,6 +127,11 @@ struct SettingsView: View {
                 } label: {
                     Label("Import files", systemImage: "doc.badge.plus")
                 }
+                Button {
+                    typingRound = true
+                } label: {
+                    Label("Add a round by hand", systemImage: "square.and.pencil")
+                }
             }
             if let switchError {
                 Text(switchError).font(.footnote).foregroundStyle(.red)
@@ -172,7 +181,7 @@ struct SettingsView: View {
                         do { try sync.removeImported(context: context) } catch { switchError = error.localizedDescription }
                     }
                 } message: {
-                    Text("Rounds, sessions and handicaps from your files are deleted from this phone. Your files aren't touched, so you can import them again.")
+                    Text("Rounds, sessions and handicaps from your files are deleted from this phone. Your files aren't touched, so you can import them again. Rounds you typed in stay, but their handicaps go.")
                 }
         } header: {
             Text("Data")
@@ -226,7 +235,7 @@ struct SettingsView: View {
             Text(session.isDemo
                  ? "Removes the sample data and goes back to the first screen."
                  : session.usesFiles
-                 ? "Deletes the golf data on this phone and goes back to the first screen. Your files aren't touched."
+                 ? "Deletes the golf data on this phone, rounds you typed in included, and goes back to the first screen. Your files aren't touched."
                  : "Signing out removes your TrackMan tokens from the Keychain and deletes the cached data on this phone.")
         }
     }

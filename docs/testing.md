@@ -24,7 +24,7 @@ fourth (`testFeedLeaderboard`) opens the feed on made-up friends
 (`testFeedPasswordReset`) resets a password there, starting signed out with
 `-sampleFeedSignedOut YES`; it sends no email. `testCompete` answers a
 challenge, watches a result, settles a doubtful round and challenges a friend
-on the same made-up feed. `testAddMineFromSampleData`
+on the same made-up feed. `testStartFreshWithATypedRound` types in a round. `testAddMineFromSampleData`
 replaces sample data with imported files, and `testFirstTrackManSync` shows a
 first sync with `-sampleFirstSync` (debug builds only). `testCopyShotPrompt` copies a
 practice shot and a course shot as AI prompts. `testSendFeedback` fills in the

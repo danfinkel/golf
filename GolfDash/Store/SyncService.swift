@@ -324,10 +324,44 @@ final class SyncService: ObservableObject {
         return summary
     }
 
+    /// Adds the player's own golf, from files or typed in. Over sample data,
+    /// the samples go first, so the two can't mix.
+    func addOwn(_ result: ImportResult, session: AppSession, context: ModelContext) async throws -> ImportSummary {
+        guard session.isDemo else { return try importFiles(result, context: context) }
+        clearSamples(context: context)
+        do {
+            let summary = try importFiles(result, context: context)
+            // Right away: closing the app before leaving the summary would
+            // reopen sample data over what was just added.
+            session.useFiles()
+            return summary
+        } catch {
+            await sync(session: session, context: context)
+            throw error
+        }
+    }
+
+    /// Saves changes to a round the player typed in. Unlike importing it
+    /// again, a stat left blank is cleared.
+    func update(_ round: StoredRound, to typed: TypedRound, context: ModelContext) throws {
+        round.update(from: typed.scorecard(id: round.id), date: typed.date)
+        try context.save()
+        lastSynced = Date()
+        UserDefaults.standard.set(lastSynced, forKey: Self.lastSyncedKey)
+    }
+
+    func deleteTyped(_ id: String, context: ModelContext) throws {
+        guard TypedRound.isTyped(id) else { return }
+        for round in try context.fetch(FetchDescriptor<StoredRound>(predicate: #Predicate { $0.id == id })) { context.delete(round) }
+        if let star = try StoredStar.find(id, in: context) { context.delete(star) }
+        try context.save()
+    }
+
     /// Deletes everything that came from the player's files, and nothing
-    /// that TrackMan synced.
+    /// that TrackMan synced or the player typed in.
     func removeImported(context: ModelContext) throws {
-        for round in try context.fetch(FetchDescriptor<StoredRound>()) where CSVImporter.isImported(round.id) { context.delete(round) }
+        for round in try context.fetch(FetchDescriptor<StoredRound>())
+            where CSVImporter.isImported(round.id) && !TypedRound.isTyped(round.id) { context.delete(round) }
         for session in try context.fetch(FetchDescriptor<StoredActivity>()) where CSVImporter.isImported(session.id) { context.delete(session) }
         for shot in try context.fetch(FetchDescriptor<StoredShot>()) where CSVImporter.isImported(shot.activityID) { context.delete(shot) }
         for entry in try context.fetch(FetchDescriptor<StoredHandicap>()) where CSVImporter.isImported(entry.id) { context.delete(entry) }

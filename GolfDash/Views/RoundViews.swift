@@ -5,6 +5,7 @@ import TrackManKit
 /// The Rounds tab.
 struct RoundsView: View {
     @EnvironmentObject private var session: AppSession
+    @EnvironmentObject private var router: TabRouter
     @Environment(\.modelContext) private var context
     @ObservedObject var sync: SyncService
 
@@ -12,6 +13,17 @@ struct RoundsView: View {
         NavigationStack {
             RoundsListView()
                 .refreshable { await sync.sync(session: session, context: context) }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            // Over sample data, your own golf replaces it.
+                            if session.isDemo { router.addGolf() } else { router.addingRound = true }
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("Add a round")
+                    }
+                }
                 .settingsButton()
                 .tabRoot()
         }
@@ -72,7 +84,7 @@ struct RoundsListView: View {
                 }
                 if rounds.isEmpty {
                     NoDataHint(trackMan: "No finished rounds yet. Rounds count when TrackMan marks them complete or when you play a full 9 or 18.",
-                               files: "No finished rounds yet. Import a CSV of your rounds or holes. Rounds count when you play a full 9 or 18.")
+                               files: "No finished rounds yet. Import a CSV of your rounds or holes. Rounds count when you play a full 9 or 18.", offersRound: true)
                 } else {
                     // The averages above are always every round's.
                     Section {
@@ -255,6 +267,9 @@ struct RoundDetailView: View {
         .navigationTitle(round.courseName ?? "Round")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if TypedRound.isTyped(round.id) {
+                ToolbarItem(placement: .topBarTrailing) { EditRoundButton(round: round) }
+            }
             if round.isFinished {
                 ToolbarItem(placement: .topBarTrailing) {
                     StarButton(itemID: round.id)
