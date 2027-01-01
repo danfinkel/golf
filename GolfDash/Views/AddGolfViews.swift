@@ -144,7 +144,7 @@ struct SampleDataBanner: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("This is sample golf").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("Made-up rounds, so you can look around").font(.footnote).foregroundStyle(.secondary)
+                    Text("Made up, so you can look around").font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Button("Add mine") { router.addGolf() }

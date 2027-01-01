@@ -162,7 +162,8 @@ final class AcceptanceTests: XCTestCase {
     /// Home during a first TrackMan sync, when it fails and when the account
     /// is empty. CI can't sign in, so `-sampleFirstSync` stands in.
     func testFirstTrackManSync() throws {
-        let plain = app.launchArguments
+        // Never synced, whatever earlier tests left, so the app syncs at once.
+        let plain = app.launchArguments + ["-lastSynced", "never"]
         for (stage, title) in [("loading", "Getting your golf from TrackMan"),
                                ("error", "Couldn't load your golf"),
                                ("empty", "No golf in your TrackMan account yet")] {
@@ -212,7 +213,7 @@ final class AcceptanceTests: XCTestCase {
         // Swings: the tile and its page count practice and rounds.
         tabBar.buttons["Home"].tap()
         settle()
-        let swings = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Swings this month'")).firstMatch
+        let swings = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Swings this month' OR label BEGINSWITH[c] 'Swings in '")).firstMatch
         XCTAssertTrue(swings.waitForExistence(timeout: 5), "Home has no swings tile")
         swings.tap()
         settle()
@@ -466,6 +467,8 @@ final class AcceptanceTests: XCTestCase {
         if swipe.waitForExistence(timeout: 3) { swipe.tap() } // A long swipe stars it by itself.
         settle()
         for _ in 0..<4 where !(filter.exists && filter.isHittable) { app.swipeDown() }
+        // With the sample data banner it starts just below the first screen.
+        if !(filter.exists && filter.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(filter.waitForExistence(timeout: 5), "Practice has no Starred filter")
         filter.tap()
         settle()

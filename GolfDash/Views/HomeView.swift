@@ -14,7 +14,7 @@ struct HomeView: View {
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
     @State private var month = Date()
-    /// The month has been set from the player's files once.
+    /// The month has been set from the golf on the phone once.
     @State private var openedMonth = false
     /// Whose game strokes gained is measured against, from Settings.
     @AppStorage(StrokesBaselineLevel.storageKey) private var baseline: StrokesBaselineLevel = .tour
@@ -104,10 +104,10 @@ struct HomeView: View {
         !session.isDemo && !session.usesFiles && allRounds.isEmpty && activities.isEmpty
     }
 
-    /// Files often end in an earlier month, so Home opens on the latest one
-    /// with golf in it instead of on zeros.
+    /// Files often end in an earlier month, and sample data does on the 1st,
+    /// so Home opens on the latest month with golf in it instead of on zeros.
     private func showLatestMonth() {
-        guard session.usesFiles,
+        guard session.usesFiles || session.isDemo,
               let latest = (rounds.map(\.date) + samples.filter { ($0.strokeCount ?? 0) > 0 }.map(\.date)).max() else { return }
         month = min(latest, Date())
     }
