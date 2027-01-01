@@ -32,6 +32,12 @@ final class SyncService: ObservableObject {
     func sync(session: AppSession, context: ModelContext, fullResync: Bool = false) async {
         // With your own files there's nothing to download.
         guard !isSyncing, !session.usesFiles else { return }
+        #if DEBUG
+        if let stage = UserDefaults.standard.string(forKey: Self.sampleFirstSyncKey) {
+            showSampleFirstSync(stage, context: context)
+            return
+        }
+        #endif
         isSyncing = true
         lastError = nil
         if session.isDemo {
@@ -45,6 +51,21 @@ final class SyncService: ObservableObject {
         await Task { await run(session: session, context: context, fullResync: fullResync) }.value
         isSyncing = false
     }
+
+    #if DEBUG
+    /// "loading", "empty" or "error": how a first sync looks, for the
+    /// acceptance test, which has no TrackMan account.
+    static let sampleFirstSyncKey = "sampleFirstSync"
+
+    private func showSampleFirstSync(_ stage: String, context: ModelContext) {
+        clearCache(context: context)
+        switch stage {
+        case "loading": isSyncing = true
+        case "error": lastError = "The Internet connection appears to be offline."
+        default: lastSynced = Date()
+        }
+    }
+    #endif
 
     private func run(session: AppSession, context: ModelContext, fullResync: Bool) async {
         do {
@@ -175,6 +196,22 @@ final class SyncService: ObservableObject {
         }
         courseClubData = status
         UserDefaults.standard.set(status, forKey: Self.courseClubDataKey)
+    }
+
+    /// Removes the sample golf, and what was added to it: routine grades,
+    /// pin distances and stars. Call it before the player's own golf goes in.
+    func clearSamples(context: ModelContext) {
+        let prefix = DemoData.idPrefix
+        for run in (try? context.fetch(FetchDescriptor<StoredRoutineRun>())) ?? [] where run.activityID.hasPrefix(prefix) {
+            context.delete(run)
+        }
+        for entered in (try? context.fetch(FetchDescriptor<StoredTargetPractice>())) ?? [] where entered.activityID.hasPrefix(prefix) {
+            context.delete(entered)
+        }
+        for star in (try? context.fetch(FetchDescriptor<StoredStar>())) ?? [] where star.itemID.hasPrefix(prefix) {
+            context.delete(star)
+        }
+        clearCache(context: context)
     }
 
     func clearCache(context: ModelContext) {

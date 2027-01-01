@@ -125,7 +125,7 @@ struct ProgressTab: View {
         // Last 5 starts at the first of your last five rounds.
         let start = window == .last5 ? rounds.last?.date : window.start()
         let inWindow = history.filter { entry in start.map { entry.date >= $0 } ?? true }
-        var subtitle = session.usesFiles ? "From your files" : "TrackMan handicap"
+        var subtitle = session.handicapSource
         if let first = inWindow.first?.value, let last = inWindow.last?.value, inWindow.count >= 2 {
             let change = last - first
             let size = abs(change).formatted(.number.precision(.fractionLength(1)))

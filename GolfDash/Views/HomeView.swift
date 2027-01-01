@@ -14,6 +14,8 @@ struct HomeView: View {
     @Query(sort: \StoredRoutine.createdAt) private var routines: [StoredRoutine]
     @Query(sort: \StoredRoutineRun.sessionDate) private var runs: [StoredRoutineRun]
     @State private var month = Date()
+    /// The month has been set from the golf on the phone once.
+    @State private var openedMonth = false
     /// Whose game strokes gained is measured against, from Settings.
     @AppStorage(StrokesBaselineLevel.storageKey) private var baseline: StrokesBaselineLevel = .tour
 
@@ -87,7 +89,7 @@ struct HomeView: View {
                 StatTile(label: "Handicap", value: "–", detail: "No history for \(month.formatted(.dateTime.month(.wide)))", linked: true)
             }
         } else if let hcp = sync.handicap {
-            StatTile(label: "Handicap", value: Format.handicap(hcp), detail: session.usesFiles ? "From your files" : "TrackMan handicap", linked: true)
+            StatTile(label: "Handicap", value: Format.handicap(hcp), detail: session.handicapSource, linked: true)
         } else if let round = handicapRound, let course = round.courseHandicap {
             StatTile(label: "Handicap", value: Format.handicap(course),
                      detail: "Course hcp, \(round.date.formatted(.dateTime.month().day()))", linked: true)
@@ -96,56 +98,29 @@ struct HomeView: View {
         }
     }
 
+    /// Syncing with TrackMan and nothing has arrived: a page of zeros would
+    /// look broken.
+    private var awaitsFirstSync: Bool {
+        !session.isDemo && !session.usesFiles && allRounds.isEmpty && activities.isEmpty
+    }
+
+    /// Files often end in an earlier month, and sample data does on the 1st,
+    /// so Home opens on the latest month with golf in it instead of on zeros.
+    private func showLatestMonth() {
+        guard session.usesFiles || session.isDemo,
+              let latest = (rounds.map(\.date) + samples.filter { ($0.strokeCount ?? 0) > 0 }.map(\.date)).max() else { return }
+        month = min(latest, Date())
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    SyncStatusView(sync: sync)
-                    let practiceSwings = practiceSwingsInMonth
-                    let roundSwings = roundSwingsInMonth
-                    // Tiles with a chevron open a page; the others are just numbers.
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        NavigationLink {
-                            PracticeDetailView()
-                        } label: {
-                            StatTile(label: "Swings \(monthPhrase)", value: (practiceSwings + roundSwings).formatted(),
-                                     detail: swingsDetail(practice: practiceSwings, rounds: roundSwings), linked: true)
-                        }
-                        NavigationLink {
-                            HandicapDetailView(sync: sync)
-                        } label: {
-                            handicapTile
-                        }
-                        StatTile(label: isCurrentMonth ? "Streak" : "Longest streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
-                                 detail: isCurrentMonth ? (session.usesFiles ? "Days in a row" : "Days in a row on TrackMan") : "Days in a row \(monthPhrase)")
-                        StatTile(label: "Rounds \(monthPhrase)", value: "\(roundsInMonth)",
-                                 detail: "\(rounds.count) all time")
+                    if awaitsFirstSync {
+                        FirstSyncCard(sync: sync)
+                    } else {
+                        dashboard
                     }
-                    .buttonStyle(.plain)
-                    if session.usesFiles && rounds.isEmpty && activities.isEmpty {
-                        DashboardCard(title: "Add your data", subtitle: "Practice shots, rounds or handicaps",
-                                      headline: nil, showsChevron: false) {
-                            NoDataHint(trackMan: "", files: "Import CSV files to fill your dashboards.")
-                        }
-                    }
-                    MonthCalendarCard(month: $month, activities: samples, roundDates: rounds.map(\.date))
-                    if let latestSession {
-                        NavigationLink(value: PracticeSessionRoute(activityID: latestSession.id)) {
-                            LatestSessionCard(session: latestSession,
-                                              score: runs.last { $0.activityID == latestSession.id && $0.score != nil }?.score)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if let latest = rounds.last {
-                        NavigationLink {
-                            RoundDetailView(round: latest)
-                        } label: {
-                            LatestRoundCard(round: latest)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    FocusCard(report: focusReport,
-                              routines: routines)
                 }
                 .padding()
             }
@@ -161,7 +136,65 @@ struct HomeView: View {
             .refreshable { await sync.sync(session: session, context: context) }
             .settingsButton()
             .tabRoot()
+            .onAppear {
+                guard !openedMonth else { return }
+                openedMonth = true
+                showLatestMonth()
+            }
+            .onChange(of: sync.lastSynced) { showLatestMonth() }
         }
+    }
+
+    @ViewBuilder private var dashboard: some View {
+        SyncStatusView(sync: sync)
+        let practiceSwings = practiceSwingsInMonth
+        let roundSwings = roundSwingsInMonth
+        // Tiles with a chevron open a page; the others are just numbers.
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            NavigationLink {
+                PracticeDetailView()
+            } label: {
+                StatTile(label: "Swings \(monthPhrase)", value: (practiceSwings + roundSwings).formatted(),
+                         detail: swingsDetail(practice: practiceSwings, rounds: roundSwings), linked: true)
+            }
+            NavigationLink {
+                HandicapDetailView(sync: sync)
+            } label: {
+                handicapTile
+            }
+            StatTile(label: isCurrentMonth ? "Streak" : "Longest streak", value: "\(streak) \(streak == 1 ? "day" : "days")",
+                     detail: isCurrentMonth ? (session.usesFiles || session.isDemo ? "Days in a row" : "Days in a row on TrackMan") : "Days in a row \(monthPhrase)")
+            StatTile(label: "Rounds \(monthPhrase)", value: "\(roundsInMonth)",
+                     detail: "\(rounds.count) all time")
+        }
+        .buttonStyle(.plain)
+        if session.isDemo {
+            SampleTipsCard(latestRound: rounds.last)
+        }
+        if session.usesFiles && rounds.isEmpty && activities.isEmpty {
+            DashboardCard(title: "Add your data", subtitle: "Practice shots, rounds or handicaps",
+                          headline: nil, showsChevron: false) {
+                NoDataHint(trackMan: "", files: "Import CSV files to fill your dashboards.")
+            }
+        }
+        MonthCalendarCard(month: $month, activities: samples, roundDates: rounds.map(\.date))
+        if let latestSession {
+            NavigationLink(value: PracticeSessionRoute(activityID: latestSession.id)) {
+                LatestSessionCard(session: latestSession,
+                                  score: runs.last { $0.activityID == latestSession.id && $0.score != nil }?.score)
+            }
+            .buttonStyle(.plain)
+        }
+        if let latest = rounds.last {
+            NavigationLink {
+                RoundDetailView(round: latest)
+            } label: {
+                LatestRoundCard(round: latest)
+            }
+            .buttonStyle(.plain)
+        }
+        FocusCard(report: focusReport,
+                  routines: routines)
     }
 }
 

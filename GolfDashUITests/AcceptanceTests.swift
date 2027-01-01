@@ -27,7 +27,7 @@ final class AcceptanceTests: XCTestCase {
     /// First launch without TrackMan: import CSV files and use the app on
     /// them. Runs before the sample data tour, which replaces the data.
     func testBringYourOwnFiles() throws {
-        let own = app.buttons["Use my own files"]
+        let own = app.buttons["I have files"]
         XCTAssertTrue(own.waitForExistence(timeout: 20), "The welcome screen doesn't offer your own files")
         own.tap()
         let choose = app.buttons["Choose files"]
@@ -49,6 +49,8 @@ final class AcceptanceTests: XCTestCase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after importing")
         settle(2)
+        // The example files end in October 2026, so Home opens there.
+        XCTAssertTrue(labelled("October 2026").waitForExistence(timeout: 5), "Home didn't open on the latest month with golf")
         snapshot("Own files, Home")
         tabBar.buttons["Rounds"].tap()
         settle()
@@ -92,7 +94,7 @@ final class AcceptanceTests: XCTestCase {
         app.terminate()
         app.launchArguments += ["-importGarminExample", "YES"]
         app.launch()
-        let own = app.buttons["Use my own files"]
+        let own = app.buttons["I have files"]
         XCTAssertTrue(own.waitForExistence(timeout: 20), "The welcome screen doesn't offer your own files")
         own.tap()
         let choose = app.buttons["Choose files"]
@@ -109,6 +111,69 @@ final class AcceptanceTests: XCTestCase {
         // What gets stored is checked in ImportTests: the lists here can
         // still hold sample data from other tests.
         snapshot("Garmin import, finished")
+    }
+
+    /// From sample data to your own: the banner, then an import that takes
+    /// the samples' place.
+    func testAddMineFromSampleData() throws {
+        let sample = app.buttons["Try with sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), "The welcome screen never appeared")
+        sample.tap()
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "The tab bar never appeared after choosing sample data")
+        settle(3)
+        // Leave a sample round open: adding your own has to close it.
+        tabBar.buttons["Rounds"].tap()
+        let round = app.buttons.matching(NSPredicate(format: "label CONTAINS ' holes'")).firstMatch
+        XCTAssertTrue(round.waitForExistence(timeout: 10), "Rounds has no rounds on sample data")
+        XCTAssertTrue(app.buttons["Add mine"].firstMatch.exists, "Rounds doesn't say it's sample golf")
+        round.tap()
+        settle(2)
+        tabBar.buttons["Home"].tap()
+        settle()
+        XCTAssertTrue(labelled("This is sample golf").waitForExistence(timeout: 5), "Home doesn't say it's sample golf")
+        XCTAssertTrue(labelled("Three things to try").exists, "Home suggests nothing to try")
+        app.buttons["Add mine"].firstMatch.tap()
+        let files = app.buttons["I have files"]
+        XCTAssertTrue(files.waitForExistence(timeout: 10), "Add mine opened nothing")
+        settle()
+        snapshot("Add your golf")
+        files.tap()
+        let choose = app.buttons["Choose files"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10), "The import screen never appeared")
+        choose.tap()
+        let add = app.buttons["Import"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "The example files weren't read")
+        add.tap()
+        let open = app.buttons["Open my dashboards"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "The import didn't finish")
+        open.tap()
+        settle(3)
+        assertRunning(after: "replacing sample data")
+        XCTAssertFalse(labelled("This is sample golf").exists, "The sample banner stayed after importing")
+        XCTAssertTrue(labelled("3 all time").waitForExistence(timeout: 5), "Sample rounds are mixed in with the imported ones")
+        XCTAssertTrue(labelled("October 2026").exists, "Home didn't open on the latest month with golf")
+        snapshot("Sample data replaced by own files")
+        tabBar.buttons["Rounds"].tap()
+        XCTAssertTrue(labelled("Example Links").waitForExistence(timeout: 10), "The imported rounds aren't listed")
+        assertRunning(after: "opening Rounds once its sample round was gone")
+    }
+
+    /// Home during a first TrackMan sync, when it fails and when the account
+    /// is empty. CI can't sign in, so `-sampleFirstSync` stands in.
+    func testFirstTrackManSync() throws {
+        // Never synced, whatever earlier tests left, so the app syncs at once.
+        let plain = app.launchArguments + ["-lastSynced", "never"]
+        for (stage, title) in [("loading", "Getting your golf from TrackMan"),
+                               ("error", "Couldn't load your golf"),
+                               ("empty", "No golf in your TrackMan account yet")] {
+            app.terminate()
+            app.launchArguments = plain + ["-sampleFirstSync", stage]
+            app.launch()
+            XCTAssertTrue(labelled(title).waitForExistence(timeout: 20), "Home doesn't show the \(stage) first sync")
+            settle()
+            snapshot("First sync, \(stage)")
+        }
     }
 
     func testSampleDataTour() throws {
@@ -148,7 +213,7 @@ final class AcceptanceTests: XCTestCase {
         // Swings: the tile and its page count practice and rounds.
         tabBar.buttons["Home"].tap()
         settle()
-        let swings = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Swings this month'")).firstMatch
+        let swings = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Swings this month' OR label BEGINSWITH[c] 'Swings in '")).firstMatch
         XCTAssertTrue(swings.waitForExistence(timeout: 5), "Home has no swings tile")
         swings.tap()
         settle()
@@ -427,6 +492,7 @@ final class AcceptanceTests: XCTestCase {
         let sessions = app.buttons.matching(NSPredicate(format: "label MATCHES '.*[0-9]+ shots.*'"))
         for _ in 0..<4 where !(sessions.firstMatch.exists && sessions.firstMatch.isHittable) { app.swipeUp() }
         XCTAssertTrue(sessions.firstMatch.waitForExistence(timeout: 5), "Practice has no sessions on sample data")
+        scrollClearOfTabBar(sessions.firstMatch)
         sessions.firstMatch.swipeRight()
         let swipe = app.buttons["Add star"].firstMatch
         if swipe.waitForExistence(timeout: 3) { swipe.tap() } // A long swipe stars it by itself.
@@ -438,6 +504,7 @@ final class AcceptanceTests: XCTestCase {
         XCTAssertEqual(sessions.count, 1, "Starred should list only the starred session")
         assertRunning(after: "filtering to starred sessions")
         snapshot("Practice, starred")
+        scrollClearOfTabBar(sessions.firstMatch)
         sessions.firstMatch.swipeRight()
         let undo = app.buttons["Remove star"].firstMatch
         if undo.waitForExistence(timeout: 3) { undo.tap() }
@@ -719,6 +786,17 @@ final class AcceptanceTests: XCTestCase {
             if XCTWaiter().wait(for: [ready], timeout: 5) == .completed { break }
         }
         field.typeText(text)
+    }
+
+    /// Scrolls a row up from behind the tab bar. A sideways swipe that
+    /// touches the bar changes tabs instead of opening the row's actions.
+    private func scrollClearOfTabBar(_ row: XCUIElement) {
+        let bar = app.tabBars.firstMatch
+        for _ in 0..<3 where row.exists && row.frame.maxY > bar.frame.minY {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            settle()
+        }
     }
 
     /// Anything on screen whose label contains `text`.

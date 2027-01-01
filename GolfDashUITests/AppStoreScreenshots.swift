@@ -26,7 +26,7 @@ final class AppStoreScreenshots: XCTestCase {
         try snapshot("home")
         // Strokes gained can't come from imported files, so this one mustn't
         // say "Your files" at the top.
-        launch(["-demoMode", "YES"])
+        launch(["-demoMode", "YES", "-hideSampleBanner", "YES"])
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 60), "Sample data didn't open")
         settle(5)
         open("Progress")
@@ -75,7 +75,7 @@ final class AppStoreScreenshots: XCTestCase {
 
     func testImport() throws {
         launch(["-demoMode", "NO", "-dataSource", "trackMan"])
-        tap(app.buttons["Use my own files"], "own files")
+        tap(app.buttons["I have files"], "own files")
         settle(2)
         try snapshot("import")
     }
