@@ -55,7 +55,7 @@ insert into posts (id, owner_id, kind, source_id, played_at, visibility, summary
    '{"course": "Cedar Ridge", "holes_played": 18, "gross": 90, "net": 74, "to_par": 18}');
 
 create temp table made (name text primary key, id uuid);
-grant all on made to authenticated;
+grant all on made to authenticated, service_role;
 
 set local role authenticated;
 select pg_temp.as_user('alice');
@@ -152,6 +152,38 @@ select pg_temp.ok(pg_temp.seen(take_on('00000000-0000-0000-0000-0000000000a3')) 
 select pg_temp.ok(pg_temp.error('select take_on(''00000000-0000-0000-0000-0000000000a2'')') like '%isn''t shared%', 'a private round cannot be taken on');
 select pg_temp.as_user('dave');
 select pg_temp.ok(pg_temp.error('select take_on(''00000000-0000-0000-0000-0000000000a3'')') like '%isn''t shared%', 'nor a public one by a stranger');
+
+-- Notifications.
+select pg_temp.as_user('bob');
+select save_push_token(repeat('b', 64)), save_push_token(repeat('e', 64), true);
+select pg_temp.as_user('alice');
+select save_push_token(repeat('a', 64));
+select pg_temp.ok(pg_temp.error('select * from push_tokens') is not null and pg_temp.error('select save_push_token(''x'')') is not null
+  and pg_temp.error(format('select claim_challenge_pushes(%L, %L)', auth.uid(), id)) like 'permission denied%',
+  'phones cannot read tokens or claim notifications') from made where name = 'dare';
+insert into made select 'told', send_challenge(array[pg_temp.id('bob')], pg_temp.round('a5', 43, 34), 'Pine Hollow GC', 'front', 'net');
+set local role service_role;
+create temp table sent as select p.* from made, claim_challenge_pushes(pg_temp.id('alice'), id) p where name = 'told';
+select pg_temp.ok((select count(*) from sent) = 2 and (select count(*) from sent where sandbox) = 1
+  and (select bool_and(title = 'Alice dares you to beat 43' and body = 'Pine Hollow GC, front 9. You have 14 days.') from sent),
+  'bob hears about the dare on both phones');
+select pg_temp.ok(not exists (select 1 from claim_challenge_pushes(pg_temp.id('alice'), id))
+  and not exists (select 1 from claim_challenge_pushes(pg_temp.id('bob'), id))
+  and not exists (select 1 from claim_challenge_pushes(pg_temp.id('dave'), id)), 'once, and nobody else can set one off') from made where name = 'told';
+set local role authenticated;
+select pg_temp.as_user('bob');
+select answer_challenge(id, true) from made where name = 'told';
+select enter_challenge_round(id, pg_temp.round('b9', 39, 33)) from made where name = 'told';
+set local role service_role;
+select pg_temp.ok((select array_agg(p.title || '/' || p.body || '/' || p.token) from claim_challenge_pushes(pg_temp.id('bob'), id) p)
+  = array['Bob took on your 43/Open to see how it went./' || repeat('a', 64)], 'alice hears that bob has played, not the score') from made where name = 'told';
+set local role authenticated;
+select pg_temp.as_user('carol');
+select save_push_token(repeat('e', 64)), remove_push_token(repeat('b', 64));
+reset role;
+select pg_temp.ok((select user_id from push_tokens where token = repeat('e', 64)) = pg_temp.id('carol')
+  and exists (select 1 from push_tokens where token = repeat('b', 64)), 'a phone follows who signs in there, and nobody can remove another''s');
+set local role authenticated;
 
 -- Leaving and calling off.
 select pg_temp.as_user('bob');

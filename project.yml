@@ -74,12 +74,15 @@ targets:
           - CFBundleURLName: GoogleSignIn
             CFBundleURLSchemes:
               - $(GOOGLE_REVERSED_CLIENT_ID)
-    # The capability is turned on for the app's identifier in the Apple
-    # Developer account; signing fails without it.
+    # Both capabilities are turned on for the app's identifier in the Apple
+    # Developer account; signing fails without them.
     entitlements:
       path: GolfDash/GolfDash.entitlements
       properties:
         com.apple.developer.declared-age-range: true
+        # Compete's notifications. Xcode switches it to production in
+        # TestFlight and App Store builds.
+        aps-environment: development
     dependencies:
       - package: TrackManKit
       - package: Supabase

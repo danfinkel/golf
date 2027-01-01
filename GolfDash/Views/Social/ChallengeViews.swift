@@ -207,7 +207,10 @@ struct ChallengeInviteCard: View {
             do {
                 try await social.answer(challenge.id, accept: accept, hasNet: store.hasNet)
                 await store.refresh(social: social, context: context, isDemo: session.isDemo)
-                if accept { onAccept(challenge.id) }
+                if accept {
+                    onAccept(challenge.id)
+                    ChallengeNotifier.shared.askPermission()
+                }
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -378,6 +381,9 @@ struct ChallengeDetailView: View {
         Group {
             if let me = social.profile?.id, let challenge = store.challenge(id) {
                 page(challenge, me: me)
+            } else if social.profile == nil || !store.isLoaded {
+                // Opened from a notification, before the challenges are here.
+                if let error = store.loadError { Text(error).font(.footnote).foregroundStyle(.secondary).padding() } else { ProgressView() }
             } else {
                 ContentUnavailableView("This challenge is over", systemImage: "flag.slash",
                                        description: Text("It was called off, or you've left it."))
@@ -613,6 +619,7 @@ struct ChallengeDetailView: View {
             let made = try await social.chase(opponent.id, in: id)
             await refresh()
             chased = ChallengeRoute(id: made)
+            ChallengeNotifier.shared.askPermission()
         }
     }
 

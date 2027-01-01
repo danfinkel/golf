@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct GolfDashApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @StateObject private var session = AppSession()
     @StateObject private var social = SocialSession()
     @StateObject private var challenges = ChallengeStore()

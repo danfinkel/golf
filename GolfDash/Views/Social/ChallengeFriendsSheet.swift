@@ -203,6 +203,7 @@ struct ChallengeFriendsSheet: View {
                                         metric: usesNet ? .net : .gross, message: text.isEmpty ? nil : text, days: days))
             await store.refresh(social: social, context: context, isDemo: session.isDemo)
             dismiss()
+            ChallengeNotifier.shared.askPermission()
         } catch {
             errorMessage = error.localizedDescription
         }

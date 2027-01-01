@@ -347,6 +347,7 @@ final class SocialSession: ObservableObject {
     }
 
     func signOut() async {
+        await ChallengeNotifier.shared.signOut(self)
         GIDSignIn.sharedInstance.signOut()
         try? await client?.auth.signOut()
         state = client == nil ? .unavailable : .signedOut

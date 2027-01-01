@@ -192,6 +192,7 @@ struct FeedView: View {
             let id = try await social.takeOn(post)
             await refreshChallenges()
             opened = ChallengeRoute(id: id)
+            ChallengeNotifier.shared.askPermission()
         } catch {
             takeOnError = error.localizedDescription
         }

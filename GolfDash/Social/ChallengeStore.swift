@@ -137,6 +137,7 @@ final class ChallengeStore: ObservableObject {
            let latest = try? await social.challenges() {
             challenges = latest
         }
+        await ChallengeNotifier.shared.update(challenges, me: me, social: social)
     }
 
     /// Returns whether anything was put in.
