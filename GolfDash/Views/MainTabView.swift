@@ -11,7 +11,9 @@ import TrackManKit
 struct MainTabView: View {
     @EnvironmentObject private var session: AppSession
     @EnvironmentObject private var social: SocialSession
+    @EnvironmentObject private var challenges: ChallengeStore
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var sync = SyncService()
     @StateObject private var router = TabRouter()
     @Query private var rounds: [StoredRound]
@@ -47,14 +49,21 @@ struct MainTabView: View {
         // Auto-share runs after each sync, and once the feed account loads.
         // Sample data is never auto-shared.
         .onChange(of: sync.lastSynced) {
+            refreshChallenges()
             guard !session.isDemo else { return }
             Task { await social.autoShare(context: context) }
         }
         .onChange(of: social.profile?.id) {
+            refreshChallenges()
             guard !session.isDemo else { return }
             Task { await social.autoShare(context: context) }
         }
+        // Friends play while the app is away.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshChallenges() }
+        }
         .task {
+            refreshChallenges()
             let stale = sync.lastSynced.map { Date().timeIntervalSince($0) > 15 * 60 } ?? true
             // Sample data has to replace whatever else is on the phone.
             let needsSamples = session.isDemo && !rounds.contains { $0.id.hasPrefix(DemoData.idPrefix) }
@@ -62,5 +71,9 @@ struct MainTabView: View {
                 await sync.sync(session: session, context: context)
             }
         }
+    }
+
+    private func refreshChallenges() {
+        Task { await challenges.refresh(social: social, context: context, isDemo: session.isDemo) }
     }
 }

@@ -33,6 +33,8 @@ The migration creates the tables, the policies, the `get_feed` and
 | `posts` | shared round or practice session: a few typed columns plus the `summary` JSON |
 | `kudos` | post and person |
 | `comments` | comment on a post |
+| `challenges` | round that friends try to beat, with its rules and deadline; reached only through functions |
+| `challenge_players` | golfer in a challenge, with a copy of the round they played |
 | `blocks` | blocker and blocked; hides everything both ways and drops follows |
 | `blocked_words` | word or phrase the Feed refuses; readable only from the dashboard |
 | `reports` | report of a post, comment or profile; readable only from the dashboard |
@@ -55,6 +57,7 @@ createdb social_test
 psql -d social_test -v ON_ERROR_STOP=1 -f supabase/tests/local/supabase_stub.sql
 for f in supabase/migrations/*.sql; do psql -d social_test -v ON_ERROR_STOP=1 -f "$f"; done
 psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/rls_test.sql
+psql -d social_test -v ON_ERROR_STOP=1 -q -t -f supabase/tests/challenges_test.sql
 ```
 
 `tests/local/supabase_stub.sql` stands in for Supabase's `auth` and `storage`

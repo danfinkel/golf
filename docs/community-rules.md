@@ -13,15 +13,16 @@ to these rules. You must be 13 or over, or older where local law says so.
 
 There is no tolerance for abusive content or abusive people.
 
-**What the app does.** Names, posts and comments with offensive words are
-refused.
+**What the app does.** Names, posts, comments and challenges with offensive
+words are refused.
 
 **What you can do.**
 
 - **Report** a post by pressing and holding it in the Feed, a comment by
-  swiping left on it, or a golfer from the menu on their page. Reports are private.
+  swiping left on it, a challenge from the button on it, or a golfer from the
+  menu on their page. Reports are private.
 - **Block** a golfer from the menu on their page. Neither of you will see the
-  other again.
+  other again, and challenges between you end.
 
 **What we do.** We review reports, remove what breaks these rules, and close
 the accounts of people who keep breaking them.
