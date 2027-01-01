@@ -462,19 +462,19 @@ final class AcceptanceTests: XCTestCase {
         let sessions = app.buttons.matching(NSPredicate(format: "label MATCHES '.*[0-9]+ shots.*'"))
         for _ in 0..<4 where !(sessions.firstMatch.exists && sessions.firstMatch.isHittable) { app.swipeUp() }
         XCTAssertTrue(sessions.firstMatch.waitForExistence(timeout: 5), "Practice has no sessions on sample data")
+        scrollClearOfTabBar(sessions.firstMatch)
         sessions.firstMatch.swipeRight()
         let swipe = app.buttons["Add star"].firstMatch
         if swipe.waitForExistence(timeout: 3) { swipe.tap() } // A long swipe stars it by itself.
         settle()
         for _ in 0..<4 where !(filter.exists && filter.isHittable) { app.swipeDown() }
-        // With the sample data banner it starts just below the first screen.
-        if !(filter.exists && filter.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(filter.waitForExistence(timeout: 5), "Practice has no Starred filter")
         filter.tap()
         settle()
         XCTAssertEqual(sessions.count, 1, "Starred should list only the starred session")
         assertRunning(after: "filtering to starred sessions")
         snapshot("Practice, starred")
+        scrollClearOfTabBar(sessions.firstMatch)
         sessions.firstMatch.swipeRight()
         let undo = app.buttons["Remove star"].firstMatch
         if undo.waitForExistence(timeout: 3) { undo.tap() }
@@ -756,6 +756,17 @@ final class AcceptanceTests: XCTestCase {
             if XCTWaiter().wait(for: [ready], timeout: 5) == .completed { break }
         }
         field.typeText(text)
+    }
+
+    /// Scrolls a row up from behind the tab bar. A sideways swipe that
+    /// touches the bar changes tabs instead of opening the row's actions.
+    private func scrollClearOfTabBar(_ row: XCUIElement) {
+        let bar = app.tabBars.firstMatch
+        for _ in 0..<3 where row.exists && row.frame.maxY > bar.frame.minY {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            settle()
+        }
     }
 
     /// Anything on screen whose label contains `text`.
