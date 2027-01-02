@@ -64,6 +64,7 @@ struct AddRoundView: View {
                             .multilineTextAlignment(.trailing)
                             .textInputAutocapitalization(.words)
                             .accessibilityLabel("Course")
+                            .accessibilityIdentifier("Course")
                     }
                     Picker("Holes", selection: $holes) {
                         Text("9").tag(9)
@@ -118,6 +119,7 @@ struct AddRoundView: View {
                 .multilineTextAlignment(.trailing)
                 .keyboardType(.numberPad)
                 .accessibilityLabel(title)
+                .accessibilityIdentifier(title)
         }
     }
 

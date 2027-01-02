@@ -163,10 +163,15 @@ final class AcceptanceTests: XCTestCase {
     func testStartFreshWithATypedRound() throws {
         let fresh = app.buttons["I'm starting fresh"]
         XCTAssertTrue(fresh.waitForExistence(timeout: 20), "The welcome screen has no way to start fresh")
+        // The splash covers the buttons at first: a tap then goes nowhere.
+        waitUntilHittable(fresh)
         for _ in 0..<3 where !fresh.isHittable { app.swipeUp() }
         fresh.tap()
+        XCTAssertTrue(app.navigationBars["Add a round"].waitForExistence(timeout: 20),
+                      "The round form never appeared. On screen: \(onScreen)")
         let score = app.textFields["Score"]
-        XCTAssertTrue(score.waitForExistence(timeout: 10), "The round form never appeared")
+        XCTAssertTrue(score.waitForExistence(timeout: 10), "The round form has no score. On screen: \(onScreen)")
+        let spoken = score.label
         XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled, "A round can be saved without a score")
         type("Typed Links", into: app.textFields["Course"])
         type("88", into: score)
@@ -201,6 +206,7 @@ final class AcceptanceTests: XCTestCase {
         settle(3)
         assertRunning(after: "deleting a typed round")
         XCTAssertFalse(row.exists, "The deleted round is still listed")
+        XCTAssertEqual(spoken, "Score", "VoiceOver misreads the score field")
     }
 
     /// Home during a first TrackMan sync, when it fails and when the account
@@ -944,6 +950,17 @@ final class AcceptanceTests: XCTestCase {
             if XCTWaiter().wait(for: [ready], timeout: 5) == .completed { break }
         }
         field.typeText(text)
+    }
+
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 15) {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: element)
+        _ = XCTWaiter().wait(for: [ready], timeout: timeout)
+    }
+
+    /// Everything on screen, on one line: CI's log keeps only the first line
+    /// of a failure.
+    private var onScreen: String {
+        app.debugDescription.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " | ")
     }
 
     /// Scrolls a row up from behind the tab bar. A sideways swipe that
