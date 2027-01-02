@@ -243,7 +243,10 @@ struct RoundDetailView: View {
                              detail: Format.yards(round.driveMaxMeters.map(Units.yards(fromMeters:))).map { "Longest \($0)" })
                 }
                 ScoringMixCard(round: round)
-                ScorecardView(holes: round.holes)
+                // Refreshing can't load holes the player's file or form didn't have.
+                if !CSVImporter.isImported(round.id) || !RoundMetrics.nines(round.holes).isEmpty {
+                    ScorecardView(holes: round.holes)
+                }
                 // Your round first, then the coach.
                 AskCoachButton(subject: .round(round))
                 let strokes = StrokesGained.analyze([round.holes], against: baseline,

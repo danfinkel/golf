@@ -59,12 +59,8 @@ struct AddRoundView: View {
             Form {
                 Section {
                     DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
-                    LabeledContent("Course") {
-                        TextField("Optional", text: $course)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.words)
-                            .accessibilityLabel("Course")
-                    }
+                    field("Course", $course, prompt: "Optional", keyboard: .default)
+                        .textInputAutocapitalization(.words)
                     Picker("Holes", selection: $holes) {
                         Text("9").tag(9)
                         Text("18").tag(18)
@@ -77,12 +73,7 @@ struct AddRoundView: View {
                     field("Putts", $putts, prompt: "Optional")
                     field("Greens hit", $greens, prompt: "Optional")
                     if asksHandicap {
-                        LabeledContent("Your handicap") {
-                            TextField("Optional", text: $handicap)
-                                .multilineTextAlignment(.trailing)
-                                .keyboardType(.numbersAndPunctuation)
-                                .accessibilityLabel("Your handicap")
-                        }
+                        field("Your handicap", $handicap, prompt: "Optional", keyboard: .numbersAndPunctuation)
                     }
                 } header: {
                     Text("If you kept them")
@@ -112,11 +103,15 @@ struct AddRoundView: View {
         .interactiveDismissDisabled(!score.isEmpty && editing == nil)
     }
 
-    private func field(_ title: String, _ text: Binding<String>, prompt: String) -> some View {
-        LabeledContent(title) {
+    /// Not `LabeledContent`: it adds its title to the field's own label, so
+    /// VoiceOver said "Score, Score".
+    private func field(_ title: String, _ text: Binding<String>, prompt: String,
+                       keyboard: UIKeyboardType = .numberPad) -> some View {
+        HStack {
+            Text(title).accessibilityHidden(true)
             TextField(prompt, text: text)
                 .multilineTextAlignment(.trailing)
-                .keyboardType(.numberPad)
+                .keyboardType(keyboard)
                 .accessibilityLabel(title)
         }
     }
