@@ -190,6 +190,7 @@ final class AcceptanceTests: XCTestCase {
         let edit = app.buttons["Edit or delete"].firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 10), "A typed round can't be changed")
         settle()
+        XCTAssertFalse(labelled("Pull down to refresh").exists, "A typed round offers to load hole scores")
         snapshot("Typed round")
         edit.tap()
         app.buttons["Edit round"].firstMatch.tap()
