@@ -27,8 +27,9 @@ jobs:
   acceptance:
     name: iOS build and acceptance tests
     runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
-    # Slow runners have taken 65 minutes for a run where every test passed.
-    timeout-minutes: 90
+    # Slow runners have taken 77 minutes for a run where every test passed,
+    # and the suite has grown since.
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
 
