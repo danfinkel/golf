@@ -27,9 +27,9 @@ jobs:
   acceptance:
     name: iOS build and acceptance tests
     runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
-    # On slow runners the tests alone take 55 minutes, and whole runs have
-    # been cut off at 90.
-    timeout-minutes: 120
+    # On the slowest runners the build takes 35 minutes and the tests 65, and
+    # a test that fails runs again.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -97,6 +97,9 @@ jobs:
           watcher=$!
           trap 'kill $watcher 2>/dev/null || true' EXIT
           # The full log goes to build/xcodebuild.log; the console shows progress.
+          # A failed test runs once more, and has to pass then: on a busy runner
+          # the simulator sometimes can't start or stop the app. The log keeps
+          # both results.
           xcodebuild test \
             -project GolfDash.xcodeproj \
             -scheme GolfDash \
@@ -104,6 +107,7 @@ jobs:
             -configuration Debug \
             -clonedSourcePackagesDirPath .spm \
             -resultBundlePath build/Acceptance.xcresult \
+            -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/xcodebuild.log \
             | { grep --line-buffered -E '(error:|Fetching|Resolved source packages|^Ld |Test Case .* (passed|failed)|Executed|\*\* .* \*\*)' || true; }

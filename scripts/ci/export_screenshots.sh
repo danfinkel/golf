@@ -18,6 +18,10 @@ for test in manifest:
         src = os.path.join(raw, item["exportedFileName"])
         if not src.lower().endswith((".png", ".jpg", ".jpeg", ".heic")):
             continue
+        # xcresulttool lists some of its own failure shots without writing them.
+        if not os.path.exists(src):
+            print(f"Not exported: {name}")
+            continue
         # "03 Rounds_0_5A1B....png" -> "03-rounds.png"; failure shots keep their own name.
         stem = re.sub(r"_\d+_[0-9A-Fa-f-]{36}$", "", os.path.splitext(name)[0])
         slug = re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-") or "screenshot"

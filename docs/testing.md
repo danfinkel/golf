@@ -115,6 +115,11 @@ run on a simulator.
 
 ## macOS runners
 
+A test that fails in the Mac job runs once more, and the job passes if it
+passes then: on a busy runner the simulator sometimes can't start or stop the
+app. The log shows both results, so a test that often needs its second try is
+still worth looking into.
+
 GitHub's arm64 macOS pool often left jobs unassigned in December 2026, so
 the Mac job runs on the Intel pool (`macos-26-intel`). If that pool gets
 slow too, set the repository variable `MAC_RUNNER` (Settings > Secrets and
